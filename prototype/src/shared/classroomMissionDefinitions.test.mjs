@@ -21,6 +21,8 @@ test("computer data-flow mission keeps four stable stages backed by real challen
   const challengeIds = new Set(CHALLENGES.map((item) => item.id));
   assert.equal(mission.stages.every((stage) => challengeIds.has(stage.challengeId)), true);
   assert.equal(Object.isFrozen(mission), true);
+  assert.equal(Object.isFrozen(mission.stages), true);
+  assert.equal(mission.stages.every((stage) => Object.isFrozen(stage)), true);
 });
 
 test("session configuration is normalized and bounded", () => {
@@ -43,4 +45,11 @@ test("session configuration is normalized and bounded", () => {
 
 test("latest mission lookup resolves version one", () => {
   assert.equal(getLatestClassroomMission("computer-data-flow").version, 1);
+});
+
+test("exact mission lookup rejects missing and inherited registry keys", () => {
+  assert.throws(() => getClassroomMission("missing", 1));
+  assert.throws(() => getClassroomMission("computer-data-flow", 2));
+  assert.throws(() => getClassroomMission("computer-data-flow", "toString"));
+  assert.throws(() => getClassroomMission("constructor", "prototype"));
 });

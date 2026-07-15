@@ -23,7 +23,12 @@ export const CLASSROOM_MISSIONS = deepFreeze({
 });
 
 export function getClassroomMission(templateKey, templateVersion) {
-  const mission = CLASSROOM_MISSIONS[templateKey]?.[templateVersion];
+  const missionsByVersion = Object.hasOwn(CLASSROOM_MISSIONS, templateKey)
+    ? CLASSROOM_MISSIONS[templateKey]
+    : undefined;
+  const mission = missionsByVersion && Object.hasOwn(missionsByVersion, templateVersion)
+    ? missionsByVersion[templateVersion]
+    : undefined;
   if (!mission) throw new Error("课堂任务包不存在");
   return mission;
 }
