@@ -43,8 +43,22 @@ test("classroom hooks survive real StrictMode lifecycles and deferred races", { 
     await page.waitForFunction(() => window.__harnessReady === true);
     const runCase = async (name, body) => {
       if (process.env.CLASSROOM_HOOK_CASE && !name.includes(process.env.CLASSROOM_HOOK_CASE)) return;
+      await page.evaluate(() => window.classroomHarness.reset());
       await t.test(name, body);
     };
+
+    await runCase("harness isolation can leave unresolved work in one case", async () => {
+      await mountHarness(page, { strict: false, teacherEnabled: false, userId: 7 });
+      await page.waitForFunction(() => window.classroomHarness.requests("current").length === 1);
+      await page.evaluate(() => window.localStorage.setItem("harness-isolation", "dirty"));
+    });
+
+    await runCase("harness isolation resets requests and storage before the next case", async () => {
+      assert.equal((await pending(page)).length, 0);
+      assert.equal(await page.evaluate(() => window.localStorage.length), 0);
+      await mountHarness(page, { strict: false, teacherEnabled: false, userId: 7 });
+      await page.waitForFunction(() => window.classroomHarness.requests("current").length === 1);
+    });
 
     await runCase("StrictMode cleanup replay leaves student loads and teacher callbacks active", async () => {
       await mountHarness(page, { strict: true, userId: 7, classId: 1 });
@@ -215,6 +229,74 @@ test("classroom hooks survive real StrictMode lifecycles and deferred races", { 
         retryable: false,
       });
     });
+
+    await runCase("persisted unresolved reload replays the same student submission UUID", async () => {
+      await mountHarness(page, { strict: false, teacherEnabled: false, userId: 7 });
+      await page.waitForFunction(() => window.classroomHarness.requests("current").length === 1);
+      let current = (await pending(page, "current"))[0];
+      await page.evaluate(({ id, value }) => window.classroomHarness.resolve(id, value), {
+        id: current.id,
+        value: liveSnapshot(11),
+      });
+      await page.waitForFunction(() => window.classroomHarness.state().student.sessionId === 11);
+
+      await page.evaluate(() => { window.classroomHarness.startStudentSubmit({ answer: "before-reload" }, "before-reload"); });
+      await page.waitForFunction(() => window.classroomHarness.requests("submit").length === 1);
+      const initialRequest = (await pending(page, "submit"))[0];
+      const initialSubmissionId = initialRequest.args[0].clientSubmissionId;
+      const storedBeforeReload = await page.evaluate(() => JSON.parse(
+        window.localStorage.getItem("classroom:pending:7:11:components"),
+      ));
+
+      await page.reload();
+      await page.waitForFunction(() => window.__harnessReady === true);
+      await mountHarness(page, { strict: false, teacherEnabled: false, userId: 7 });
+      await page.waitForFunction(() => window.classroomHarness.requests("current").length === 1);
+      current = (await pending(page, "current"))[0];
+      await page.evaluate(({ id, value }) => window.classroomHarness.resolve(id, value), {
+        id: current.id,
+        value: liveSnapshot(11),
+      });
+      await page.waitForFunction((submissionId) => (
+        window.classroomHarness.state().student.pending === submissionId
+      ), initialSubmissionId);
+
+      await page.evaluate(() => { window.classroomHarness.startStudentRetry("after-reload"); });
+      const replayed = await pending(page, "submit");
+      assert.equal(storedBeforeReload.replayable, true);
+      assert.equal(replayed.length, 1);
+      assert.equal(replayed[0].args[0].clientSubmissionId, initialSubmissionId);
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { marker: "after-reload" }), replayed[0].id);
+      await page.waitForFunction(() => window.__studentResults["after-reload"]?.ok === true);
+    });
+
+    await runCase("legacy retained student submissions without a marker remain replayable", async () => {
+      const legacySubmissionId = "legacy-unresolved-submission";
+      await page.evaluate((submissionId) => window.localStorage.setItem(
+        "classroom:pending:7:11:components",
+        JSON.stringify({
+          clientSubmissionId: submissionId,
+          payload: { answer: "legacy" },
+        }),
+      ), legacySubmissionId);
+      await mountHarness(page, { strict: false, teacherEnabled: false, userId: 7 });
+      await page.waitForFunction(() => window.classroomHarness.requests("current").length === 1);
+      const current = (await pending(page, "current"))[0];
+      await page.evaluate(({ id, value }) => window.classroomHarness.resolve(id, value), {
+        id: current.id,
+        value: liveSnapshot(11),
+      });
+      await page.waitForFunction((submissionId) => (
+        window.classroomHarness.state().student.pending === submissionId
+      ), legacySubmissionId);
+
+      await page.evaluate(() => { window.classroomHarness.startStudentRetry("legacy-retry"); });
+      const replayed = await pending(page, "submit");
+      assert.equal(replayed.length, 1);
+      assert.equal(replayed[0].args[0].clientSubmissionId, legacySubmissionId);
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { marker: "legacy-replayed" }), replayed[0].id);
+      await page.waitForFunction(() => window.__studentResults["legacy-retry"]?.ok === true);
+    });
     await runCase("terminal student failures cannot be replayed manually", async () => {
       await mountHarness(page, { strict: false, teacherEnabled: false, userId: 7 });
       await page.evaluate(() => window.localStorage.clear());
@@ -333,6 +415,41 @@ test("classroom hooks survive real StrictMode lifecycles and deferred races", { 
     });
 
 
+
+    await runCase("teacher pause resume pause controls preserve all three FIFO operations", async () => {
+      await mountHarness(page, { strict: false, studentEnabled: false, classId: 1 });
+      await page.evaluate(() => window.classroomHarness.selectTeacher({ id: 11, status: "ended" }));
+      await page.waitForFunction(() => window.classroomHarness.state().teacher.selectedSessionId === 11);
+
+      await page.evaluate(() => {
+        window.classroomHarness.startControl("pause", 11, "first-pause");
+        window.classroomHarness.startControl("resume", 11, "resume");
+        window.classroomHarness.startControl("pause", 11, "final-pause");
+      });
+      await page.waitForFunction(() => window.classroomHarness.requests("pause").length === 1);
+      assert.equal((await pending(page, "resume")).length, 0);
+      let pauseRequest = (await pending(page, "pause"))[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, {
+        session: { id: 11, status: "paused" },
+      }), pauseRequest.id);
+
+      await page.waitForFunction(() => window.classroomHarness.requests("resume").length === 1);
+      const resumeRequest = (await pending(page, "resume"))[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, {
+        session: { id: 11, status: "live" },
+      }), resumeRequest.id);
+      await page.waitForFunction(() => window.__teacherResults.resume?.ok === true);
+
+      const finalPauseRequests = await pending(page, "pause");
+      assert.equal(finalPauseRequests.length, 1);
+      pauseRequest = finalPauseRequests[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, {
+        session: { id: 11, status: "paused" },
+      }), pauseRequest.id);
+      await page.waitForFunction(() => window.__teacherResults["final-pause"]?.ok === true);
+      const state = await page.evaluate(() => window.classroomHarness.state().teacher);
+      assert.equal(state.selectedSessionStatus, "paused");
+    });
     await runCase("teacher report ownership survives a newer public overview refresh", async () => {
       await mountHarness(page, { strict: false, studentEnabled: false, classId: 1 });
       await page.evaluate(() => window.classroomHarness.selectTeacher({ id: 11, status: "ended" }));

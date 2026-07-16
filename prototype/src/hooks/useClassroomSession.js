@@ -282,7 +282,7 @@ export function useClassroomSession({
     if (submissionFlightRef.current) return Promise.reject(classroomSubmissionBusyError());
 
     const stored = readPendingSubmission(storage, key);
-    if (stored && stored.replayable !== true) {
+    if (stored?.replayable === false) {
       const failure = submissionErrorKeyRef.current === key
         ? submissionErrorRef.current
         : null;
@@ -292,6 +292,7 @@ export function useClassroomSession({
     const request = stored ?? {
       clientSubmissionId: globalThis.crypto.randomUUID(),
       payload,
+      replayable: true,
     };
     if (!stored) autoRetryUsedRef.current = false;
     return sendPending(key, request);
@@ -303,7 +304,7 @@ export function useClassroomSession({
     const request = pendingRef.current;
     const flightKey = key && request ? `${key}:${request.clientSubmissionId}` : null;
     const replayAllowed = submissionFlightRef.current?.key === flightKey
-      || request?.replayable === true;
+      || (request && request.replayable !== false);
     if (!canRetryPendingSubmission({ enabled, snapshot: snapshotRef.current, userId, key, request }) || !replayAllowed) {
       pendingKeyRef.current = null;
       pendingRef.current = null;

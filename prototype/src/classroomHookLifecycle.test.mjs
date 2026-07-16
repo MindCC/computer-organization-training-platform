@@ -157,6 +157,34 @@ test("teacher mutation queue coalesces identical keys and FIFO-runs distinct wor
   assert.deepEqual(calls, ["create-10", "create-20", "pause-11"]);
 });
 
+test("teacher mutation queue preserves non-adjacent repeated operations", async () => {
+  const queue = classroomState.createKeyedMutationQueue();
+  const firstGate = deferred();
+  const calls = [];
+  const firstPause = queue.run("pause:11", async () => {
+    calls.push("pause:first");
+    return firstGate.promise;
+  });
+  const resume = queue.run("resume:11", async () => {
+    calls.push("resume");
+    return "resumed";
+  });
+  const finalPause = queue.run("pause:11", async () => {
+    calls.push("pause:final");
+    return "paused";
+  });
+
+  assert.notEqual(firstPause, resume);
+  assert.notEqual(firstPause, finalPause);
+  await Promise.resolve();
+  assert.deepEqual(calls, ["pause:first"]);
+  firstGate.resolve("first-paused");
+  assert.equal(await firstPause, "first-paused");
+  assert.equal(await resume, "resumed");
+  assert.equal(await finalPause, "paused");
+  assert.deepEqual(calls, ["pause:first", "resume", "pause:final"]);
+});
+
 test("both hooks have a thin server-render wiring path without new dependencies", () => {
   function Harness() {
     const apiClient = {};

@@ -21,6 +21,23 @@ function request(type, args = []) {
   return promise;
 }
 
+function resetHarnessState() {
+  if (root) {
+    root.unmount();
+    root = null;
+  }
+  document.querySelector("#root").replaceChildren();
+  requests.length = 0;
+  pending.clear();
+  nextRequestId = 1;
+  nextRenderRevision = 1;
+  latest = null;
+  window.localStorage.clear();
+  window.__mutationResults = {};
+  window.__studentResults = {};
+  window.__teacherResults = {};
+}
+
 const apiClient = {
   currentClassroom: () => request("current"),
   enterClassroom: (sessionId) => request("enter", [sessionId]),
@@ -59,6 +76,7 @@ function Harness(props) {
     },
     teacher: {
       selectedSessionId: teacher.selectedSession?.id ?? null,
+      selectedSessionStatus: teacher.selectedSession?.status ?? null,
       reportId: teacher.report?.id ?? null,
       loading: teacher.loading,
       filters: teacher.filters,
@@ -74,6 +92,9 @@ function render(props) {
 }
 
 window.classroomHarness = {
+  reset() {
+    resetHarnessState();
+  },
   mount(props = {}) {
     if (root) root.unmount();
     document.querySelector("#root").replaceChildren();

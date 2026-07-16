@@ -259,15 +259,15 @@ export function stableMutationKey(value) {
 
 export function createKeyedMutationQueue() {
   let tail = Promise.resolve();
-  const flights = new Map();
+  let tailEntry = null;
   return {
     run(key, operation) {
-      if (flights.has(key)) return flights.get(key);
+      if (tailEntry?.key === key) return tailEntry.promise;
       const promise = tail.then(operation, operation);
       const tracked = promise.finally(() => {
-        if (flights.get(key) === tracked) flights.delete(key);
+        if (tailEntry?.promise === tracked) tailEntry = null;
       });
-      flights.set(key, tracked);
+      tailEntry = { key, promise: tracked };
       tail = tracked.then(() => undefined, () => undefined);
       return tracked;
     },
