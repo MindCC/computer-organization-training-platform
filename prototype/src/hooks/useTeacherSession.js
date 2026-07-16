@@ -29,7 +29,9 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
   const overviewFlightRef = useRef(null);
   const selectedClassIdRef = useRef(null);
   const requestGuardRef = useRef(createLatestRequestGuard());
+  const reportRequestGuardRef = useRef(createLatestRequestGuard());
   const mutationFlightCountRef = useRef(0);
+  const reportFlightCountRef = useRef(0);
   const operationQueueRef = useRef(createKeyedMutationQueue());
   const scopeLifecycleRef = useRef(createScopeLifecycle());
   const renderScope = scopeLifecycleRef.current.enter([enabled, classId, apiClient]);
@@ -41,6 +43,8 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     selectedClassIdRef.current = null;
     overviewFlightRef.current = null;
     requestGuardRef.current.invalidate();
+    reportRequestGuardRef.current.invalidate();
+    reportFlightCountRef.current = 0;
     mutationFlightCountRef.current = 0;
     operationQueueRef.current = createKeyedMutationQueue();
   }
@@ -53,6 +57,8 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
       overviewFlightRef.current = null;
       scopeRef.current = scopeLifecycleRef.current.invalidate();
       requestGuardRef.current.invalidate();
+      reportRequestGuardRef.current.invalidate();
+      reportFlightCountRef.current = 0;
     };
   }, [renderScope.token]);
 
@@ -75,6 +81,8 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
   const selectSession = useCallback((session) => {
     if (scopeRef.current !== renderScope.token) return;
     requestGuardRef.current.invalidate();
+    reportRequestGuardRef.current.invalidate();
+    reportFlightCountRef.current = 0;
     overviewFlightRef.current = null;
     commitSelectedSession(session);
     setOverview(null);
@@ -111,7 +119,7 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
       })
       .finally(() => {
         if (overviewFlightRef.current?.promise === promise) overviewFlightRef.current = null;
-        if (requestGuardRef.current.isCurrent(requestToken) && mountedRef.current && scopeRef.current === version) setLoading(false);
+        if (requestGuardRef.current.isCurrent(requestToken) && mountedRef.current && scopeRef.current === version && reportFlightCountRef.current === 0) setLoading(false);
       });
     overviewFlightRef.current = { version, sessionId, promise };
     return promise;
@@ -226,13 +234,14 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
       || !sessionId
       || Number(sessionId) !== Number(selectedSessionId)
     ) return null;
-    const requestToken = requestGuardRef.current.begin();
+    reportFlightCountRef.current += 1;
+    const requestToken = reportRequestGuardRef.current.begin();
     const expectedScope = {
       classId,
       sessionId,
       selectedSessionId,
     };
-    const isCurrent = () => requestGuardRef.current.isCurrent(requestToken)
+    const isCurrent = () => reportRequestGuardRef.current.isCurrent(requestToken)
       && mountedRef.current
       && scopeRef.current === version
       && teacherRequestScopeMatches(expectedScope, {
@@ -252,7 +261,13 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
       if (isCurrent()) setError(caught);
       throw caught;
     } finally {
-      if (isCurrent()) setLoading(false);
+      if (scopeRef.current === version) reportFlightCountRef.current = Math.max(0, reportFlightCountRef.current - 1);
+      if (
+        isCurrent()
+        && reportFlightCountRef.current === 0
+        && overviewFlightRef.current == null
+        && mutationFlightCountRef.current === 0
+      ) setLoading(false);
     }
   }, [apiClient, classId, enabled]);
 

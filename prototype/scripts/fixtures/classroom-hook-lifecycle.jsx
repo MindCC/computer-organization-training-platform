@@ -109,12 +109,19 @@ window.classroomHarness = {
     pending.delete(id);
     deferred?.resolve(value);
   },
-  reject(id, message) {
+  reject(id, details) {
     const entry = requests.find((item) => item.id === id);
     if (entry) entry.settled = true;
     const deferred = pending.get(id);
     pending.delete(id);
-    deferred?.reject(new Error(message));
+    const error = new Error(typeof details === "string" ? details : details.message);
+    if (typeof details === "object") {
+      if (details.name) error.name = details.name;
+      if (details.code) error.code = details.code;
+      if (details.retryable !== undefined) error.retryable = details.retryable;
+      if (details.status !== undefined) error.status = details.status;
+    }
+    deferred?.reject(error);
   },
   state() {
     return JSON.parse(document.querySelector("#state")?.textContent ?? "{}");
@@ -129,6 +136,14 @@ window.classroomHarness = {
     const promise = latest.teacher.loadReport(sessionId);
     promise.then(
       (value) => { window.__teacherResults[label] = { ok: true, reportId: value?.report?.id ?? null }; },
+      (error) => { window.__teacherResults[label] = { ok: false, code: error.code ?? null }; },
+    );
+    return promise;
+  },
+  startTeacherRefresh(sessionId, label = "overview") {
+    const promise = latest.teacher.refreshOverview(sessionId);
+    promise.then(
+      (value) => { window.__teacherResults[label] = { ok: true, sessionId: value?.session?.id ?? null }; },
       (error) => { window.__teacherResults[label] = { ok: false, code: error.code ?? null }; },
     );
     return promise;
@@ -163,6 +178,20 @@ window.classroomHarness = {
   },
   startStudentSubmit(payload, label) {
     const promise = latest.student.submit(payload);
+    promise.then(
+      (value) => { window.__studentResults[label] = { ok: true, marker: value?.marker ?? null }; },
+      (error) => {
+        window.__studentResults[label] = {
+          ok: false,
+          code: error.code ?? null,
+          retryable: error.retryable ?? null,
+        };
+      },
+    );
+    return promise;
+  },
+  startStudentRetry(label) {
+    const promise = latest.student.retryPending();
     promise.then(
       (value) => { window.__studentResults[label] = { ok: true, marker: value?.marker ?? null }; },
       (error) => {

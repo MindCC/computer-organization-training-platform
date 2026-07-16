@@ -215,6 +215,161 @@ test("classroom hooks survive real StrictMode lifecycles and deferred races", { 
         retryable: false,
       });
     });
+    await runCase("terminal student failures cannot be replayed manually", async () => {
+      await mountHarness(page, { strict: false, teacherEnabled: false, userId: 7 });
+      await page.evaluate(() => window.localStorage.clear());
+      await page.waitForFunction(() => window.classroomHarness.requests("current").length === 1);
+      const current = (await pending(page, "current"))[0];
+      await page.evaluate(({ id, value }) => window.classroomHarness.resolve(id, value), {
+        id: current.id,
+        value: liveSnapshot(11),
+      });
+      await page.waitForFunction(() => window.classroomHarness.state().student.sessionId === 11);
+
+      await page.evaluate(() => { window.classroomHarness.startStudentSubmit({ answer: "terminal" }, "terminal"); });
+      await page.waitForFunction(() => window.classroomHarness.requests("submit").length === 1);
+      const submitRequest = (await pending(page, "submit"))[0];
+      await page.evaluate((id) => window.classroomHarness.reject(id, {
+        name: "ApiError",
+        message: "session ended",
+        code: "SESSION_ENDED",
+        retryable: false,
+        status: 409,
+      }), submitRequest.id);
+      await page.waitForFunction(() => window.__studentResults.terminal?.ok === false);
+
+      await page.evaluate(() => { window.classroomHarness.startStudentRetry("terminal-retry"); });
+      const replayed = await pending(page, "submit");
+      assert.equal(replayed.length, 0);
+      const stored = await page.evaluate(() => JSON.parse(
+        window.localStorage.getItem("classroom:pending:7:11:components"),
+      ));
+      assert.equal(stored.clientSubmissionId, submitRequest.args[0].clientSubmissionId);
+    });
+
+    await runCase("ordinary submits cannot transparently reuse a terminal pending request", async () => {
+      await mountHarness(page, { strict: false, teacherEnabled: false, userId: 7 });
+      await page.evaluate(() => window.localStorage.clear());
+      await page.waitForFunction(() => window.classroomHarness.requests("current").length === 1);
+      const current = (await pending(page, "current"))[0];
+      await page.evaluate(({ id, value }) => window.classroomHarness.resolve(id, value), {
+        id: current.id,
+        value: liveSnapshot(11),
+      });
+      await page.waitForFunction(() => window.classroomHarness.state().student.sessionId === 11);
+
+      await page.evaluate(() => { window.classroomHarness.startStudentSubmit({ answer: "terminal" }, "terminal"); });
+      await page.waitForFunction(() => window.classroomHarness.requests("submit").length === 1);
+      const submitRequest = (await pending(page, "submit"))[0];
+      const terminalSubmissionId = submitRequest.args[0].clientSubmissionId;
+      await page.evaluate((id) => window.classroomHarness.reject(id, {
+        name: "ApiError",
+        message: "session ended",
+        code: "SESSION_ENDED",
+        retryable: false,
+        status: 409,
+      }), submitRequest.id);
+      await page.waitForFunction(() => window.__studentResults.terminal?.ok === false);
+
+      await page.evaluate(() => {
+        window.classroomHarness.startStudentSubmit({ answer: "later" }, "later");
+      });
+      const replayed = await pending(page, "submit");
+      assert.equal(replayed.length, 0);
+      await page.waitForFunction(() => window.__studentResults.later);
+      const result = await page.evaluate(() => window.__studentResults.later);
+      assert.deepEqual(result, { ok: false, code: "SESSION_ENDED", retryable: false });
+      const stored = await page.evaluate(() => JSON.parse(
+        window.localStorage.getItem("classroom:pending:7:11:components"),
+      ));
+      assert.equal(stored.clientSubmissionId, terminalSubmissionId);
+    });
+
+    await runCase("network and explicitly retryable student failures replay the retained request", async () => {
+      await mountHarness(page, { strict: false, teacherEnabled: false, userId: 7 });
+      await page.evaluate(() => window.localStorage.clear());
+      await page.waitForFunction(() => window.classroomHarness.requests("current").length === 1);
+      const current = (await pending(page, "current"))[0];
+      await page.evaluate(({ id, value }) => window.classroomHarness.resolve(id, value), {
+        id: current.id,
+        value: liveSnapshot(11),
+      });
+      await page.waitForFunction(() => window.classroomHarness.state().student.sessionId === 11);
+
+      await page.evaluate(() => { window.classroomHarness.startStudentSubmit({ answer: "network" }, "network"); });
+      await page.waitForFunction(() => window.classroomHarness.requests("submit").length === 1);
+      let submitRequest = (await pending(page, "submit"))[0];
+      const networkSubmissionId = submitRequest.args[0].clientSubmissionId;
+      await page.evaluate((id) => window.classroomHarness.reject(id, {
+        name: "TypeError",
+        message: "Failed to fetch",
+      }), submitRequest.id);
+      await page.waitForFunction(() => window.__studentResults.network?.ok === false);
+      await page.evaluate(() => { window.classroomHarness.startStudentRetry("network-retry"); });
+      await page.waitForFunction(() => window.classroomHarness.requests("submit").length === 1);
+      submitRequest = (await pending(page, "submit"))[0];
+      assert.equal(submitRequest.args[0].clientSubmissionId, networkSubmissionId);
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { marker: "network-replayed" }), submitRequest.id);
+      await page.waitForFunction(() => window.__studentResults["network-retry"]?.ok === true);
+
+      await page.evaluate(() => { window.classroomHarness.startStudentSubmit({ answer: "retryable" }, "retryable"); });
+      await page.waitForFunction(() => window.classroomHarness.requests("submit").length === 1);
+      submitRequest = (await pending(page, "submit"))[0];
+      const retryableSubmissionId = submitRequest.args[0].clientSubmissionId;
+      await page.evaluate((id) => window.classroomHarness.reject(id, {
+        name: "ApiError",
+        message: "busy",
+        code: "BUSY",
+        retryable: true,
+        status: 503,
+      }), submitRequest.id);
+      await page.waitForFunction(() => window.__studentResults.retryable?.ok === false);
+      await page.evaluate(() => { window.classroomHarness.startStudentRetry("retryable-retry"); });
+      await page.waitForFunction(() => window.classroomHarness.requests("submit").length === 1);
+      submitRequest = (await pending(page, "submit"))[0];
+      assert.equal(submitRequest.args[0].clientSubmissionId, retryableSubmissionId);
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { marker: "retryable-replayed" }), submitRequest.id);
+      await page.waitForFunction(() => window.__studentResults["retryable-retry"]?.ok === true);
+    });
+
+
+    await runCase("teacher report ownership survives a newer public overview refresh", async () => {
+      await mountHarness(page, { strict: false, studentEnabled: false, classId: 1 });
+      await page.evaluate(() => window.classroomHarness.selectTeacher({ id: 11, status: "ended" }));
+      await page.waitForFunction(() => window.classroomHarness.state().teacher.selectedSessionId === 11);
+      const reportIds = await page.evaluate(() => (
+        window.classroomHarness.requests("report").map(({ id }) => id)
+      ));
+      await page.evaluate(() => { window.classroomHarness.startReport(11, "overlap-report"); });
+      await page.waitForFunction((ids) => (
+        window.classroomHarness.requests("report").some(({ id }) => !ids.includes(id))
+      ), reportIds);
+      const reportRequest = (await pending(page, "report")).find(({ id }) => !reportIds.includes(id));
+
+      const overviewIds = await page.evaluate(() => (
+        window.classroomHarness.requests("overview").map(({ id }) => id)
+      ));
+      await page.evaluate(() => { window.classroomHarness.startTeacherRefresh(11, "overlap-overview"); });
+      await page.waitForFunction((ids) => (
+        window.classroomHarness.requests("overview").some(({ id }) => !ids.includes(id))
+      ), overviewIds);
+      const overviewRequest = (await pending(page, "overview")).find(({ id }) => !overviewIds.includes(id));
+      await page.evaluate((id) => window.classroomHarness.resolve(id, {
+        session: { id: 11, status: "ended" },
+        updatedAt: "2026-07-17T00:00:00.000Z",
+      }), overviewRequest.id);
+      await page.waitForFunction(() => window.__teacherResults["overlap-overview"]?.ok === true);
+      const loadingWhileReportPending = await page.evaluate(() => window.classroomHarness.state().teacher.loading);
+
+      await page.evaluate((id) => window.classroomHarness.resolve(id, {
+        report: { id: "overlap-report" },
+      }), reportRequest.id);
+      await page.waitForFunction(() => window.__teacherResults["overlap-report"]?.ok === true);
+      const state = await page.evaluate(() => window.classroomHarness.state().teacher);
+      assert.equal(loadingWhileReportPending, true);
+      assert.equal(state.loading, false);
+      assert.equal(state.reportId, "overlap-report");
+    });
 
     await runCase("teacher reports wait behind control and create work", async () => {
       await mountHarness(page, { strict: false, studentEnabled: false, classId: 1 });

@@ -13,6 +13,7 @@ import {
   shouldAutoRetryPending,
   submissionContext,
   submitPendingSubmission,
+  writePendingSubmission,
 } from "../classroomSessionState.js";
 
 const POLL_INTERVAL_MS = 15_000;
@@ -37,6 +38,7 @@ export function useClassroomSession({
   const pendingRef = useRef(null);
   const pendingKeyRef = useRef(null);
   const submissionErrorRef = useRef(null);
+  const submissionErrorKeyRef = useRef(null);
   const autoRetryUsedRef = useRef(false);
   const loadFlightRef = useRef(null);
   const enterFlightRef = useRef(null);
@@ -54,6 +56,7 @@ export function useClassroomSession({
     pendingRef.current = null;
     pendingKeyRef.current = null;
     submissionErrorRef.current = null;
+    submissionErrorKeyRef.current = null;
     loadFlightRef.current = null;
     enterFlightRef.current = null;
     mutationFlightCountRef.current = 0;
@@ -202,6 +205,7 @@ export function useClassroomSession({
     pendingKeyRef.current = key;
     pendingRef.current = request;
     submissionErrorRef.current = null;
+    submissionErrorKeyRef.current = null;
     if (mountedRef.current && scopeRef.current === version) {
       setPendingSubmission(request);
       setSubmissionError(null);
@@ -221,6 +225,7 @@ export function useClassroomSession({
         pendingRef.current = null;
         pendingKeyRef.current = null;
         submissionErrorRef.current = null;
+        submissionErrorKeyRef.current = null;
         if (mountedRef.current) {
           setPendingSubmission(null);
           setSubmissionError(null);
@@ -230,12 +235,18 @@ export function useClassroomSession({
       return result;
     } catch (error) {
       const stored = readPendingSubmission(storage, key) ?? request;
+      const retained = {
+        ...stored,
+        replayable: shouldAutoRetryPending(error),
+      };
+      writePendingSubmission(storage, key, retained);
       if (scopeRef.current === version && requestGuardRef.current.isCurrent(requestToken)) {
         pendingKeyRef.current = key;
-        pendingRef.current = stored;
+        pendingRef.current = retained;
         submissionErrorRef.current = error;
+        submissionErrorKeyRef.current = key;
         if (mountedRef.current) {
-          setPendingSubmission(stored);
+          setPendingSubmission(retained);
           setSubmissionError(error);
         }
       }
@@ -271,6 +282,13 @@ export function useClassroomSession({
     if (submissionFlightRef.current) return Promise.reject(classroomSubmissionBusyError());
 
     const stored = readPendingSubmission(storage, key);
+    if (stored && stored.replayable !== true) {
+      const failure = submissionErrorKeyRef.current === key
+        ? submissionErrorRef.current
+        : null;
+      return Promise.reject(failure ?? classroomSubmissionReplayBlockedError());
+    }
+
     const request = stored ?? {
       clientSubmissionId: globalThis.crypto.randomUUID(),
       payload,
@@ -283,7 +301,10 @@ export function useClassroomSession({
     const key = pendingKeyRef.current;
     if (scopeRef.current !== renderScope.token) return Promise.resolve(null);
     const request = pendingRef.current;
-    if (!canRetryPendingSubmission({ enabled, snapshot: snapshotRef.current, userId, key, request })) {
+    const flightKey = key && request ? `${key}:${request.clientSubmissionId}` : null;
+    const replayAllowed = submissionFlightRef.current?.key === flightKey
+      || request?.replayable === true;
+    if (!canRetryPendingSubmission({ enabled, snapshot: snapshotRef.current, userId, key, request }) || !replayAllowed) {
       pendingKeyRef.current = null;
       pendingRef.current = null;
       if (mountedRef.current) setPendingSubmission(null);
@@ -336,6 +357,13 @@ export function useClassroomSession({
 function classroomSubmissionBusyError() {
   const error = new Error("A classroom submission is already in progress");
   error.code = "CLASSROOM_SUBMISSION_BUSY";
+  error.retryable = false;
+  return error;
+}
+
+function classroomSubmissionReplayBlockedError() {
+  const error = new Error("The retained classroom submission is not eligible for replay");
+  error.code = "CLASSROOM_SUBMISSION_REPLAY_BLOCKED";
   error.retryable = false;
   return error;
 }
