@@ -5,6 +5,8 @@ import { LEARNING_ITEMS, buildInitialLearningProgress, recordAttempt, summarizeL
 import { HARDWARE_GAME_CASES, summarizeHardwareGameAttempts } from "../src/hardwareGame.js";
 
 const DEFAULT_DATABASE_PATH = path.resolve("data/classroom.sqlite");
+const CLASSROOM_MIGRATION_VERSION = 2026071501;
+const CLASSROOM_MIGRATION_NAME = "classroom_mission_loop";
 
 export function resolveDatabasePath(input = process.env.DATABASE_PATH) {
   if (!input || input === ":memory:") return input ?? DEFAULT_DATABASE_PATH;
@@ -66,44 +68,6 @@ export function migrate(db) {
       PRIMARY KEY (student_id, challenge_id)
     );
 
-    CREATE TABLE IF NOT EXISTS classroom_sessions (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
-      teacher_id INTEGER NOT NULL REFERENCES users(id),
-      template_key TEXT NOT NULL,
-      template_version INTEGER NOT NULL,
-      title TEXT NOT NULL,
-      status TEXT NOT NULL CHECK (status IN ('draft', 'live', 'paused', 'ended')),
-      duration_minutes INTEGER NOT NULL,
-      pass_score INTEGER NOT NULL,
-      allow_makeup INTEGER NOT NULL DEFAULT 0,
-      config_json TEXT NOT NULL,
-      report_json TEXT,
-      started_at TEXT,
-      active_started_at TEXT,
-      accumulated_active_seconds INTEGER NOT NULL DEFAULT 0,
-      paused_at TEXT,
-      ended_at TEXT,
-      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS student_session_states (
-      session_id INTEGER NOT NULL REFERENCES classroom_sessions(id) ON DELETE CASCADE,
-      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      status TEXT NOT NULL CHECK (status IN ('not_started', 'in_progress', 'completed')),
-      current_stage_index INTEGER NOT NULL DEFAULT 0,
-      xp INTEGER NOT NULL DEFAULT 0,
-      stars INTEGER NOT NULL DEFAULT 0,
-      streak INTEGER NOT NULL DEFAULT 0,
-      result_json TEXT,
-      entered_at TEXT,
-      last_activity_at TEXT,
-      completed_at TEXT,
-      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      PRIMARY KEY (session_id, student_id)
-    );
-
     CREATE TABLE IF NOT EXISTS challenge_attempts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -147,20 +111,70 @@ export function migrate(db) {
   ensureColumn(db, "notes", "updated_at", "TEXT");
   ensureColumn(db, "classes", "status", "TEXT NOT NULL DEFAULT 'active'");
   ensureColumn(db, "classes", "archived_at", "TEXT");
-  ensureColumn(db, "challenge_attempts", "session_id", "INTEGER REFERENCES classroom_sessions(id)");
-  ensureColumn(db, "challenge_attempts", "client_submission_id", "TEXT");
-  db.exec(`
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_active_session_per_class
-    ON classroom_sessions(class_id)
-    WHERE status IN ('live', 'paused');
 
-    CREATE UNIQUE INDEX IF NOT EXISTS idx_attempts_student_submission
-    ON challenge_attempts(student_id, client_submission_id)
-    WHERE client_submission_id IS NOT NULL;
+  const classroomMigrationApplied = db.prepare(
+    "SELECT 1 FROM schema_migrations WHERE version = ?",
+  ).get(CLASSROOM_MIGRATION_VERSION);
+  if (classroomMigrationApplied) return;
 
-    CREATE INDEX IF NOT EXISTS idx_student_session_student
-    ON student_session_states(student_id, session_id);
-  `);
+  const applyClassroomMigration = db.transaction(() => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS classroom_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+        teacher_id INTEGER NOT NULL REFERENCES users(id),
+        template_key TEXT NOT NULL,
+        template_version INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('draft', 'live', 'paused', 'ended')),
+        duration_minutes INTEGER NOT NULL,
+        pass_score INTEGER NOT NULL,
+        allow_makeup INTEGER NOT NULL DEFAULT 0,
+        config_json TEXT NOT NULL,
+        report_json TEXT,
+        started_at TEXT,
+        active_started_at TEXT,
+        accumulated_active_seconds INTEGER NOT NULL DEFAULT 0,
+        paused_at TEXT,
+        ended_at TEXT,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS student_session_states (
+        session_id INTEGER NOT NULL REFERENCES classroom_sessions(id) ON DELETE CASCADE,
+        student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('not_started', 'in_progress', 'completed')),
+        current_stage_index INTEGER NOT NULL DEFAULT 0,
+        xp INTEGER NOT NULL DEFAULT 0,
+        stars INTEGER NOT NULL DEFAULT 0,
+        streak INTEGER NOT NULL DEFAULT 0,
+        result_json TEXT,
+        entered_at TEXT,
+        last_activity_at TEXT,
+        completed_at TEXT,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (session_id, student_id)
+      );
+    `);
+    ensureColumn(db, "challenge_attempts", "session_id", "INTEGER REFERENCES classroom_sessions(id)");
+    ensureColumn(db, "challenge_attempts", "client_submission_id", "TEXT");
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_active_session_per_class
+      ON classroom_sessions(class_id)
+      WHERE status IN ('live', 'paused');
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_attempts_student_submission
+      ON challenge_attempts(student_id, client_submission_id)
+      WHERE client_submission_id IS NOT NULL;
+
+      CREATE INDEX IF NOT EXISTS idx_student_session_student
+      ON student_session_states(student_id, session_id);
+    `);
+    db.prepare("INSERT INTO schema_migrations (version, name) VALUES (?, ?)")
+      .run(CLASSROOM_MIGRATION_VERSION, CLASSROOM_MIGRATION_NAME);
+  });
+  applyClassroomMigration();
 }
 
 export function sanitizeUser(row) {

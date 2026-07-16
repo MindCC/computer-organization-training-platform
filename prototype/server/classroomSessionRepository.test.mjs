@@ -92,6 +92,12 @@ test("migration upgrades an old database idempotently and configures SQLite cont
   `);
 
   migrate(db);
+  const firstMigration = db.prepare(`
+    SELECT version, name, applied_at
+    FROM schema_migrations
+    WHERE version = 2026071501
+  `).get();
+  assert.ok(firstMigration, "classroom migration should record its stable version");
   migrate(db);
 
   assert.equal(db.pragma("busy_timeout", { simple: true }), 5000);
@@ -113,6 +119,45 @@ test("migration upgrades an old database idempotently and configures SQLite cont
   assert.ok(attemptIndexes.includes("idx_attempts_student_submission"));
   const sessionIndexes = db.prepare("PRAGMA index_list(classroom_sessions)").all().map((row) => row.name);
   assert.ok(sessionIndexes.includes("idx_active_session_per_class"));
+  assert.deepEqual(
+    db.prepare(`
+      SELECT version, name, applied_at
+      FROM schema_migrations
+      WHERE version = 2026071501
+    `).all(),
+    [{ version: 2026071501, name: "classroom_mission_loop", applied_at: firstMigration.applied_at }],
+  );
+  db.close();
+});
+
+test("classroom migration rolls back every schema change when version recording fails", () => {
+  const db = openDatabase(":memory:");
+  db.exec(`
+    CREATE TABLE schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TRIGGER reject_classroom_migration
+    BEFORE INSERT ON schema_migrations
+    WHEN NEW.version = 2026071501
+    BEGIN
+      SELECT RAISE(ABORT, 'forced classroom migration failure');
+    END;
+  `);
+  assert.throws(() => migrate(db), /forced classroom migration failure/);
+  const names = db.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index')").all().map((row) => row.name);
+  for (const name of [
+    "classroom_sessions",
+    "student_session_states",
+    "idx_active_session_per_class",
+    "idx_attempts_student_submission",
+    "idx_student_session_student",
+  ]) assert.ok(!names.includes(name));
+  const columns = db.prepare("PRAGMA table_info(challenge_attempts)").all().map((row) => row.name);
+  assert.ok(!columns.includes("session_id"));
+  assert.ok(!columns.includes("client_submission_id"));
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM schema_migrations WHERE version = 2026071501").get().count, 0);
   db.close();
 });
 
@@ -192,22 +237,26 @@ test("draft creation snapshots every current class member and exposes the exact 
   db.close();
 });
 
-test("entering snapshots a student who joined the class after draft creation", () => {
+test("late members are snapshotted independently by discovery and direct entry", () => {
   const db = openDatabase(":memory:");
   migrate(db);
   const teacher = createUserRecord(db, "teacher-late-member", "Late Member Teacher", "teacher");
-  const student = createUserRecord(db, "student-late-member", "Late Member Student", "student");
+  const discoveredStudent = createUserRecord(db, "student-late-discovery", "Late Discovery Student", "student");
+  const enteringStudent = createUserRecord(db, "student-late-entry", "Late Entry Student", "student");
   const classRow = createClass(db, teacher.id, "Late Member Class");
   const repository = createClassroomSessionRepository(db);
   const session = createDraft(repository, classRow.id, teacher.id);
 
-  assert.equal(repository.getStudentState(session.id, student.id), null);
-  addStudentToClass(db, classRow.id, student.id);
+  assert.equal(repository.getStudentState(session.id, discoveredStudent.id), null);
+  assert.equal(repository.getStudentState(session.id, enteringStudent.id), null);
+  addStudentToClass(db, classRow.id, discoveredStudent.id);
+  addStudentToClass(db, classRow.id, enteringStudent.id);
   repository.transition(session.id, "draft", "live");
 
-  assert.equal(repository.findCurrentForStudent(student.id).id, session.id);
-  assert.equal(repository.getStudentState(session.id, student.id)?.status, "not_started");
-  assert.equal(repository.enterStudent(session.id, student.id)?.status, "in_progress");
+  assert.equal(repository.findCurrentForStudent(discoveredStudent.id).id, session.id);
+  assert.equal(repository.getStudentState(session.id, discoveredStudent.id)?.status, "not_started");
+  assert.equal(repository.getStudentState(session.id, enteringStudent.id), null);
+  assert.equal(repository.enterStudent(session.id, enteringStudent.id)?.status, "in_progress");
   db.close();
 });
 
