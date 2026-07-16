@@ -11,7 +11,7 @@ export function gradeClassroomEvidence({ mission, stageIndex, payload, progress 
     throw classroomError("STAGE_MISMATCH", "课堂阶段不匹配", 409, false);
   }
 
-  const serializedBytes = Buffer.byteLength(JSON.stringify(payload ?? {}), "utf8");
+  const serializedBytes = Buffer.byteLength(JSON.stringify(payload?.result ?? {}), "utf8");
   if (serializedBytes > MAX_RESULT_BYTES) {
     throw classroomError("SUBMISSION_TOO_LARGE", "提交证据超过 64 KB", 413, false);
   }
@@ -20,6 +20,11 @@ export function gradeClassroomEvidence({ mission, stageIndex, payload, progress 
     if (payload?.result?.completed !== true) {
       throw classroomError("INVALID_STAGE_EVIDENCE", "探索阶段缺少完成动作", 400, false);
     }
+    const elapsedMinutes = Number(payload.result.elapsedMinutes ?? 0);
+    if (!Number.isFinite(elapsedMinutes) || elapsedMinutes < 0 || elapsedMinutes > 240) {
+      throw classroomError("INVALID_STAGE_EVIDENCE", "elapsedMinutes must be between 0 and 240", 400, false);
+    }
+
     return {
       ok: true,
       challengeId: stage.challengeId,
@@ -27,7 +32,7 @@ export function gradeClassroomEvidence({ mission, stageIndex, payload, progress 
         score: 100,
         passed: true,
         errors: [],
-        elapsedMinutes: Number(payload.result.elapsedMinutes ?? 0),
+        elapsedMinutes,
         completed: true,
       },
     };
@@ -43,11 +48,10 @@ export function gradeClassroomEvidence({ mission, stageIndex, payload, progress 
     );
   }
 
-  const { edges: _clientEdges, ...clientResult } = payload.result;
   const normalized = normalizeStudentAttemptPayload(
     {
       challengeId: stage.challengeId,
-      result: { ...clientResult, circuitEdges },
+      result: { circuitEdges, elapsedMinutes: Number(payload.result.elapsedMinutes ?? 0) },
     },
     LEARNING_ITEMS,
     progress,

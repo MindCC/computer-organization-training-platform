@@ -14,6 +14,15 @@ function expectClassroomError(code, callback) {
   });
 }
 
+function resultWithExactBytes(result, bytes = 64 * 1024) {
+  const withPadding = { ...result, trace: "" };
+  const paddingBytes = bytes - Buffer.byteLength(JSON.stringify(withPadding), "utf8");
+  assert.ok(paddingBytes >= 0);
+  withPadding.trace = "x".repeat(paddingBytes);
+  assert.equal(Buffer.byteLength(JSON.stringify(withPadding), "utf8"), bytes);
+  return withPadding;
+}
+
 test("participation evidence accepts only completed true", () => {
   for (const completed of [undefined, false, 1, "true", null]) {
     expectClassroomError("INVALID_STAGE_EVIDENCE", () => gradeClassroomEvidence({
@@ -42,6 +51,26 @@ test("participation evidence accepts only completed true", () => {
   });
 });
 
+test("participation elapsed minutes use the public finite 0 through 240 boundary", () => {
+  for (const elapsedMinutes of [-1, 240.0001, 1e12, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expectClassroomError("INVALID_STAGE_EVIDENCE", () => gradeClassroomEvidence({
+      mission,
+      stageIndex: 0,
+      payload: { result: { completed: true, elapsedMinutes } },
+      progress: {},
+    }));
+  }
+
+  for (const elapsedMinutes of [0, 240]) {
+    assert.equal(gradeClassroomEvidence({
+      mission,
+      stageIndex: 0,
+      payload: { result: { completed: true, elapsedMinutes } },
+      progress: {},
+    }).result.elapsedMinutes, elapsedMinutes);
+  }
+});
+
 test("circuit evidence rejects more than 256 edges", () => {
   const validEdge = {
     from: { nodeId: "input-a", portId: "out" },
@@ -60,6 +89,33 @@ test("serialized evidence larger than 64 KB is rejected", () => {
     mission,
     stageIndex: 0,
     payload: { result: { completed: true, trace: "x".repeat(64 * 1024) } },
+    progress: {},
+  }));
+});
+
+test("the 64 KB limit applies exactly to raw result evidence before canonical grading", () => {
+  const exactResult = resultWithExactBytes({
+    edges: [],
+    score: 100,
+    passed: true,
+    errors: [{ type: "client-forged" }],
+    elapsedMinutes: 4,
+  });
+  const exact = gradeClassroomEvidence({
+    mission,
+    stageIndex: 3,
+    payload: { challengeId: "ignored-client-value", result: exactResult },
+    progress: {},
+  });
+  assert.equal(exact.ok, true);
+  assert.equal(exact.result.passed, false);
+  assert.equal("trace" in exact.result, false);
+
+  exactResult.trace += "x";
+  expectClassroomError("SUBMISSION_TOO_LARGE", () => gradeClassroomEvidence({
+    mission,
+    stageIndex: 3,
+    payload: { result: exactResult },
     progress: {},
   }));
 });

@@ -19,22 +19,31 @@ export function computeActiveSeconds(session, nowMs) {
   return stored + Math.max(0, Math.floor((nowMs - Date.parse(session.active_started_at)) / 1000));
 }
 
-export function calculateRewards({ stageScores, firstAttemptPasses, stageAttempts, streak, passScore }) {
-  const completedScores = stageScores.filter((score) => Number.isFinite(score));
-  const average = completedScores.length
-    ? completedScores.reduce((sum, score) => sum + score, 0) / completedScores.length
+export function calculateRewards({
+  stageScores,
+  firstAttemptPasses,
+  stageAttempts,
+  streak,
+  streakXpEarned,
+  completedStageCount,
+  passScore,
+}) {
+  const scoredStages = stageScores.filter((score) => Number.isFinite(score));
+  const average = scoredStages.length
+    ? scoredStages.reduce((sum, score) => sum + score, 0) / scoredStages.length
     : 0;
-  const baseXp = completedScores.reduce((sum, score) => sum + score, 0);
+  const baseXp = scoredStages.reduce((sum, score) => sum + score, 0);
   const firstAttemptXp = firstAttemptPasses.filter(Boolean).length * 20;
-  const streakXp = [10, 20, 30]
-    .slice(0, Math.max(0, Math.min(3, streak)))
-    .reduce((sum, value) => sum + value, 0);
-  const stars = completedScores.length < 4 ? 0
+  const resolvedStreakXp = Number.isFinite(Number(streakXpEarned))
+    ? Number(streakXpEarned)
+    : cumulativeStreakXp(streak);
+  const allStagesPassed = Number(completedStageCount ?? scoredStages.length) >= 4;
+  const stars = !allStagesPassed ? 0
     : average >= 95 && stageAttempts.every((attempts) => attempts <= 2) ? 3
     : average >= 90 ? 2
     : average >= passScore ? 1
     : 0;
-  return { xp: baseXp + firstAttemptXp + streakXp, stars, average: Math.round(average) };
+  return { xp: baseXp + firstAttemptXp + resolvedStreakXp, stars, average: Math.round(average) };
 }
 
 export function calculateBadges(passedStageIds) {
@@ -86,17 +95,21 @@ export function createClassroomSessionService({ db, now = () => Date.now() }) {
   }
 
   function start({ teacherId, sessionId }) {
-    let session = getOwnedSession(teacherId, sessionId);
-    session = expireIfNeeded(session);
-    assertTransition(session, "live");
-    const conflicts = repository.findActiveConflictsForClass(session.class_id, session.id);
-    if (conflicts.length > 0) {
-      const error = classroomError("ACTIVE_SESSION_CONFLICT", "学生已参加其他活动课堂", 409, false);
-      error.conflicts = conflicts;
-      throw error;
-    }
-    const timestamp = nowIso();
-    return db.transaction(() => {
+    const run = db.transaction(() => {
+      let session = getOwnedSession(teacherId, sessionId);
+      session = expireIfNeeded(session);
+      assertTransition(session, "live");
+
+      let conflicts = repository.findActiveConflictsForClass(session.class_id, session.id);
+      const candidateSessionIds = new Set(conflicts.map((conflict) => Number(conflict.session_id)));
+      for (const candidateSessionId of candidateSessionIds) {
+        const candidate = repository.getById(candidateSessionId);
+        if (candidate) expireIfNeeded(candidate);
+      }
+      conflicts = repository.findActiveConflictsForClass(session.class_id, session.id);
+      if (conflicts.length > 0) throw activeSessionConflict(conflicts);
+
+      const timestamp = nowIso();
       const transitioned = repository.transition(session.id, "draft", "live", {
         activeStartedAt: timestamp,
         accumulatedActiveSeconds: Number(session.accumulated_active_seconds ?? 0),
@@ -106,7 +119,19 @@ export function createClassroomSessionService({ db, now = () => Date.now() }) {
         UPDATE classroom_sessions SET started_at = COALESCE(started_at, ?) WHERE id = ?
       `).run(timestamp, session.id);
       return repository.getById(session.id);
-    })();
+    });
+    try {
+      return run();
+    } catch (error) {
+      if (isActiveSessionConstraint(error)) {
+        const session = getOwnedSession(teacherId, sessionId);
+        throw activeSessionConflict(repository.findActiveConflictsForClass(
+          session.class_id,
+          session.id,
+        ));
+      }
+      throw error;
+    }
   }
 
   function pause({ teacherId, sessionId }) {
@@ -181,22 +206,23 @@ export function createClassroomSessionService({ db, now = () => Date.now() }) {
     }
 
     return db.transaction(() => {
-      let session = sessionId == null
-        ? repository.findCurrentForStudent(studentId)
-        : getStudentSession(studentId, sessionId);
-      if (!session) throw classroomError("SESSION_NOT_FOUND", "课堂不存在", 404, false);
-      session = expireIfNeeded(session);
-
       const duplicate = repository.findDuplicateAttempt(studentId, normalizedSubmissionId);
       if (duplicate) {
+        const duplicateSession = getStudentSession(studentId, duplicate.session_id);
         return buildSubmissionResponse({
-          session,
+          session: duplicateSession,
           studentId,
           progress: getStudentProgress(db, studentId),
           result: safeJson(duplicate.result_json, {}),
           duplicate: true,
         });
       }
+
+      let session = sessionId == null
+        ? repository.findCurrentForStudent(studentId)
+        : getStudentSession(studentId, sessionId);
+      if (!session) throw classroomError("SESSION_NOT_FOUND", "课堂不存在", 404, false);
+      session = expireIfNeeded(session);
 
       if (session.status === "paused") {
         throw classroomError("SESSION_PAUSED", "教师已暂停课堂", 409, false);
@@ -228,25 +254,35 @@ export function createClassroomSessionService({ db, now = () => Date.now() }) {
 
       const priorResult = normalizeResultState(safeJson(state.result_json, {}), mission.stages.length);
       priorResult.stageAttempts[stageIndex] += 1;
+      const score = Number(graded.result.score ?? 0);
+      const priorScore = Number(priorResult.stageScores[stageIndex]);
+      priorResult.stageScores[stageIndex] = Number.isFinite(priorScore)
+        ? Math.max(priorScore, score)
+        : score;
+
       let nextStageIndex = stageIndex;
       let nextStatus = state.status === "not_started" ? "in_progress" : state.status;
       let streak = Number(state.streak ?? 0);
+      let streakXpEarned = Number(priorResult.streakXpEarned ?? 0);
       if (graded.result.passed) {
-        priorResult.stageScores[stageIndex] = Number(graded.result.score ?? 0);
         priorResult.firstAttemptPasses[stageIndex] = priorResult.stageAttempts[stageIndex] === 1;
         priorResult.passedStageIds = [...new Set([...priorResult.passedStageIds, stage.id])];
         nextStageIndex += 1;
         streak = Math.min(3, streak + 1);
+        streakXpEarned += streakXpForLevel(streak);
         if (nextStageIndex >= mission.stages.length) nextStatus = "completed";
       } else {
         streak = 0;
       }
+      priorResult.streakXpEarned = streakXpEarned;
 
       const rewards = calculateRewards({
         stageScores: priorResult.stageScores,
         firstAttemptPasses: priorResult.firstAttemptPasses,
         stageAttempts: priorResult.stageAttempts,
         streak,
+        streakXpEarned,
+        completedStageCount: priorResult.passedStageIds.length,
         passScore: Number(session.pass_score),
       });
       const resultState = {
@@ -395,12 +431,33 @@ function assertTransition(session, nextStatus) {
 function invalidTransition() {
   return classroomError("INVALID_SESSION_TRANSITION", "不允许的课堂状态转换", 409, false);
 }
+function activeSessionConflict(conflicts) {
+  const error = classroomError("ACTIVE_SESSION_CONFLICT", "Students already belong to an active classroom session", 409, false);
+  error.conflicts = conflicts;
+  return error;
+}
+
+function isActiveSessionConstraint(error) {
+  return String(error?.code ?? "").startsWith("SQLITE_CONSTRAINT")
+    && /classroom_sessions\.class_id|idx_active_session_per_class/.test(String(error?.message ?? ""));
+}
+
+function cumulativeStreakXp(streak) {
+  return [10, 20, 30]
+    .slice(0, Math.max(0, Math.min(3, Number(streak) || 0)))
+    .reduce((sum, value) => sum + value, 0);
+}
+
+function streakXpForLevel(streak) {
+  return [10, 20, 30][Math.max(0, Math.min(3, Number(streak) || 0)) - 1] ?? 0;
+}
 
 function normalizeResultState(result, stageCount) {
   return {
     stageScores: normalizeArray(result.stageScores, stageCount, null),
     stageAttempts: normalizeArray(result.stageAttempts, stageCount, 0).map((value) => Number(value) || 0),
     firstAttemptPasses: normalizeArray(result.firstAttemptPasses, stageCount, false).map(Boolean),
+    streakXpEarned: Math.max(0, Number(result.streakXpEarned) || 0),
     passedStageIds: Array.isArray(result.passedStageIds) ? result.passedStageIds.map(String) : [],
   };
 }

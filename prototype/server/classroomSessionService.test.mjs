@@ -238,6 +238,49 @@ test("starting rejects students who already belong to an active session in anoth
   fixture.db.close();
 });
 
+test("starting expires stale conflicting sessions before deciding whether the class is blocked", () => {
+  const fixture = createFixture();
+  const staleSession = createDraft(fixture);
+  fixture.service.start({ teacherId: fixture.teacher.id, sessionId: staleSession.id });
+
+  const secondClass = createClass(fixture.db, fixture.otherTeacher.id, "Next Class");
+  addStudentToClass(fixture.db, secondClass.id, fixture.students[0].id);
+  const nextSession = fixture.service.createDraft({
+    teacherId: fixture.otherTeacher.id,
+    classId: secondClass.id,
+    config: { templateKey: "computer-data-flow", durationMinutes: 10, passScore: 80 },
+  });
+  fixture.advance(10 * 60 * 1000 + 1_000);
+
+  const started = fixture.service.start({ teacherId: fixture.otherTeacher.id, sessionId: nextSession.id });
+  assert.equal(started.status, "live");
+  const expired = fixture.db.prepare("SELECT * FROM classroom_sessions WHERE id = ?").get(staleSession.id);
+  assert.equal(expired.status, "ended");
+  assert.notEqual(expired.report_json, null);
+  fixture.db.close();
+});
+
+test("a same-class active-session index race returns a structured classroom conflict", () => {
+  const fixture = createFixture();
+  const firstSession = createDraft(fixture);
+  const secondSession = createDraft(fixture);
+  fixture.db.exec(`
+    CREATE TRIGGER simulate_active_session_race
+    BEFORE UPDATE OF status ON classroom_sessions
+    WHEN NEW.id = ${Number(secondSession.id)} AND NEW.status = 'live'
+    BEGIN
+      UPDATE classroom_sessions SET status = 'live' WHERE id = ${Number(firstSession.id)};
+    END;
+  `);
+
+  expectError("ACTIVE_SESSION_CONFLICT", 409, () => fixture.service.start({
+    teacherId: fixture.teacher.id,
+    sessionId: secondSession.id,
+  }));
+  fixture.db.close();
+});
+
+
 test("reward helpers cover first passes, streaks, star boundaries, and fixed badges", () => {
   assert.deepEqual(calculateRewards({
     stageScores: [100],
@@ -307,11 +350,50 @@ test("submissions award first-pass XP, reset streaks, and complete four stages w
   assert.equal(state.current_stage_index, 4);
   assert.equal(state.streak, 3);
   assert.equal(state.stars, 3);
-  assert.equal(state.xp, 520);
+  assert.equal(state.xp, 530);
   assert.deepEqual(result.stageAttempts, [1, 2, 1, 1]);
   assert.deepEqual(result.badges, ["部件识别者", "数据流侦探"]);
   fixture.db.close();
 });
+
+test("failed partial scores count toward monotonic XP and later improvements add only the score delta", () => {
+  const fixture = createFixture();
+  const studentId = fixture.students[0].id;
+  const session = createDraft(fixture);
+  fixture.service.start({ teacherId: fixture.teacher.id, sessionId: session.id });
+  fixture.service.enterStudent({ studentId, sessionId: session.id });
+  const firstPass = fixture.service.submitAttempt({
+    studentId,
+    sessionId: session.id,
+    clientSubmissionId: "partial-stage-0-pass",
+    payload: participationPayload(),
+  });
+  assert.equal(firstPass.classroomSession.state.xp, 130);
+
+  const requiredEdges = getCircuitChallenge("program-flow").requiredEdges;
+  const firstFailure = fixture.service.submitAttempt({
+    studentId,
+    sessionId: session.id,
+    clientSubmissionId: "partial-stage-1-50",
+    payload: circuitPayload("program-flow", requiredEdges.slice(0, 2)),
+  });
+  assert.equal(firstFailure.result.score, 50);
+  assert.equal(firstFailure.classroomSession.state.xp, 180);
+  assert.equal(firstFailure.classroomSession.state.streak, 0);
+  assert.deepEqual(firstFailure.classroomSession.state.result.stageScores, [100, 50, null, null]);
+
+  const improvedFailure = fixture.service.submitAttempt({
+    studentId,
+    sessionId: session.id,
+    clientSubmissionId: "partial-stage-1-75",
+    payload: circuitPayload("program-flow", requiredEdges.slice(0, 3)),
+  });
+  assert.equal(improvedFailure.result.score, 75);
+  assert.equal(improvedFailure.classroomSession.state.xp, firstFailure.classroomSession.state.xp + 25);
+  assert.equal(improvedFailure.classroomSession.state.result.streakXpEarned, 10);
+  fixture.db.close();
+});
+
 
 test("duplicate submission IDs return the first result without changing attempts or rewards", () => {
   const fixture = createFixture();
@@ -336,6 +418,36 @@ test("duplicate submission IDs return the first result without changing attempts
   assert.equal(getStudentProgress(fixture.db, studentId)["computer-components"].attempts, 1);
   fixture.db.close();
 });
+
+test("duplicate retries without a session id return the original frozen session after it ends", () => {
+  const fixture = createFixture();
+  const studentId = fixture.students[0].id;
+  const session = createDraft(fixture);
+  fixture.service.start({ teacherId: fixture.teacher.id, sessionId: session.id });
+  const first = fixture.service.submitAttempt({
+    studentId,
+    sessionId: session.id,
+    clientSubmissionId: "retry-after-end",
+    payload: participationPayload(),
+  });
+  fixture.service.end({ teacherId: fixture.teacher.id, sessionId: session.id });
+
+  const duplicate = fixture.service.submitAttempt({
+    studentId,
+    clientSubmissionId: "retry-after-end",
+    payload: participationPayload(),
+  });
+  assert.equal(duplicate.duplicate, true);
+  assert.deepEqual(duplicate.result, first.result);
+  assert.equal(duplicate.classroomSession.session.id, session.id);
+  assert.equal(duplicate.classroomSession.session.status, "ended");
+  assert.equal(duplicate.classroomSession.state.xp, first.classroomSession.state.xp);
+  assert.equal(fixture.db.prepare(`
+    SELECT COUNT(*) AS count FROM challenge_attempts WHERE student_id = ? AND client_submission_id = ?
+  `).get(studentId, "retry-after-end").count, 1);
+  fixture.db.close();
+});
+
 
 test("paused and mismatched-stage submissions are rejected without writes", () => {
   const fixture = createFixture();
