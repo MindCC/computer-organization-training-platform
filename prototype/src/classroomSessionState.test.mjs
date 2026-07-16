@@ -216,6 +216,57 @@ test("paused classroom disables run and submit while preserving the canvas", () 
   assert.equal(viewModel.settlement, null);
 });
 
+test("classroom view model maps the current mission stage to its title and challenge", () => {
+  const viewModel = buildClassroomViewModel({
+    session: { id: 11, status: "live", remaining_seconds: 420 },
+    studentState: { status: "in_progress", current_stage_index: 1 },
+    mission: {
+      title: "\u8ba1\u7b97\u673a\u4e94\u5927\u90e8\u4ef6\u4e0e\u6570\u636e\u6d41",
+      stages: [
+        { id: "components", challengeId: "computer-components", title: "\u8ba4\u8bc6\u4e94\u5927\u90e8\u4ef6" },
+        { id: "program-flow", challengeId: "program-flow", title: "\u89c2\u5bdf\u7a0b\u5e8f\u6267\u884c" },
+      ],
+    },
+  });
+
+  assert.deepEqual(viewModel.currentMission, {
+    title: "\u8ba1\u7b97\u673a\u4e94\u5927\u90e8\u4ef6\u4e0e\u6570\u636e\u6d41",
+    stageTitle: "\u89c2\u5bdf\u7a0b\u5e8f\u6267\u884c",
+    challengeId: "program-flow",
+  });
+});
+
+test("classroom remaining time never becomes negative", () => {
+  const viewModel = buildClassroomViewModel({
+    session: { id: 11, status: "live", remaining_seconds: -18 },
+    studentState: { status: "in_progress", current_stage_index: 0 },
+    mission: { stages: [{ id: "components", challengeId: "computer-components", title: "\u8ba4\u8bc6\u4e94\u5927\u90e8\u4ef6" }] },
+  });
+
+  assert.equal(viewModel.remainingSeconds, 0);
+});
+
+test("locked classroom route stages expose textual prerequisites", () => {
+  const viewModel = buildClassroomViewModel({
+    session: { id: 11, status: "live", remaining_seconds: 420 },
+    studentState: { status: "in_progress", current_stage_index: 1 },
+    mission: {
+      title: "\u8ba1\u7b97\u673a\u4e94\u5927\u90e8\u4ef6\u4e0e\u6570\u636e\u6d41",
+      stages: [
+        { id: "components", challengeId: "computer-components", title: "\u8ba4\u8bc6\u4e94\u5927\u90e8\u4ef6" },
+        { id: "program-flow", challengeId: "program-flow", title: "\u89c2\u5bdf\u7a0b\u5e8f\u6267\u884c" },
+        { id: "instruction-data", challengeId: "instruction-data", title: "\u533a\u5206\u6307\u4ee4\u4e0e\u6570\u636e" },
+      ],
+    },
+  });
+
+  assert.deepEqual(viewModel.routeStages.map(({ status, prerequisite }) => ({ status, prerequisite })), [
+    { status: "completed", prerequisite: null },
+    { status: "current", prerequisite: null },
+    { status: "locked", prerequisite: "\u5b8c\u6210\u201c\u89c2\u5bdf\u7a0b\u5e8f\u6267\u884c\u201d\u540e\u89e3\u9501" },
+  ]);
+});
+
 test("ended classroom exposes only the frozen student settlement", () => {
   const frozenResult = { status: "completed", stars: 2, badges: ["部件识别者"] };
   const viewModel = buildClassroomViewModel({

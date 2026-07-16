@@ -77,6 +77,7 @@ import { TeacherStudioDashboard } from "./components/TeacherDashboard.jsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { useLabState } from "./hooks/useLabState.js";
 import avatarImage from "./assets/alex-chen-avatar.webp";
+import { useClassroomSession } from "./hooks/useClassroomSession.js";
 import labIllustration from "./assets/lab-circuit-illustration.webp";
 
 const HardwareGamePage = lazy(() => import("./components/HardwareGamePage.jsx")
@@ -492,6 +493,10 @@ export function App() {
     setStatusMessage, persistStudentAttempt, isMobile,
   });
 
+  const classroom = useClassroomSession({
+    userId: auth.user?.id,
+    enabled: auth.status === "authenticated" && auth.user?.role === "student",
+  });
   const memoryAccessState = useMemo(
     () => buildMemoryAccessState(memoryAddress, memoryOperation, memoryWriteValue),
     [memoryAddress, memoryOperation, memoryWriteValue],
@@ -763,7 +768,9 @@ export function App() {
   async function persistStudentAttempt(challengeId, result) {
     if (auth.user?.role !== "student") return;
     try {
-      const saved = await api.submitAttempt({ challengeId, result });
+      const saved = classroom.canSubmit
+        ? await classroom.submit({ challengeId, result })
+        : await api.submitAttempt({ challengeId, result });
       setProgress({ ...buildInitialLearningProgress(), ...saved.progress });
     } catch (error) {
       setStatusMessage("\u63d0\u4ea4\u5df2\u5728\u672c\u9875\u8bb0\u5f55\uff0c\u4f46\u540c\u6b65\u670d\u52a1\u5668\u5931\u8d25\uff1a" + error.message);
@@ -848,7 +855,7 @@ export function App() {
               memoryAddress={memoryAddress} memoryOperation={memoryOperation} memoryWriteValue={memoryWriteValue}
               setMemoryAddress={setMemoryAddress} setMemoryOperation={setMemoryOperation} setMemoryWriteValue={setMemoryWriteValue}
               memoryAccessState={memoryAccessState} setShowSettings={setShowSettings}
-              student={student} statusMessage={statusMessage} changeView={changeView} />
+              student={student} statusMessage={statusMessage} changeView={changeView} classroom={classroom} />
           </Suspense>
         </ErrorBoundary>
       </div>
@@ -949,7 +956,7 @@ export function App() {
             <span>{statusMessage}</span>
           </div>
 
-          {activeView === "home" ? <StudentHome progress={progress} routeGroups={routeGroups} nextRecommendedChallenge={nextRecommendedChallenge} navigateToChallenge={navigateToChallenge} summary={summary} notes={notes} /> : null}
+          {activeView === "home" ? <StudentHome progress={progress} routeGroups={routeGroups} nextRecommendedChallenge={nextRecommendedChallenge} navigateToChallenge={navigateToChallenge} summary={summary} notes={notes} classroom={classroom} /> : null}
           {activeView === "records" ? <StudentRecords summary={summary} progress={progress} activityLog={activityLog} changeView={changeView} selectChallenge={navigateToChallenge} /> : null}
           {activeView === "hardware-game" ? (
             <ErrorBoundary>

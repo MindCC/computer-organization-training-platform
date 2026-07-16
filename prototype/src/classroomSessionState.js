@@ -68,6 +68,12 @@ export function buildClassroomViewModel(snapshot, now = Date.now()) {
   const studentState = snapshot?.studentState ?? null;
   const currentStageIndex = normalizeStageIndex(studentState?.current_stage_index);
   const currentStage = mission?.stages?.[currentStageIndex] ?? null;
+  const currentMission = currentStage ? {
+    title: mission?.title ?? "\u8bfe\u5802\u4efb\u52a1",
+    stageTitle: currentStage.title,
+    challengeId: currentStage.challengeId,
+  } : null;
+  const routeStages = buildRouteStages(mission?.stages, currentStageIndex, studentState?.status);
   const status = session.status ?? "draft";
   const isLive = status === "live";
   const isPaused = status === "paused";
@@ -83,6 +89,8 @@ export function buildClassroomViewModel(snapshot, now = Date.now()) {
     currentStageIndex,
     currentStage,
     remainingSeconds: sessionRemainingSeconds(snapshot, now),
+    currentMission,
+    routeStages,
     canEnter: !isEnded && (isLive || isPaused) && studentState?.status === "not_started",
     canRun: isLive && hasStarted && currentStage !== null,
     canSubmit: isLive && hasStarted && currentStage !== null,
@@ -94,6 +102,24 @@ export function buildClassroomViewModel(snapshot, now = Date.now()) {
 function normalizeStageIndex(value) {
   const index = Number(value);
   return Number.isInteger(index) && index >= 0 ? index : 0;
+}
+
+function buildRouteStages(stages = [], currentStageIndex, studentStatus) {
+  return stages.map((stage, index) => {
+    let status = "locked";
+    if (index < currentStageIndex) status = "completed";
+    if (index === currentStageIndex && studentStatus === "in_progress") status = "current";
+    if (index === currentStageIndex && studentStatus === "not_started") status = "available";
+
+    const previousTitle = stages[index - 1]?.title;
+    return {
+      ...stage,
+      status,
+      prerequisite: status === "locked" && previousTitle
+        ? `\u5b8c\u6210\u201c${previousTitle}\u201d\u540e\u89e3\u9501`
+        : null,
+    };
+  });
 }
 
 function sessionRemainingSeconds(snapshot, now) {
