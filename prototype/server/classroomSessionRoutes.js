@@ -127,6 +127,7 @@ export function studentClassroomResponse(value) {
       title: session.title,
       status: session.status,
       duration_minutes: session.duration_minutes,
+      remaining_seconds: Math.max(0, Number(value.remainingSeconds ?? 0)),
       pass_score: session.pass_score,
       allow_makeup: session.allow_makeup,
       started_at: session.started_at,

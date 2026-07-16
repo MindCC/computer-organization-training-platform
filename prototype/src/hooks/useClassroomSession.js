@@ -3,11 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../apiClient.js";
 import {
   buildClassroomViewModel,
+  canRetryPendingSubmission,
   createLatestRequestGuard,
-  pendingSubmissionKey,
+  createScopeLifecycle,
   createSingleFlight,
   readPendingSubmission,
+  reconcilePendingSubmission,
+  scopeClassroomState,
+  restoreEffectScope,
   shouldAutoRetryPending,
+  submissionContext,
   submitPendingSubmission,
 } from "../classroomSessionState.js";
 
@@ -39,40 +44,55 @@ export function useClassroomSession({
   const requestGuardRef = useRef(createLatestRequestGuard());
   const mutationFlightCountRef = useRef(0);
   const submissionSingleFlightRef = useRef(createSingleFlight());
+  const scopeLifecycleRef = useRef(createScopeLifecycle());
+  const renderScope = scopeLifecycleRef.current.enter([enabled, userId, apiClient, storage]);
+  const stateScopeTokenRef = useRef(renderScope.token);
+
+  if (renderScope.changed && scopeRef.current !== renderScope.token) {
+    scopeRef.current = renderScope.token;
+    requestGuardRef.current.invalidate();
+    snapshotRef.current = null;
+    pendingRef.current = null;
+    pendingKeyRef.current = null;
+    submissionErrorRef.current = null;
+    loadFlightRef.current = null;
+    enterFlightRef.current = null;
+    mutationFlightCountRef.current = 0;
+    submissionSingleFlightRef.current = createSingleFlight();
+    autoRetryUsedRef.current = false;
+  }
 
   useEffect(() => {
     mountedRef.current = true;
+    restoreEffectScope(scopeRef, renderScope.token, scopeLifecycleRef.current);
     return () => {
       mountedRef.current = false;
-      scopeRef.current += 1;
+      loadFlightRef.current = null;
+      enterFlightRef.current = null;
+      scopeRef.current = scopeLifecycleRef.current.invalidate();
       requestGuardRef.current.invalidate();
     };
-  }, []);
+  }, [renderScope.token]);
 
   const commitSnapshot = useCallback((nextSnapshot, version) => {
     if (!mountedRef.current || scopeRef.current !== version) return;
+    stateScopeTokenRef.current = version;
     snapshotRef.current = nextSnapshot;
     setSnapshot(nextSnapshot);
     setLastUpdatedAt(new Date().toISOString());
 
-    const key = submissionKeyFor(nextSnapshot, userId);
-    if (!key || !storage) {
-      if (!nextSnapshot?.session) {
-        pendingRef.current = null;
-        pendingKeyRef.current = null;
-        setPendingSubmission(null);
-      }
-      return;
-    }
-    pendingKeyRef.current = key;
-    const stored = readPendingSubmission(storage, key);
-    pendingRef.current = stored;
-    setPendingSubmission(stored);
+    const pending = reconcilePendingSubmission({
+      snapshot: nextSnapshot, userId, storage,
+      activeKey: pendingKeyRef.current, activeRequest: pendingRef.current,
+    });
+    pendingKeyRef.current = pending.key;
+    pendingRef.current = pending.request;
+    setPendingSubmission(pending.request);
   }, [storage, userId]);
 
   const load = useCallback(() => {
-    if (!enabled || userId == null) return Promise.resolve(null);
-    const version = scopeRef.current;
+    const version = renderScope.token;
+    if (scopeRef.current !== version || !enabled || userId == null) return Promise.resolve(null);
     if (loadFlightRef.current?.version === version) return loadFlightRef.current.promise;
     if (mutationFlightCountRef.current > 0) return Promise.resolve(snapshotRef.current);
     const requestToken = requestGuardRef.current.begin();
@@ -96,43 +116,23 @@ export function useClassroomSession({
       });
     loadFlightRef.current = { version, promise };
     return promise;
-  }, [apiClient, commitSnapshot, enabled, userId]);
+  }, [apiClient, commitSnapshot, enabled, renderScope.token, userId]);
 
   useEffect(() => {
-    scopeRef.current += 1;
-    const version = scopeRef.current;
-    loadFlightRef.current = null;
-    enterFlightRef.current = null;
-    requestGuardRef.current.invalidate();
-    mutationFlightCountRef.current = 0;
-    submissionSingleFlightRef.current = createSingleFlight();
-    pendingRef.current = null;
-    pendingKeyRef.current = null;
-    submissionErrorRef.current = null;
-    autoRetryUsedRef.current = false;
+    const version = renderScope.token;
+    stateScopeTokenRef.current = version;
+    setSnapshot(null);
     setPendingSubmission(null);
+    setLoadError(null);
     setSubmissionError(null);
-    if (!enabled || userId == null) {
-      snapshotRef.current = null;
-      pendingRef.current = null;
-      pendingKeyRef.current = null;
-      submissionErrorRef.current = null;
-      autoRetryUsedRef.current = false;
-      setSnapshot(null);
-      setPendingSubmission(null);
-      setLoadError(null);
-      setSubmissionError(null);
-      setLoading(false);
-      setIsSubmitting(false);
-      return () => {
-        if (scopeRef.current === version) scopeRef.current += 1;
-      };
-    }
-    void load().catch(() => {});
+    setLastUpdatedAt(null);
+    setLoading(false);
+    setIsSubmitting(false);
+    if (enabled && userId != null) void load().catch(() => {});
     return () => {
-      if (scopeRef.current === version) scopeRef.current += 1;
+      if (scopeRef.current === version) requestGuardRef.current.invalidate();
     };
-  }, [enabled, load, userId]);
+  }, [enabled, load, renderScope.token, userId]);
 
   useEffect(() => {
     if (!enabled || userId == null || typeof document === "undefined") return undefined;
@@ -163,7 +163,8 @@ export function useClassroomSession({
   }, [enabled, load, userId]);
 
   const enter = useCallback((sessionId = snapshotRef.current?.session?.id) => {
-    if (!enabled || !sessionId) return Promise.resolve(null);
+    const version = renderScope.token;
+    if (scopeRef.current !== version || !enabled || !sessionId) return Promise.resolve(null);
     const current = snapshotRef.current;
     if (
       Number(current?.session?.id) === Number(sessionId)
@@ -173,7 +174,6 @@ export function useClassroomSession({
     }
     if (enterFlightRef.current?.sessionId === sessionId) return enterFlightRef.current.promise;
 
-    const version = scopeRef.current;
     mutationFlightCountRef.current += 1;
     const requestToken = requestGuardRef.current.begin();
     const promise = apiClient.enterClassroom(sessionId)
@@ -191,10 +191,11 @@ export function useClassroomSession({
       });
     enterFlightRef.current = { sessionId, promise };
     return promise;
-  }, [apiClient, commitSnapshot, enabled]);
+  }, [apiClient, commitSnapshot, enabled, renderScope.token]);
 
   const sendPendingOnce = useCallback(async (key, request) => {
-    const version = scopeRef.current;
+    const version = renderScope.token;
+    if (scopeRef.current !== version) throw new Error("stale classroom user scope");
     mutationFlightCountRef.current += 1;
     const requestToken = requestGuardRef.current.begin();
     if (mountedRef.current && scopeRef.current === version) setIsSubmitting(true);
@@ -234,7 +235,7 @@ export function useClassroomSession({
       if (mountedRef.current && scopeRef.current === version) setIsSubmitting(false);
       if (scopeRef.current === version) mutationFlightCountRef.current = Math.max(0, mutationFlightCountRef.current - 1);
     }
-  }, [apiClient, commitSnapshot, storage]);
+  }, [apiClient, commitSnapshot, renderScope.token, storage]);
 
 
   const sendPending = useCallback((key, request) => (
@@ -242,7 +243,9 @@ export function useClassroomSession({
   ), [sendPendingOnce]);
   const submit = useCallback((payload) => {
     const current = snapshotRef.current;
-    const key = submissionKeyFor(current, userId);
+    if (scopeRef.current !== renderScope.token) return Promise.reject(new Error("stale classroom user scope"));
+    const context = enabled ? submissionContext(current, userId) : null;
+    const key = context?.key;
     if (!key) return Promise.reject(new Error("当前没有可提交的课堂阶段"));
 
     const stored = readPendingSubmission(storage, key);
@@ -255,57 +258,58 @@ export function useClassroomSession({
     pendingRef.current = request;
     if (mountedRef.current) setPendingSubmission(request);
     return sendPending(key, request);
-  }, [sendPending, storage, userId]);
+  }, [enabled, renderScope.token, sendPending, storage, userId]);
 
   const retryPending = useCallback(() => {
-    const key = pendingKeyRef.current ?? submissionKeyFor(snapshotRef.current, userId);
-    const request = pendingRef.current ?? (key ? readPendingSubmission(storage, key) : null);
-    if (!key || !request) return Promise.resolve(null);
+    const key = pendingKeyRef.current;
+    if (scopeRef.current !== renderScope.token) return Promise.resolve(null);
+    const request = pendingRef.current;
+    if (!canRetryPendingSubmission({ enabled, snapshot: snapshotRef.current, userId, key, request })) {
+      pendingKeyRef.current = null;
+      pendingRef.current = null;
+      if (mountedRef.current) setPendingSubmission(null);
+      return Promise.resolve(null);
+    }
     return sendPending(key, request);
-  }, [sendPending, storage, userId]);
+  }, [enabled, renderScope.token, sendPending, userId]);
 
   useEffect(() => {
     if (!enabled || typeof window === "undefined") return undefined;
     const handleOnline = () => {
       const error = submissionErrorRef.current;
-      const status = snapshotRef.current?.session?.status;
       if (
         autoRetryUsedRef.current
-        || !pendingRef.current
-        || !pendingKeyRef.current
         || !shouldAutoRetryPending(error)
-        || status === "paused" || status === "ended"
+        || !canRetryPendingSubmission({
+          enabled, snapshot: snapshotRef.current, userId,
+          key: pendingKeyRef.current, request: pendingRef.current,
+        })
       ) return;
       autoRetryUsedRef.current = true;
       void sendPending(pendingKeyRef.current, pendingRef.current).catch(() => {});
     };
     window.addEventListener("online", handleOnline);
     return () => window.removeEventListener("online", handleOnline);
-  }, [enabled, sendPending]);
+  }, [enabled, sendPending, userId]);
 
-  const viewModel = useMemo(() => buildClassroomViewModel(snapshot), [snapshot]);
+  const scopedState = scopeClassroomState({
+    snapshot, loading, isSubmitting, loadError, lastUpdatedAt,
+  }, stateScopeTokenRef.current, renderScope.token);
+  const stateIsCurrent = stateScopeTokenRef.current === renderScope.token;
+  const viewModel = useMemo(
+    () => buildClassroomViewModel(scopedState.snapshot),
+    [scopedState.snapshot],
+  );
 
   return {
     ...viewModel,
-    snapshot,
-    loading,
-    isSubmitting,
-    error: submissionError ?? loadError,
-    loadError,
-    submissionError,
-    pendingSubmission,
-    lastUpdatedAt,
+    ...scopedState,
+    error: stateIsCurrent ? submissionError ?? scopedState.loadError : null,
+    submissionError: stateIsCurrent ? submissionError : null,
+    pendingSubmission: stateIsCurrent ? pendingSubmission : null,
     load,
     enter,
     submit,
     retryPending,
   };
-}
-
-function submissionKeyFor(snapshot, userId) {
-  const sessionId = snapshot?.session?.id;
-  const stageIndex = Number(snapshot?.studentState?.current_stage_index ?? 0);
-  const stageId = snapshot?.mission?.stages?.[stageIndex]?.id;
-  if (userId == null || sessionId == null || !stageId) return null;
-  return pendingSubmissionKey({ userId, sessionId, stageId });
 }

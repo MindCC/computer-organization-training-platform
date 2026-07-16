@@ -191,7 +191,9 @@ test("paused classroom disables run and submit while preserving the canvas", () 
       status: "paused",
       duration_minutes: 45,
       accumulated_active_seconds: 600,
+      remaining_seconds: 321,
     },
+    remainingSeconds: 2_100,
     studentState: {
       status: "in_progress",
       current_stage_index: 1,
@@ -207,7 +209,7 @@ test("paused classroom disables run and submit while preserving the canvas", () 
 
   assert.equal(viewModel.status, "paused");
   assert.equal(viewModel.currentStage.id, "program-flow");
-  assert.equal(viewModel.remainingSeconds, 2_100);
+  assert.equal(viewModel.remainingSeconds, 321);
   assert.equal(viewModel.canRun, false);
   assert.equal(viewModel.canSubmit, false);
   assert.equal(viewModel.preserveCanvas, true);

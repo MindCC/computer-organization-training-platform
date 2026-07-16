@@ -345,7 +345,8 @@ test("unauthenticated and cross-role access is rejected", async () => {
 
 
 test("teacher and student complete a classroom mission through the HTTP API", async () => {
-  const { db, server, baseUrl } = await makeServer();
+  let now = Date.parse("2026-07-15T01:00:00.000Z");
+  const { db, server, baseUrl } = await makeServer({ now: () => now });
   const teacherJar = {};
   const otherTeacherJar = {};
   const studentJar = {};
@@ -422,15 +423,18 @@ test("teacher and student complete a classroom mission through the HTTP API", as
     assert.equal(result.body.session.id, sessionId);
     assert.equal(result.body.session.status, "live");
     assert.deepEqual(Object.keys(result.body).sort(), ["mission", "session", "studentState"]);
+    assert.equal(result.body.session.remaining_seconds, 600);
     assert.equal(Object.hasOwn(result.body, "state"), false);
     assert.equal(result.body.studentState.status, "not_started");
     for (const internalField of ["report_json", "config_json", "teacher_id"]) {
       assert.equal(Object.hasOwn(result.body.session, internalField), false);
     }
     assert.equal(Object.hasOwn(result.body.studentState, "result_json"), false);
+    now += 75_000;
     result = await request(baseUrl, `/api/student/classroom/${sessionId}/enter`, { method: "POST" }, studentJar);
     assert.equal(result.response.status, 200);
     assert.deepEqual(Object.keys(result.body).sort(), ["mission", "session", "studentState"]);
+    assert.equal(result.body.session.remaining_seconds, 525);
     assert.equal(Object.hasOwn(result.body, "state"), false);
     assert.equal(result.body.studentState.status, "in_progress");
     result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/overview`, {}, teacherJar);

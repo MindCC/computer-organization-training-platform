@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../apiClient.js";
-import { createLatestRequestGuard, createSingleFlight } from "../classroomSessionState.js";
+import {
+  createKeyedMutationQueue,
+  createLatestRequestGuard,
+  createScopeLifecycle,
+  scopeTeacherSessionState,
+  restoreEffectScope,
+  stableMutationKey,
+  teacherRequestScopeMatches,
+} from "../classroomSessionState.js";
 
 const POLL_INTERVAL_MS = 15_000;
 const POLLED_SESSION_STATUSES = new Set(["live", "paused"]);
@@ -22,34 +30,63 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
   const selectedClassIdRef = useRef(null);
   const requestGuardRef = useRef(createLatestRequestGuard());
   const mutationFlightCountRef = useRef(0);
-  const mutationSingleFlightRef = useRef(createSingleFlight());
+  const mutationQueueRef = useRef(createKeyedMutationQueue());
+  const scopeLifecycleRef = useRef(createScopeLifecycle());
+  const renderScope = scopeLifecycleRef.current.enter([enabled, classId, apiClient]);
+  const stateScopeTokenRef = useRef(renderScope.token);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      scopeRef.current += 1;
-      requestGuardRef.current.invalidate();
-    };
-  }, []);
-
-  useEffect(() => {
-    scopeRef.current += 1;
+  if (renderScope.changed && scopeRef.current !== renderScope.token) {
+    scopeRef.current = renderScope.token;
+    selectedSessionRef.current = null;
+    selectedClassIdRef.current = null;
     overviewFlightRef.current = null;
     requestGuardRef.current.invalidate();
     mutationFlightCountRef.current = 0;
-    mutationSingleFlightRef.current = createSingleFlight();
-  }, [apiClient, classId, enabled]);
+    mutationQueueRef.current = createKeyedMutationQueue();
+  }
 
-  const selectSession = useCallback((session) => {
+  useEffect(() => {
+    mountedRef.current = true;
+    restoreEffectScope(scopeRef, renderScope.token, scopeLifecycleRef.current);
+    return () => {
+      mountedRef.current = false;
+      overviewFlightRef.current = null;
+      scopeRef.current = scopeLifecycleRef.current.invalidate();
+      requestGuardRef.current.invalidate();
+    };
+  }, [renderScope.token]);
+
+  useEffect(() => {
+    stateScopeTokenRef.current = renderScope.token;
+    setSelectedSession(null);
+    setOverview(null);
+    setReport(null);
+    setLoading(false);
+    setError(null);
+    setLastUpdatedAt(null);
+  }, [renderScope.token]);
+
+  const commitSelectedSession = useCallback((session) => {
     selectedSessionRef.current = session;
     setSelectedSession(session);
     selectedClassIdRef.current = classId;
   }, [classId]);
 
+  const selectSession = useCallback((session) => {
+    if (scopeRef.current !== renderScope.token) return;
+    requestGuardRef.current.invalidate();
+    overviewFlightRef.current = null;
+    commitSelectedSession(session);
+    setOverview(null);
+    setReport(null);
+    setError(null);
+    setLoading(false);
+    setLastUpdatedAt(null);
+  }, [commitSelectedSession, renderScope.token]);
+
   const refreshOverview = useCallback((sessionId = selectedSessionRef.current?.id) => {
-    if (!enabled || !sessionId) return Promise.resolve(null);
-    const version = scopeRef.current;
+    const version = renderScope.token;
+    if (scopeRef.current !== version || !enabled || !sessionId) return Promise.resolve(null);
     if (mutationFlightCountRef.current > 0) return Promise.resolve(null);
     if (
       overviewFlightRef.current?.version === version
@@ -64,7 +101,7 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
           setOverview(result);
           setError(null);
           setLastUpdatedAt(result?.updatedAt ?? new Date().toISOString());
-          if (result?.session) selectSession(result.session);
+          if (result?.session) commitSelectedSession(result.session);
         }
         return result;
       })
@@ -78,7 +115,7 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
       });
     overviewFlightRef.current = { version, sessionId, promise };
     return promise;
-  }, [apiClient, enabled, selectSession]);
+  }, [apiClient, commitSelectedSession, enabled, renderScope.token]);
 
   useEffect(() => {
     const session = selectedSessionRef.current;
@@ -118,16 +155,16 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     };
   }, [classId, enabled, refreshOverview, selectedSession?.id, selectedSession?.status]);
 
-  const createSessionOnce = useCallback(async (payload) => {
+  const createSessionOnce = useCallback(async (payload, version) => {
     if (!enabled || !classId) throw new Error("请先选择班级");
-    const version = scopeRef.current;
+    if (scopeRef.current !== version) throw new Error("stale teacher class scope");
     mutationFlightCountRef.current += 1;
     const requestToken = requestGuardRef.current.begin();
     if (mountedRef.current) setLoading(true);
     try {
       const result = await apiClient.createClassroomSession(classId, payload);
       if (requestGuardRef.current.isCurrent(requestToken) && mountedRef.current && scopeRef.current === version) {
-        selectSession(result.session);
+        commitSelectedSession(result.session);
         setOverview(null);
         setReport(null);
         setError(null);
@@ -140,23 +177,26 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
       if (requestGuardRef.current.isCurrent(requestToken) && mountedRef.current && scopeRef.current === version) setLoading(false);
       if (scopeRef.current === version) mutationFlightCountRef.current = Math.max(0, mutationFlightCountRef.current - 1);
     }
-  }, [apiClient, classId, enabled, selectSession]);
+  }, [apiClient, classId, commitSelectedSession, enabled]);
 
-  const createSession = useCallback((payload) => (
-    mutationSingleFlightRef.current.run(() => createSessionOnce(payload))
-  ), [createSessionOnce]);
+  const createSession = useCallback((payload) => {
+    const version = renderScope.token;
+    if (scopeRef.current !== version) return Promise.reject(new Error("stale teacher class scope"));
+    const key = stableMutationKey({ type: "create", classId, payload });
+    return mutationQueueRef.current.run(key, () => createSessionOnce(payload, version));
+  }, [classId, createSessionOnce, renderScope.token]);
 
-  const controlSessionOnce = useCallback(async (action, sessionId = selectedSessionRef.current?.id) => {
+  const controlSessionOnce = useCallback(async (action, sessionId, version) => {
     if (!enabled || !sessionId) throw new Error("请先选择课堂场次");
+    if (scopeRef.current !== version) throw new Error("stale teacher session scope");
     const method = `${action}ClassroomSession`;
-    const version = scopeRef.current;
     mutationFlightCountRef.current += 1;
     const requestToken = requestGuardRef.current.begin();
     if (mountedRef.current) setLoading(true);
     try {
       const result = await apiClient[method](sessionId);
       if (requestGuardRef.current.isCurrent(requestToken) && mountedRef.current && scopeRef.current === version) {
-        if (result?.session) selectSession(result.session);
+        if (result?.session) commitSelectedSession(result.session);
         if (result?.report) setReport(result.report);
         setError(null);
       }
@@ -168,41 +208,64 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
       if (requestGuardRef.current.isCurrent(requestToken) && mountedRef.current && scopeRef.current === version) setLoading(false);
       if (scopeRef.current === version) mutationFlightCountRef.current = Math.max(0, mutationFlightCountRef.current - 1);
     }
-  }, [apiClient, enabled, selectSession]);
+  }, [apiClient, commitSelectedSession, enabled]);
 
-  const controlSession = useCallback((action, sessionId) => (
-    mutationSingleFlightRef.current.run(() => controlSessionOnce(action, sessionId))
-  ), [controlSessionOnce]);
+  const controlSession = useCallback((action, sessionId) => {
+    const targetSessionId = sessionId ?? selectedSessionRef.current?.id;
+    const version = renderScope.token;
+    if (scopeRef.current !== version) return Promise.reject(new Error("stale teacher session scope"));
+    const key = stableMutationKey({ type: "control", action, sessionId: targetSessionId });
+    return mutationQueueRef.current.run(key, () => controlSessionOnce(action, targetSessionId, version));
+  }, [controlSessionOnce, renderScope.token]);
 
   const loadReport = useCallback(async (sessionId = selectedSessionRef.current?.id) => {
-    if (!enabled || !sessionId) return null;
-    const version = scopeRef.current;
+    const version = renderScope.token;
+    const selectedSessionId = selectedSessionRef.current?.id;
+    if (
+      scopeRef.current !== version
+      || !enabled
+      || !sessionId
+      || Number(sessionId) !== Number(selectedSessionId)
+    ) return null;
+    const requestToken = requestGuardRef.current.begin();
+    const expectedScope = {
+      classId,
+      sessionId,
+      selectedSessionId,
+    };
+    const isCurrent = () => requestGuardRef.current.isCurrent(requestToken)
+      && mountedRef.current
+      && scopeRef.current === version
+      && teacherRequestScopeMatches(expectedScope, {
+        classId,
+        sessionId,
+        selectedSessionId: selectedSessionRef.current?.id ?? null,
+      });
     if (mountedRef.current) setLoading(true);
     try {
       const result = await apiClient.classroomReport(sessionId);
-      if (mountedRef.current && scopeRef.current === version) {
+      if (isCurrent()) {
         setReport(result.report);
         setError(null);
       }
       return result;
     } catch (caught) {
-      if (mountedRef.current && scopeRef.current === version) setError(caught);
+      if (isCurrent()) setError(caught);
       throw caught;
     } finally {
-      if (mountedRef.current && scopeRef.current === version) setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [apiClient, enabled]);
+  }, [apiClient, classId, enabled, renderScope.token]);
+
+  const scopedState = scopeTeacherSessionState({
+    selectedSession, overview, report, loading, error, lastUpdatedAt,
+  }, stateScopeTokenRef.current, renderScope.token);
 
   return {
-    selectedSession,
+    ...scopedState,
     selectSession,
-    overview,
-    report,
     filters,
     setFilters,
-    loading,
-    error,
-    lastUpdatedAt,
     refreshOverview,
     createSession,
     startSession: (sessionId) => controlSession("start", sessionId),
