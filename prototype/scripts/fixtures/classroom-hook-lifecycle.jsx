@@ -9,6 +9,7 @@ const requests = [];
 const pending = new Map();
 let latest = null;
 let root = null;
+let nextRenderRevision = 1;
 
 function request(type, args = []) {
   const id = nextRequestId;
@@ -48,10 +49,13 @@ function Harness(props) {
   latest = { student, teacher, props };
   window.__latest = latest;
   return React.createElement("output", { id: "state" }, JSON.stringify({
+    revision: props.revision,
     student: {
       sessionId: student.snapshot?.session?.id ?? null,
       loading: student.loading,
+      isSubmitting: student.isSubmitting,
       pending: student.pendingSubmission?.clientSubmissionId ?? null,
+      submissionErrorCode: student.submissionError?.code ?? null,
     },
     teacher: {
       selectedSessionId: teacher.selectedSession?.id ?? null,
@@ -74,16 +78,26 @@ window.classroomHarness = {
     if (root) root.unmount();
     document.querySelector("#root").replaceChildren();
     root = createRoot(document.querySelector("#root"));
+    const revision = nextRenderRevision;
+    nextRenderRevision += 1;
+    window.__mutationResults = {};
+    window.__studentResults = {};
+    window.__teacherResults = {};
     render({
       strict: props.strict !== false,
       userId: props.userId ?? 7,
       classId: props.classId ?? 1,
+      revision,
       studentEnabled: props.studentEnabled !== false,
       teacherEnabled: props.teacherEnabled !== false,
     });
+    return revision;
   },
   rerender(patch) {
-    render({ ...latest.props, ...patch });
+    const revision = nextRenderRevision;
+    nextRenderRevision += 1;
+    render({ ...latest.props, ...patch, revision });
+    return revision;
   },
   requests(type) {
     return requests.filter((entry) => (!type || entry.type === type) && !entry.settled);
@@ -111,8 +125,13 @@ window.classroomHarness = {
   setFilters(filters) {
     latest.teacher.setFilters(filters);
   },
-  startReport(sessionId) {
-    latest.teacher.loadReport(sessionId).catch(() => {});
+  startReport(sessionId, label = "report") {
+    const promise = latest.teacher.loadReport(sessionId);
+    promise.then(
+      (value) => { window.__teacherResults[label] = { ok: true, reportId: value?.report?.id ?? null }; },
+      (error) => { window.__teacherResults[label] = { ok: false, code: error.code ?? null }; },
+    );
+    return promise;
   },
   startStudentLoad() {
     latest.student.load().catch(() => {});
@@ -132,6 +151,40 @@ window.classroomHarness = {
     const distinct = this.startCreate(secondPayload, "distinct");
     window.__mutationPromiseIdentity = first === identical;
     window.__mutationDistinctIdentity = first !== distinct;
+  },
+  startControl(action, sessionId, label) {
+    const method = `${action}Session`;
+    const promise = latest.teacher[method](sessionId);
+    promise.then(
+      (value) => { window.__teacherResults[label] = { ok: true, sessionId: value?.session?.id ?? null }; },
+      (error) => { window.__teacherResults[label] = { ok: false, code: error.code ?? null }; },
+    );
+    return promise;
+  },
+  startStudentSubmit(payload, label) {
+    const promise = latest.student.submit(payload);
+    promise.then(
+      (value) => { window.__studentResults[label] = { ok: true, marker: value?.marker ?? null }; },
+      (error) => {
+        window.__studentResults[label] = {
+          ok: false,
+          code: error.code ?? null,
+          retryable: error.retryable ?? null,
+        };
+      },
+    );
+    return promise;
+  },
+  compareStudentSubmissions(firstPayload, secondPayload) {
+    const first = this.startStudentSubmit(firstPayload, "first");
+    const retry = latest.student.retryPending();
+    retry.then(
+      (value) => { window.__studentResults.retry = { ok: true, marker: value?.marker ?? null }; },
+      (error) => { window.__studentResults.retry = { ok: false, code: error.code ?? null }; },
+    );
+    const distinct = this.startStudentSubmit(secondPayload, "distinct");
+    window.__studentRetryPromiseIdentity = first === retry;
+    window.__studentDistinctPromiseIdentity = first !== distinct;
   },
 };
 

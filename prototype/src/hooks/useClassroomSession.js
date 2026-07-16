@@ -6,7 +6,6 @@ import {
   canRetryPendingSubmission,
   createLatestRequestGuard,
   createScopeLifecycle,
-  createSingleFlight,
   readPendingSubmission,
   reconcilePendingSubmission,
   scopeClassroomState,
@@ -43,7 +42,7 @@ export function useClassroomSession({
   const enterFlightRef = useRef(null);
   const requestGuardRef = useRef(createLatestRequestGuard());
   const mutationFlightCountRef = useRef(0);
-  const submissionSingleFlightRef = useRef(createSingleFlight());
+  const submissionFlightRef = useRef(null);
   const scopeLifecycleRef = useRef(createScopeLifecycle());
   const renderScope = scopeLifecycleRef.current.enter([enabled, userId, apiClient, storage]);
   const stateScopeTokenRef = useRef(renderScope.token);
@@ -58,7 +57,7 @@ export function useClassroomSession({
     loadFlightRef.current = null;
     enterFlightRef.current = null;
     mutationFlightCountRef.current = 0;
-    submissionSingleFlightRef.current = createSingleFlight();
+    submissionFlightRef.current = null;
     autoRetryUsedRef.current = false;
   }
 
@@ -69,6 +68,7 @@ export function useClassroomSession({
       mountedRef.current = false;
       loadFlightRef.current = null;
       enterFlightRef.current = null;
+      submissionFlightRef.current = null;
       scopeRef.current = scopeLifecycleRef.current.invalidate();
       requestGuardRef.current.invalidate();
     };
@@ -199,6 +199,14 @@ export function useClassroomSession({
     mutationFlightCountRef.current += 1;
     const requestToken = requestGuardRef.current.begin();
     if (mountedRef.current && scopeRef.current === version) setIsSubmitting(true);
+    pendingKeyRef.current = key;
+    pendingRef.current = request;
+    submissionErrorRef.current = null;
+    if (mountedRef.current && scopeRef.current === version) {
+      setPendingSubmission(request);
+      setSubmissionError(null);
+    }
+
     try {
       const result = await submitPendingSubmission({
         storage,
@@ -211,6 +219,7 @@ export function useClassroomSession({
       });
       if (scopeRef.current === version && requestGuardRef.current.isCurrent(requestToken)) {
         pendingRef.current = null;
+        pendingKeyRef.current = null;
         submissionErrorRef.current = null;
         if (mountedRef.current) {
           setPendingSubmission(null);
@@ -238,15 +247,28 @@ export function useClassroomSession({
   }, [apiClient, commitSnapshot, renderScope.token, storage]);
 
 
-  const sendPending = useCallback((key, request) => (
-    submissionSingleFlightRef.current.run(() => sendPendingOnce(key, request))
-  ), [sendPendingOnce]);
+  const sendPending = useCallback((key, request) => {
+    const flightKey = `${key}:${request.clientSubmissionId}`;
+    const active = submissionFlightRef.current;
+    if (active) {
+      return active.key === flightKey
+        ? active.promise
+        : Promise.reject(classroomSubmissionBusyError());
+    }
+    const promise = sendPendingOnce(key, request);
+    const tracked = promise.finally(() => {
+      if (submissionFlightRef.current?.promise === tracked) submissionFlightRef.current = null;
+    });
+    submissionFlightRef.current = { key: flightKey, promise: tracked };
+    return tracked;
+  }, [sendPendingOnce]);
   const submit = useCallback((payload) => {
     const current = snapshotRef.current;
     if (scopeRef.current !== renderScope.token) return Promise.reject(new Error("stale classroom user scope"));
     const context = enabled ? submissionContext(current, userId) : null;
     const key = context?.key;
     if (!key) return Promise.reject(new Error("当前没有可提交的课堂阶段"));
+    if (submissionFlightRef.current) return Promise.reject(classroomSubmissionBusyError());
 
     const stored = readPendingSubmission(storage, key);
     const request = stored ?? {
@@ -254,9 +276,6 @@ export function useClassroomSession({
       payload,
     };
     if (!stored) autoRetryUsedRef.current = false;
-    pendingKeyRef.current = key;
-    pendingRef.current = request;
-    if (mountedRef.current) setPendingSubmission(request);
     return sendPending(key, request);
   }, [enabled, renderScope.token, sendPending, storage, userId]);
 
@@ -312,4 +331,11 @@ export function useClassroomSession({
     submit,
     retryPending,
   };
+}
+
+function classroomSubmissionBusyError() {
+  const error = new Error("A classroom submission is already in progress");
+  error.code = "CLASSROOM_SUBMISSION_BUSY";
+  error.retryable = false;
+  return error;
 }

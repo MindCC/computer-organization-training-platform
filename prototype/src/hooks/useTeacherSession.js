@@ -30,7 +30,7 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
   const selectedClassIdRef = useRef(null);
   const requestGuardRef = useRef(createLatestRequestGuard());
   const mutationFlightCountRef = useRef(0);
-  const mutationQueueRef = useRef(createKeyedMutationQueue());
+  const operationQueueRef = useRef(createKeyedMutationQueue());
   const scopeLifecycleRef = useRef(createScopeLifecycle());
   const renderScope = scopeLifecycleRef.current.enter([enabled, classId, apiClient]);
   const stateScopeTokenRef = useRef(renderScope.token);
@@ -42,7 +42,7 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     overviewFlightRef.current = null;
     requestGuardRef.current.invalidate();
     mutationFlightCountRef.current = 0;
-    mutationQueueRef.current = createKeyedMutationQueue();
+    operationQueueRef.current = createKeyedMutationQueue();
   }
 
   useEffect(() => {
@@ -183,7 +183,7 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     const version = renderScope.token;
     if (scopeRef.current !== version) return Promise.reject(new Error("stale teacher class scope"));
     const key = stableMutationKey({ type: "create", classId, payload });
-    return mutationQueueRef.current.run(key, () => createSessionOnce(payload, version));
+    return operationQueueRef.current.run(key, () => createSessionOnce(payload, version));
   }, [classId, createSessionOnce, renderScope.token]);
 
   const controlSessionOnce = useCallback(async (action, sessionId, version) => {
@@ -215,11 +215,10 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     const version = renderScope.token;
     if (scopeRef.current !== version) return Promise.reject(new Error("stale teacher session scope"));
     const key = stableMutationKey({ type: "control", action, sessionId: targetSessionId });
-    return mutationQueueRef.current.run(key, () => controlSessionOnce(action, targetSessionId, version));
+    return operationQueueRef.current.run(key, () => controlSessionOnce(action, targetSessionId, version));
   }, [controlSessionOnce, renderScope.token]);
 
-  const loadReport = useCallback(async (sessionId = selectedSessionRef.current?.id) => {
-    const version = renderScope.token;
+  const loadReportOnce = useCallback(async (sessionId, version) => {
     const selectedSessionId = selectedSessionRef.current?.id;
     if (
       scopeRef.current !== version
@@ -255,7 +254,14 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     } finally {
       if (isCurrent()) setLoading(false);
     }
-  }, [apiClient, classId, enabled, renderScope.token]);
+  }, [apiClient, classId, enabled]);
+
+  const loadReport = useCallback((sessionId = selectedSessionRef.current?.id) => {
+    const version = renderScope.token;
+    if (scopeRef.current !== version || !enabled || !sessionId) return Promise.resolve(null);
+    const key = stableMutationKey({ type: "report", classId, sessionId });
+    return operationQueueRef.current.run(key, () => loadReportOnce(sessionId, version));
+  }, [classId, enabled, loadReportOnce, renderScope.token]);
 
   const scopedState = scopeTeacherSessionState({
     selectedSession, overview, report, loading, error, lastUpdatedAt,
