@@ -421,14 +421,18 @@ test("teacher and student complete a classroom mission through the HTTP API", as
     assert.equal(result.response.status, 200);
     assert.equal(result.body.session.id, sessionId);
     assert.equal(result.body.session.status, "live");
-    assert.equal(result.body.state.status, "not_started");
+    assert.deepEqual(Object.keys(result.body).sort(), ["mission", "session", "studentState"]);
+    assert.equal(Object.hasOwn(result.body, "state"), false);
+    assert.equal(result.body.studentState.status, "not_started");
     for (const internalField of ["report_json", "config_json", "teacher_id"]) {
       assert.equal(Object.hasOwn(result.body.session, internalField), false);
     }
-    assert.equal(Object.hasOwn(result.body.state, "result_json"), false);
+    assert.equal(Object.hasOwn(result.body.studentState, "result_json"), false);
     result = await request(baseUrl, `/api/student/classroom/${sessionId}/enter`, { method: "POST" }, studentJar);
     assert.equal(result.response.status, 200);
-    assert.equal(result.body.state.status, "in_progress");
+    assert.deepEqual(Object.keys(result.body).sort(), ["mission", "session", "studentState"]);
+    assert.equal(Object.hasOwn(result.body, "state"), false);
+    assert.equal(result.body.studentState.status, "in_progress");
     result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/overview`, {}, teacherJar);
     assert.equal(result.response.status, 200);
     assert.equal(result.body.students.length, 2);
@@ -447,12 +451,14 @@ test("teacher and student complete a classroom mission through the HTTP API", as
     result = await jsonRequest("/api/student/attempts", firstSubmission, studentJar);
     assert.equal(result.response.status, 201);
     assert.equal(result.body.classroomSession.session.id, sessionId);
-    assert.equal(result.body.classroomSession.state.current_stage_index, 1);
-    assert.equal(result.body.classroomSession.state.xp, 130);
-    assert.equal(result.body.classroomSession.state.stars, 0);
-    assert.deepEqual(result.body.classroomSession.state.result.badges, ["部件识别者"]);
+    assert.deepEqual(Object.keys(result.body.classroomSession).sort(), ["mission", "session", "studentState"]);
+    assert.equal(Object.hasOwn(result.body.classroomSession, "state"), false);
+    assert.equal(result.body.classroomSession.studentState.current_stage_index, 1);
+    assert.equal(result.body.classroomSession.studentState.xp, 130);
+    assert.equal(result.body.classroomSession.studentState.stars, 0);
+    assert.deepEqual(result.body.classroomSession.studentState.result.badges, ["部件识别者"]);
     assert.equal(Object.hasOwn(result.body, "result"), false);
-    const firstXp = result.body.classroomSession.state.xp;
+    const firstXp = result.body.classroomSession.studentState.xp;
 
     result = await jsonRequest("/api/student/attempts", {
       ...firstSubmission,
@@ -461,7 +467,7 @@ test("teacher and student complete a classroom mission through the HTTP API", as
       xp: 1_000_000,
     }, studentJar);
     assert.equal(result.response.status, 201);
-    assert.equal(result.body.classroomSession.state.xp, firstXp);
+    assert.equal(result.body.classroomSession.studentState.xp, firstXp);
     assert.equal(result.body.progress["computer-components"].attempts, 1);
 
     result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/pause`, { method: "POST" }, teacherJar);
@@ -476,7 +482,7 @@ test("teacher and student complete a classroom mission through the HTTP API", as
     assert.deepEqual(result.body.error, {
       code: "SESSION_PAUSED",
       message: "教师已暂停课堂",
-      retryable: false,
+      retryable: true,
     });
 
     result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/resume`, { method: "POST" }, teacherJar);
@@ -489,8 +495,8 @@ test("teacher and student complete a classroom mission through the HTTP API", as
       }, studentJar);
       assert.equal(result.response.status, 201);
     }
-    assert.equal(result.body.classroomSession.state.status, "completed");
-    assert.equal(result.body.classroomSession.state.current_stage_index, 4);
+    assert.equal(result.body.classroomSession.studentState.status, "completed");
+    assert.equal(result.body.classroomSession.studentState.current_stage_index, 4);
 
     result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/end`, { method: "POST" }, teacherJar);
     assert.equal(result.response.status, 200);
@@ -503,13 +509,15 @@ test("teacher and student complete a classroom mission through the HTTP API", as
     result = await request(baseUrl, "/api/student/classroom/current", {}, studentJar);
     assert.equal(result.response.status, 200);
     assert.equal(result.body.session.status, "ended");
-    assert.equal(result.body.state.result.status, "completed");
+    assert.deepEqual(Object.keys(result.body).sort(), ["mission", "session", "studentState"]);
+    assert.equal(Object.hasOwn(result.body, "state"), false);
+    assert.equal(result.body.studentState.result.status, "completed");
     const studentSettlementJson = JSON.stringify(result.body);
     assert.doesNotMatch(studentSettlementJson, /mission-peer|同班学生/);
     for (const internalField of ["report_json", "config_json", "teacher_id"]) {
       assert.equal(Object.hasOwn(result.body.session, internalField), false);
     }
-    assert.equal(Object.hasOwn(result.body.state, "result_json"), false);
+    assert.equal(Object.hasOwn(result.body.studentState, "result_json"), false);
 
     result = await jsonRequest("/api/student/attempts", {
       challengeId: "game-office-pc",
@@ -547,7 +555,7 @@ test("teacher and student complete a classroom mission through the HTTP API", as
     assert.equal(result.body.error.code, "SESSION_NOT_FOUND");
     result = await request(baseUrl, "/api/student/classroom/current", {}, outsiderJar);
     assert.equal(result.response.status, 200);
-    assert.equal(result.body, null);
+    assert.deepEqual(result.body, { session: null });
 
     result = await jsonRequest(`/api/teacher/classes/${classId}/sessions`, validConfig, studentJar);
     assert.equal(result.response.status, 403);

@@ -225,7 +225,7 @@ export function createClassroomSessionService({ db, now = () => Date.now() }) {
       session = expireIfNeeded(session);
 
       if (session.status === "paused") {
-        throw classroomError("SESSION_PAUSED", "教师已暂停课堂", 409, false);
+        throw classroomError("SESSION_PAUSED", "教师已暂停课堂", 409, true);
       }
       if (session.status === "ended") {
         throw classroomError("SESSION_ENDED", "课堂已结束", 409, false);

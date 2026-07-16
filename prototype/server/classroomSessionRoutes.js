@@ -116,7 +116,7 @@ export function requireClientSubmissionId(value) {
 }
 
 export function studentClassroomResponse(value) {
-  if (value == null) return null;
+  if (value == null) return { session: null };
   const session = value.session;
   const state = value.state;
   return {
@@ -135,7 +135,7 @@ export function studentClassroomResponse(value) {
       ended_at: session.ended_at,
     },
     mission: value.mission,
-    state: state ? {
+    studentState: state ? {
       status: state.status,
       current_stage_index: state.current_stage_index,
       xp: state.xp,
@@ -147,7 +147,6 @@ export function studentClassroomResponse(value) {
       completed_at: state.completed_at,
       updated_at: state.updated_at,
     } : null,
-    remainingSeconds: value.remainingSeconds,
   };
 }
 
