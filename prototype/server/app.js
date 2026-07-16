@@ -3,6 +3,13 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createToken, hashPassword, hashToken, verifyPassword } from "./auth.js";
+import {
+  createClassroomSessionRouter,
+  requireClientSubmissionId,
+  requireObjectBody,
+  studentClassroomResponse,
+} from "./classroomSessionRoutes.js";
+import { createClassroomSessionService } from "./classroomSessionService.js";
 import { generateTeacherAssistantReport } from "./teacherAssistant.js";
 import { normalizeStudentAttemptPayload } from "./submissionValidation.js";
 import { buildStudentMarkdownReport } from "./studentReport.js";
@@ -49,10 +56,13 @@ export function createApp(options = {}) {
     options.generateTeacherAssistantReport ?? generateTeacherAssistantReport;
   const assistantOptions = options.assistantOptions ?? {};
   migrate(db);
+  const classroomSessionService = options.classroomSessionService
+    ?? createClassroomSessionService({ db, now: options.now });
   const app = express();
   app.locals.db = db;
+  app.locals.classroomSessionService = classroomSessionService;
 
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: "1mb", strict: false }));
   app.use(express.text({ type: ["text/csv", "text/plain"], limit: "1mb" }));
   app.use(loadSession(db));
 
@@ -317,12 +327,35 @@ export function createApp(options = {}) {
     res.json({ progress, summary: summarizeLearning(LEARNING_ITEMS, progress), user: sanitizeUser(req.user) });
   });
 
-  app.post("/api/student/attempts", requireRole("student"), (req, res) => {
-    const currentProgress = getStudentProgress(db, req.user.id);
-    const normalized = normalizeStudentAttemptPayload(req.body ?? {}, LEARNING_ITEMS, currentProgress);
-    if (!normalized.ok) return res.status(normalized.status).json({ error: normalized.error });
-    const progress = recordStudentAttempt(db, req.user.id, normalized.challengeId, normalized.result);
-    res.status(201).json({ progress, summary: summarizeLearning(LEARNING_ITEMS, progress) });
+  app.post("/api/student/attempts", requireRole("student"), (req, res, next) => {
+    try {
+      const classroomCurrent = classroomSessionService.getStudentCurrent({ studentId: req.user.id });
+      if (["live", "paused"].includes(classroomCurrent?.session?.status)) {
+        const body = requireObjectBody(req.body);
+        const submission = classroomSessionService.submitAttempt({
+          studentId: req.user.id,
+          sessionId: classroomCurrent.session.id,
+          clientSubmissionId: requireClientSubmissionId(body.clientSubmissionId),
+          payload: {
+            challengeId: body.challengeId,
+            result: body.result,
+          },
+        });
+        return res.status(201).json({
+          progress: submission.progress,
+          summary: summarizeLearning(LEARNING_ITEMS, submission.progress),
+          classroomSession: studentClassroomResponse(submission.classroomSession),
+        });
+      }
+
+      const currentProgress = getStudentProgress(db, req.user.id);
+      const normalized = normalizeStudentAttemptPayload(req.body ?? {}, LEARNING_ITEMS, currentProgress);
+      if (!normalized.ok) return res.status(normalized.status).json({ error: normalized.error });
+      const progress = recordStudentAttempt(db, req.user.id, normalized.challengeId, normalized.result);
+      return res.status(201).json({ progress, summary: summarizeLearning(LEARNING_ITEMS, progress) });
+    } catch (error) {
+      next(error);
+    }
   });
 
   app.get("/api/student/notes", requireRole("student"), (req, res) => {
@@ -383,6 +416,11 @@ export function createApp(options = {}) {
     res.json({ user: sanitizeUser(user) });
   });
 
+  app.use("/api", createClassroomSessionRouter({
+    service: classroomSessionService,
+    requireRole,
+  }));
+
   if (options.serveStatic !== false) {
     const distDir = options.distDir ?? path.resolve(__dirname, "../dist");
     app.use(express.static(distDir));
@@ -391,6 +429,24 @@ export function createApp(options = {}) {
 
   app.use((error, _req, res, _next) => {
     if (process.env.NODE_ENV !== "test") console.error(error);
+    if (error?.type === "entity.parse.failed" && error?.status === 400) {
+      return res.status(400).json({
+        error: {
+          code: "INVALID_JSON",
+          message: "请求体必须是有效的 JSON",
+          retryable: false,
+        },
+      });
+    }
+    if (error?.code && error?.status) {
+      return res.status(error.status).json({
+        error: {
+          code: error.code,
+          message: error.message,
+          retryable: error.retryable === true,
+        },
+      });
+    }
     res.status(500).json({ error: "服务器内部错误" });
   });
 

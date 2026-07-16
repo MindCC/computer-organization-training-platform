@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { hashPassword, verifyPassword } from "./auth.js";
+import { getCircuitChallenge } from "../src/circuit/challengeCircuitModel.js";
 import { createApp } from "./app.js";
 import { createUser, migrate, openDatabase } from "./db.js";
 
@@ -23,7 +24,12 @@ async function makeServer(options = {}) {
   const server = app.listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   const port = server.address().port;
-  return { db, server, baseUrl: `http://127.0.0.1:${port}` };
+  return {
+    db,
+    server,
+    baseUrl: `http://127.0.0.1:${port}`,
+    classroomSessionService: app.locals.classroomSessionService,
+  };
 }
 
 async function request(baseUrl, path, options = {}, jar = {}) {
@@ -338,3 +344,324 @@ test("unauthenticated and cross-role access is rejected", async () => {
 
 
 
+test("teacher and student complete a classroom mission through the HTTP API", async () => {
+  const { db, server, baseUrl } = await makeServer();
+  const teacherJar = {};
+  const otherTeacherJar = {};
+  const studentJar = {};
+  const outsiderJar = {};
+  const jsonHeaders = { "content-type": "application/json" };
+  const jsonRequest = (path, body, jar, method = "POST") => request(baseUrl, path, {
+    method,
+    headers: jsonHeaders,
+    body: JSON.stringify(body),
+  }, jar);
+  const login = (jar, username, password) => jsonRequest(
+    "/api/auth/login",
+    { username, password },
+    jar,
+  );
+  const validConfig = {
+    templateKey: "computer-data-flow",
+    durationMinutes: 10,
+    passScore: 80,
+    allowMakeup: false,
+  };
+
+  try {
+    createUser(db, {
+      username: "other-classroom-teacher",
+      displayName: "其他课堂教师",
+      role: "teacher",
+      passwordHash: await hashPassword("OtherTeacher123!"),
+    });
+    createUser(db, {
+      username: "classroom-outsider",
+      displayName: "班外学生",
+      role: "student",
+      passwordHash: await hashPassword("Outsider123!"),
+    });
+    assert.equal((await login(teacherJar, "teacher", "Teacher123!")).response.status, 200);
+    assert.equal((await login(otherTeacherJar, "other-classroom-teacher", "OtherTeacher123!")).response.status, 200);
+    assert.equal((await login(outsiderJar, "classroom-outsider", "Outsider123!")).response.status, 200);
+
+    let result = await jsonRequest("/api/classes", { name: "课堂任务班" }, teacherJar);
+    assert.equal(result.response.status, 201);
+    const classId = result.body.class.id;
+    result = await jsonRequest(
+      `/api/teacher/classes/${classId}/import-students`,
+      { csv: "username,displayName,password\nmission-student,任务学生,Student123!\nmission-peer,同班学生,Peer123!" },
+      teacherJar,
+    );
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.imported, 2);
+    assert.equal((await login(studentJar, "mission-student", "Student123!")).response.status, 200);
+
+    result = await jsonRequest(`/api/teacher/classes/${classId}/sessions`, validConfig, teacherJar);
+    assert.equal(result.response.status, 201);
+    const sessionId = result.body.session.id;
+    assert.equal(result.body.session.status, "draft");
+
+    result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/report`, {}, teacherJar);
+    assert.equal(result.response.status, 409);
+    assert.deepEqual(result.body.error, {
+      code: "SESSION_NOT_ENDED",
+      message: "课堂尚未结束",
+      retryable: false,
+    });
+
+    result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/start`, { method: "POST" }, teacherJar);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.session.status, "live");
+    result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/start`, { method: "POST" }, teacherJar);
+    assert.equal(result.response.status, 409);
+    assert.equal(result.body.error.code, "INVALID_SESSION_TRANSITION");
+
+    result = await request(baseUrl, "/api/student/classroom/current", {}, studentJar);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.session.id, sessionId);
+    assert.equal(result.body.session.status, "live");
+    assert.equal(result.body.state.status, "not_started");
+    for (const internalField of ["report_json", "config_json", "teacher_id"]) {
+      assert.equal(Object.hasOwn(result.body.session, internalField), false);
+    }
+    assert.equal(Object.hasOwn(result.body.state, "result_json"), false);
+    result = await request(baseUrl, `/api/student/classroom/${sessionId}/enter`, { method: "POST" }, studentJar);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.state.status, "in_progress");
+    result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/overview`, {}, teacherJar);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.students.length, 2);
+    assert.equal(result.body.students[0].status, "in_progress");
+
+    const firstSubmission = {
+      clientSubmissionId: "http-stage-one",
+      challengeId: "computer-components",
+      result: { completed: true, elapsedMinutes: 1 },
+      sessionId: sessionId + 999,
+      stage: "data-flow",
+      xp: 99999,
+      stars: 3,
+      badge: "伪造徽章",
+    };
+    result = await jsonRequest("/api/student/attempts", firstSubmission, studentJar);
+    assert.equal(result.response.status, 201);
+    assert.equal(result.body.classroomSession.session.id, sessionId);
+    assert.equal(result.body.classroomSession.state.current_stage_index, 1);
+    assert.equal(result.body.classroomSession.state.xp, 130);
+    assert.equal(result.body.classroomSession.state.stars, 0);
+    assert.deepEqual(result.body.classroomSession.state.result.badges, ["部件识别者"]);
+    assert.equal(Object.hasOwn(result.body, "result"), false);
+    const firstXp = result.body.classroomSession.state.xp;
+
+    result = await jsonRequest("/api/student/attempts", {
+      ...firstSubmission,
+      challengeId: "forged-wrong-stage",
+      result: { completed: false },
+      xp: 1_000_000,
+    }, studentJar);
+    assert.equal(result.response.status, 201);
+    assert.equal(result.body.classroomSession.state.xp, firstXp);
+    assert.equal(result.body.progress["computer-components"].attempts, 1);
+
+    result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/pause`, { method: "POST" }, teacherJar);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.session.status, "paused");
+    result = await jsonRequest("/api/student/attempts", {
+      clientSubmissionId: "http-paused-stage",
+      challengeId: "program-flow",
+      result: { edges: getCircuitChallenge("program-flow").requiredEdges, elapsedMinutes: 1 },
+    }, studentJar);
+    assert.equal(result.response.status, 409);
+    assert.deepEqual(result.body.error, {
+      code: "SESSION_PAUSED",
+      message: "教师已暂停课堂",
+      retryable: false,
+    });
+
+    result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/resume`, { method: "POST" }, teacherJar);
+    assert.equal(result.response.status, 200);
+    for (const challengeId of ["program-flow", "instruction-data", "data-flow"]) {
+      result = await jsonRequest("/api/student/attempts", {
+        clientSubmissionId: `http-${challengeId}`,
+        challengeId,
+        result: { edges: getCircuitChallenge(challengeId).requiredEdges, elapsedMinutes: 1 },
+      }, studentJar);
+      assert.equal(result.response.status, 201);
+    }
+    assert.equal(result.body.classroomSession.state.status, "completed");
+    assert.equal(result.body.classroomSession.state.current_stage_index, 4);
+
+    result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/end`, { method: "POST" }, teacherJar);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.session.status, "ended");
+    assert.equal(result.body.report.completedStudents, 1);
+    const frozenReport = result.body.report;
+    result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/report`, {}, teacherJar);
+    assert.equal(result.response.status, 200);
+    assert.deepEqual(result.body.report, frozenReport);
+    result = await request(baseUrl, "/api/student/classroom/current", {}, studentJar);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.session.status, "ended");
+    assert.equal(result.body.state.result.status, "completed");
+    const studentSettlementJson = JSON.stringify(result.body);
+    assert.doesNotMatch(studentSettlementJson, /mission-peer|同班学生/);
+    for (const internalField of ["report_json", "config_json", "teacher_id"]) {
+      assert.equal(Object.hasOwn(result.body.session, internalField), false);
+    }
+    assert.equal(Object.hasOwn(result.body.state, "result_json"), false);
+
+    result = await jsonRequest("/api/student/attempts", {
+      challengeId: "game-office-pc",
+      clientSubmissionId: "must-remain-ordinary-practice",
+      sessionId,
+      stage: "data-flow",
+      xp: 99999,
+      result: {
+        passed: true,
+        score: 100,
+        errors: [],
+        elapsedMinutes: 1,
+        selection: { cpu: "cpu-i3", memory: "mem-8", storage: "ssd-512", gpu: "gpu-integrated" },
+      },
+    }, studentJar);
+    assert.equal(result.response.status, 201);
+    assert.equal(Object.hasOwn(result.body, "classroomSession"), false);
+    assert.equal(result.body.progress["game-office-pc"].status, "completed");
+
+    for (const path of ["start", "pause", "resume", "end"]) {
+      result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/${path}`, { method: "POST" }, otherTeacherJar);
+      assert.equal(result.response.status, 404);
+      assert.equal(result.body.error.code, "SESSION_NOT_FOUND");
+    }
+    for (const suffix of ["overview", "report"]) {
+      result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/${suffix}`, {}, otherTeacherJar);
+      assert.equal(result.response.status, 404);
+      assert.equal(result.body.error.code, "SESSION_NOT_FOUND");
+    }
+    result = await jsonRequest(`/api/teacher/classes/${classId}/sessions`, validConfig, otherTeacherJar);
+    assert.equal(result.response.status, 404);
+    assert.equal(result.body.error.code, "CLASS_NOT_FOUND");
+    result = await request(baseUrl, `/api/student/classroom/${sessionId}/enter`, { method: "POST" }, outsiderJar);
+    assert.equal(result.response.status, 404);
+    assert.equal(result.body.error.code, "SESSION_NOT_FOUND");
+    result = await request(baseUrl, "/api/student/classroom/current", {}, outsiderJar);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body, null);
+
+    result = await jsonRequest(`/api/teacher/classes/${classId}/sessions`, validConfig, studentJar);
+    assert.equal(result.response.status, 403);
+    assert.equal((await request(baseUrl, "/api/student/classroom/current", {}, teacherJar)).response.status, 403);
+    assert.equal((await request(baseUrl, `/api/student/classroom/${sessionId}/enter`, { method: "POST" }, teacherJar)).response.status, 403);
+    result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/end`, { method: "POST" }, teacherJar);
+    assert.equal(result.response.status, 409);
+    assert.equal(result.body.error.code, "INVALID_SESSION_TRANSITION");
+
+    for (const invalidId of ["abc", "0", "-1", "1.5"]) {
+      result = await jsonRequest(`/api/teacher/classes/${invalidId}/sessions`, validConfig, teacherJar);
+      assert.equal(result.response.status, 400);
+      assert.equal(result.body.error.code, "INVALID_PATH_PARAMETER");
+    }
+    for (const [path, method] of [
+      ["/api/teacher/sessions/not-a-number/start", "POST"],
+      ["/api/teacher/sessions/0/pause", "POST"],
+      ["/api/teacher/sessions/-1/resume", "POST"],
+      ["/api/teacher/sessions/1.5/end", "POST"],
+      ["/api/teacher/sessions/not-a-number/overview", "GET"],
+      ["/api/teacher/sessions/0/report", "GET"],
+    ]) {
+      result = await request(baseUrl, path, { method }, teacherJar);
+      assert.equal(result.response.status, 400);
+      assert.equal(result.body.error.code, "INVALID_PATH_PARAMETER");
+    }
+    result = await request(baseUrl, "/api/student/classroom/not-a-number/enter", { method: "POST" }, studentJar);
+    assert.equal(result.response.status, 400);
+    assert.equal(result.body.error.code, "INVALID_PATH_PARAMETER");
+    result = await jsonRequest(`/api/teacher/classes/${classId}/sessions`, null, teacherJar);
+    assert.equal(result.response.status, 400);
+    assert.equal(result.body.error.code, "INVALID_REQUEST_BODY");
+
+    result = await request(baseUrl, "/api/student/classroom/current");
+    assert.equal(result.response.status, 401);
+    result = await jsonRequest(`/api/teacher/classes/${classId}/sessions`, validConfig, {});
+    assert.equal(result.response.status, 401);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    db.close();
+  }
+});
+
+test("active classroom attempts require an object body and client submission id", async () => {
+  const { db, server, baseUrl } = await makeServer();
+  const teacherJar = {};
+  const studentJar = {};
+  const jsonHeaders = { "content-type": "application/json" };
+  const send = (path, body, jar) => request(baseUrl, path, {
+    method: "POST",
+    headers: jsonHeaders,
+    body: JSON.stringify(body),
+  }, jar);
+  try {
+    await send("/api/auth/login", { username: "teacher", password: "Teacher123!" }, teacherJar);
+    let result = await send("/api/classes", { name: "提交边界班" }, teacherJar);
+    const classId = result.body.class.id;
+    await send(`/api/teacher/classes/${classId}/import-students`, { csv: "boundary-student,边界学生,Student123!" }, teacherJar);
+    await send("/api/auth/login", { username: "boundary-student", password: "Student123!" }, studentJar);
+    result = await send(`/api/teacher/classes/${classId}/sessions`, {
+      templateKey: "computer-data-flow",
+      durationMinutes: 10,
+      passScore: 80,
+    }, teacherJar);
+    assert.equal(result.response.status, 201);
+    const sessionId = result.body.session.id;
+    await request(baseUrl, `/api/teacher/sessions/${sessionId}/start`, { method: "POST" }, teacherJar);
+
+    result = await send("/api/student/attempts", {
+      challengeId: "computer-components",
+      result: { completed: true },
+    }, studentJar);
+    assert.equal(result.response.status, 400);
+    assert.equal(result.body.error.code, "CLIENT_SUBMISSION_ID_REQUIRED");
+
+    for (const clientSubmissionId of [123, {}, [], "   ", "x".repeat(257)]) {
+      result = await send("/api/student/attempts", {
+        clientSubmissionId,
+        challengeId: "computer-components",
+        result: { completed: true },
+      }, studentJar);
+      assert.equal(result.response.status, 400);
+      assert.equal(result.body.error.code, "INVALID_CLIENT_SUBMISSION_ID");
+    }
+
+    result = await send("/api/student/attempts", null, studentJar);
+    assert.equal(result.response.status, 400);
+    assert.equal(result.body.error.code, "INVALID_REQUEST_BODY");
+
+    result = await request(baseUrl, `/api/teacher/classes/${classId}/sessions`, {
+      method: "POST",
+      headers: jsonHeaders,
+      body: "{",
+    }, teacherJar);
+    assert.equal(result.response.status, 400);
+    assert.deepEqual(result.body.error, {
+      code: "INVALID_JSON",
+      message: "请求体必须是有效的 JSON",
+      retryable: false,
+    });
+
+    result = await request(baseUrl, "/api/student/attempts", {
+      method: "POST",
+      headers: jsonHeaders,
+      body: "{",
+    }, studentJar);
+    assert.equal(result.response.status, 400);
+    assert.deepEqual(result.body.error, {
+      code: "INVALID_JSON",
+      message: "请求体必须是有效的 JSON",
+      retryable: false,
+    });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    db.close();
+  }
+});
