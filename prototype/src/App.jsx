@@ -33,23 +33,6 @@ import {
   summarizeLearning,
 } from "./platformLogic.js";
 import {
-  buildSignalBadges,
-  buildWorkbenchIssueMarkers,
-  resolveConnectionTone,
-  signalLabelForConnection,
-} from "./labWorkbench.js";
-import {
-  beginWireDrag,
-  buildComponentPinLayout,
-  buildConnectionBlueprint,
-  buildOrthogonalWireRoute,
-  buildRenderableConnections,
-  cancelWireDrag,
-  completeWireDrag,
-  formatWireRoutePoints,
-  inspectWireTarget,
-} from "./labWiring.js";
-import {
   buildPlacementBlueprint,
   buildReferencePlacedComponents,
   findSnapTarget,
@@ -322,11 +305,6 @@ function createDemoProgress() {
   return progress;
 }
 
-
-function clampPlacement(value, min, max) {
-  return Math.min(max, Math.max(min, value));
-}
-
 function describeWirePreview(startEndpoint, targetEndpoint, status) {
   if (!startEndpoint) {
     return {
@@ -376,16 +354,6 @@ function createPlacedComponent(name, x, y, options = {}) {
     x,
     y,
   };
-}
-
-function buildExternalAnchorLayout(items = [], side = "input") {
-  return items.map((item, index) => ({
-    ...item,
-    key: `${side}-${item.label}`,
-    x: side === "input" ? 8 : 92,
-    y: 26 + index * 18,
-    side,
-  }));
 }
 
 const defaultChallenge = CHALLENGES[0];
