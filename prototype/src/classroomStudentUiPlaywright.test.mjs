@@ -48,6 +48,59 @@ test("student classroom UI keeps route context and guarded actions explicit", { 
       await page.locator(".circuit-flow-status").getByText(/参考结构/).waitFor({ state: "visible" });
     });
 
+    await t.test("not-started React Flow submit is disabled and keyboard guarded", async () => {
+      await page.evaluate(() => {
+        window.classroomStudentUi.reset();
+        window.classroomStudentUi.renderLab({ mode: true, status: "live", studentStatus: "not_started" });
+      });
+      const submit = page.locator(".circuit-flow-actions .primary-button");
+      await submit.waitFor({ state: "visible" });
+      assert.equal(await submit.isDisabled(), true);
+      await submit.press("Enter");
+      await submit.press("Space");
+      assert.equal(await page.evaluate(() => window.classroomStudentUi.calls.result), 0);
+    });
+
+    await t.test("not-started 3D main and static fallback completion stay disabled and guarded", async () => {
+      await page.evaluate(() => {
+        window.classroomStudentUi.reset();
+        window.classroomStudentUi.renderLab({ forceFallback: true, kind: "overview", mode: true, status: "live", studentStatus: "not_started" });
+      });
+      const fallbackComplete = page.locator(".computer-exploded-fallback .primary-button");
+      await fallbackComplete.waitFor({ state: "visible" });
+      assert.equal(await fallbackComplete.isDisabled(), true);
+      await fallbackComplete.press("Enter");
+      await fallbackComplete.press("Space");
+      await page.locator(".exploded-topbar button").nth(1).click();
+      for (let step = 1; step < 8; step += 1) {
+        await page.locator(".exploded-stepbar button").last().click();
+      }
+      const mainComplete = page.locator(".exploded-stepbar .complete");
+      assert.equal(await mainComplete.isDisabled(), true);
+      await mainComplete.press("Enter");
+      await mainComplete.press("Space");
+      assert.equal(await page.evaluate(() => window.classroomStudentUi.calls.result), 0);
+    });
+
+    await t.test("not-started legacy submit is disabled and keyboard guarded", async () => {
+      const pageErrors = [];
+      const capturePageError = (error) => pageErrors.push(error.message);
+      page.on("pageerror", capturePageError);
+      await page.evaluate(() => {
+        window.classroomStudentUi.reset();
+        window.classroomStudentUi.renderLab({ kind: "legacy", mode: true, status: "live", studentStatus: "not_started" });
+      });
+      const submit = page.locator(".lab-actions .primary-button");
+      await page.waitForTimeout(100);
+      assert.deepEqual(pageErrors, []);
+      await submit.waitFor({ state: "visible", timeout: 2_000 });
+      assert.equal(await submit.isDisabled(), true);
+      await submit.press("Enter");
+      await submit.press("Space");
+      assert.equal(await page.evaluate(() => window.classroomStudentUi.calls.result), 0);
+      page.off("pageerror", capturePageError);
+    });
+
     await t.test("enter waits for success before classroom navigation and failure stays home", async () => {
       await page.evaluate(() => { window.classroomStudentUi.reset(); window.classroomStudentUi.renderHome({ enter: "pending" }); });
       await page.getByRole("button", { name: "进入课堂任务" }).click();
@@ -80,7 +133,8 @@ test("student classroom UI keeps route context and guarded actions explicit", { 
 
 test("classroom CSS instrument and responsive contracts are exact", async () => {
   const css = await readFile(new URL("./classroom.css", import.meta.url), "utf8");
-  assert.match(css, /--classroom-instrument-ink:\s*#102a46/);
+  assert.match(css, /--classroom-instrument:\s*#102a46/);
+  assert.match(css, /--classroom-instrument-ink:\s*#eff9ff/);
   assert.match(css, /--classroom-data:\s*var\(--teal\)/);
   assert.match(css, /--classroom-address:\s*var\(--blue\)/);
   assert.match(css, /--classroom-control:\s*var\(--gold\)/);

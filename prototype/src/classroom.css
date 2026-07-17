@@ -1,6 +1,6 @@
 :root {
-  --classroom-instrument-ink: #102a46;
-  --classroom-instrument: var(--classroom-instrument-ink);
+  --classroom-instrument: #102a46;
+  --classroom-instrument-ink: #eff9ff;
   --classroom-ink: var(--ink);
   --classroom-data: var(--teal);
   --classroom-address: var(--blue);

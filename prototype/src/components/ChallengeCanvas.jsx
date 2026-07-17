@@ -1,5 +1,31 @@
 import { useRef } from "react";
 import { ArrowLeft, ArrowRight } from "@phosphor-icons/react";
+import {
+  buildSignalBadges,
+  buildWorkbenchIssueMarkers,
+  resolveConnectionTone,
+  signalLabelForConnection,
+} from "../labWorkbench.js";
+import {
+  buildComponentPinLayout,
+  buildOrthogonalWireRoute,
+  buildRenderableConnections,
+  formatWireRoutePoints,
+} from "../labWiring.js";
+
+function clampPlacement(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function buildExternalAnchorLayout(items = [], side = "input") {
+  return items.map((item, index) => ({
+    ...item,
+    key: `${side}-${item.label}`,
+    x: side === "input" ? 8 : 92,
+    y: 26 + index * 18,
+    side,
+  }));
+}
 
 export function ChallengeCanvas({
   activeStep,

@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { getCircuitChallenge } from "../../src/circuit/challengeCircuitModel.js";
+import { CHALLENGES } from "../../src/platformLogic.js";
 import { LabPage } from "../../src/components/LabPage.jsx";
 import { StudentHome } from "../../src/components/StudentHome.jsx";
 import "../../src/styles.css";
@@ -8,6 +9,8 @@ import "../../src/classroom.css";
 
 const root = createRoot(document.getElementById("root"));
 let enterResolve;
+const originalCanvasGetContext = HTMLCanvasElement.prototype.getContext;
+let renderRevision = 0;
 const calls = { navigate: [], practice: [], returnHome: 0, result: 0 };
 
 function classroom(overrides = {}) {
@@ -29,9 +32,9 @@ function classroom(overrides = {}) {
   };
 }
 
-function lab() {
+function lab(kind = "react-flow") {
   const model = getCircuitChallenge("and-gate");
-  return {
+  const base = {
     currentChallenge: {
       id: "and-gate", title: "与门", shortTitle: "与门", objective: "连接与门",
       requiredConnections: [],
@@ -46,22 +49,56 @@ function lab() {
     selectedComponentDetail: { description: "与门" },
     feedback: null,
     realtimeDiagnostics: { status: "idle", summary: "等待", testRows: [], issues: [] },
+    completeOverviewChallenge: () => { calls.result += 1; },
+    submitChallenge: () => { calls.result += 1; },
     handleCircuitFlowResult: () => { calls.result += 1; },
     runStep: () => { calls.result += 1; },
     runAll: () => { calls.result += 1; },
     selectChallenge: () => true,
     handleInputChange: () => {},
   };
+  if (kind === "overview") {
+    return {
+      ...base,
+      currentChallenge: {
+        id: "computer-components", title: "Computer overview", shortTitle: "Overview",
+        objective: "Explore parts", requiredConnections: [],
+      },
+      currentCircuitModel: null,
+    };
+  }
+  if (kind === "legacy") {
+    return {
+      ...base,
+      currentChallenge: CHALLENGES.find((item) => item.id === "and-gate"),
+      currentCircuitModel: null,
+      placementBlueprint: [],
+      connectionBlueprint: { externalInputs: [], externalOutputs: [], components: [] },
+      connections: [],
+      placedComponents: [],
+      expandedComponent: null,
+      simulation: { outputs: {} },
+      simulationStep: null,
+      wireDrag: null,
+      wireHoverEndpoint: null,
+      wirePreviewCopy: "",
+      wirePreviewStatus: "",
+    };
+  }
+  return base;
 }
 
-function renderLab({ mode = false, status = "ended" } = {}) {
+function renderLab({ forceFallback = false, kind = "react-flow", mode = false, status = "ended", studentStatus = "in_progress" } = {}) {
+  HTMLCanvasElement.prototype.getContext = forceFallback ? () => null : originalCanvasGetContext;
+  renderRevision += 1;
   root.render(
     <LabPage
-      classroom={classroom({ status, canRun: status === "live", canSubmit: status === "live" })}
+      key={renderRevision}
+      classroom={classroom({ status, canRun: status === "live" && studentStatus !== "not_started", canSubmit: status === "live" && studentStatus !== "not_started", studentState: { status: studentStatus } })}
       classroomLabMode={mode}
       changeView={() => {}}
       isMobile={false}
-      lab={lab()}
+      lab={lab(kind)}
       onPracticeChallenge={(id) => calls.practice.push(id)}
       onReturnToCourseRoute={() => { calls.returnHome += 1; }}
       setShowSettings={() => {}}
@@ -100,6 +137,7 @@ window.classroomStudentUi = {
     calls.practice.length = 0;
     calls.returnHome = 0;
     calls.result = 0;
+    HTMLCanvasElement.prototype.getContext = originalCanvasGetContext;
   },
 };
 window.__fixtureReady = true;
