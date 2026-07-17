@@ -402,6 +402,12 @@ test("teacher and student complete a classroom mission through the HTTP API", as
     assert.equal(result.response.status, 201);
     const sessionId = result.body.session.id;
     assert.equal(result.body.session.status, "draft");
+    result = await request(baseUrl, `/api/teacher/classes/${classId}/classroom/current`, {}, teacherJar);
+    assert.equal(result.response.status, 200);
+    assert.equal(result.body.session.id, sessionId);
+    assert.equal(result.body.session.status, "draft");
+    result = await request(baseUrl, `/api/teacher/classes/${classId}/classroom/current`, {}, otherTeacherJar);
+    assert.equal(result.response.status, 404);
 
     result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/report`, {}, teacherJar);
     assert.equal(result.response.status, 409);
@@ -510,6 +516,9 @@ test("teacher and student complete a classroom mission through the HTTP API", as
     result = await request(baseUrl, `/api/teacher/sessions/${sessionId}/report`, {}, teacherJar);
     assert.equal(result.response.status, 200);
     assert.deepEqual(result.body.report, frozenReport);
+    result = await request(baseUrl, `/api/teacher/classes/${classId}/classroom/current`, {}, teacherJar);
+    assert.equal(result.response.status, 200);
+    assert.deepEqual(result.body, { session: null });
     result = await request(baseUrl, "/api/student/classroom/current", {}, studentJar);
     assert.equal(result.response.status, 200);
     assert.equal(result.body.session.status, "ended");

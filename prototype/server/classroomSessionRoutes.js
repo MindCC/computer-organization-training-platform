@@ -32,6 +32,19 @@ export function createClassroomSessionRouter({ service, requireRole }) {
       }
     });
   }
+  router.get("/teacher/classes/:classId/classroom/current", requireRole("teacher"), (req, res, next) => {
+    try {
+      res.json({
+        session: service.getTeacherCurrent({
+          teacherId: req.user.id,
+          classId: positiveInteger(req.params.classId, "classId"),
+        }),
+      });
+    } catch (error) {
+      next(error);
+    }
+  });
+
 
   router.get("/teacher/sessions/:id/overview", requireRole("teacher"), (req, res, next) => {
     try {

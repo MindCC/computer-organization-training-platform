@@ -3,6 +3,7 @@ export function createClassroomSessionRepository(db) {
     createDraft,
     getById,
     findCurrentForStudent,
+    findCurrentForTeacherClass,
     findActiveConflictsForClass,
     getStudentState,
     enterStudent,
@@ -58,6 +59,18 @@ export function createClassroomSessionRepository(db) {
       return session;
     })();
   }
+  function findCurrentForTeacherClass(teacherId, classId) {
+    return db.prepare(`
+      SELECT * FROM classroom_sessions
+      WHERE teacher_id = ? AND class_id = ?
+        AND status IN ('draft', 'live', 'paused')
+      ORDER BY
+        CASE WHEN status IN ('live', 'paused') THEN 0 ELSE 1 END,
+        id DESC
+      LIMIT 1
+    `).get(teacherId, classId) ?? null;
+  }
+
 
   function findActiveConflictsForClass(classId, excludeSessionId = null) {
     return db.prepare(`

@@ -112,6 +112,66 @@ test("classroom hooks survive real StrictMode lifecycles and deferred races", { 
       assert.equal(state.teacher.selectedSessionId, 22);
     });
 
+    await runCase("teacher discovery survives view disable and a fresh hook recovers the current session", async () => {
+      await mountHarness(page, { strict: false, studentEnabled: false, teacherEnabled: true, classId: 7 });
+      await page.waitForFunction(() => window.classroomHarness.requests("teacher-current").length === 1);
+      let discovery = (await pending(page, "teacher-current"))[0];
+      assert.deepEqual(discovery.args, [7]);
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { session: { id: 71, status: "paused", title: "恢复课堂" } }), discovery.id);
+      await page.waitForFunction(() => window.classroomHarness.requests("overview").length === 1);
+      let overview = (await pending(page, "overview"))[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { session: { id: 71, status: "paused", title: "恢复课堂" }, mission: { stages: [] }, remainingSeconds: 300, students: [] }), overview.id);
+      await page.waitForFunction(() => window.classroomHarness.state().teacher.selectedSessionId === 71);
+
+      await rerenderHarness(page, { teacherEnabled: false });
+      assert.equal((await page.evaluate(() => window.classroomHarness.state().teacher.selectedSessionId)), 71);
+      await rerenderHarness(page, { teacherEnabled: true });
+      assert.equal((await page.evaluate(() => window.classroomHarness.state().teacher.selectedSessionId)), 71);
+      const lingeringOverviews = await pending(page, "overview");
+      for (const entry of lingeringOverviews) {
+        await page.evaluate((id) => window.classroomHarness.resolve(id, {
+          session: { id: 71, status: "paused", title: "??????" },
+          mission: { stages: [] }, remainingSeconds: 300, students: [],
+        }), entry.id);
+      }
+      await page.waitForFunction(() => window.classroomHarness.requests("overview").length === 0);
+      await rerenderHarness(page, { teacherEnabled: false });
+
+
+      await mountHarness(page, { strict: false, studentEnabled: false, teacherEnabled: true, classId: 7 });
+      await page.waitForFunction(() => window.classroomHarness.requests("teacher-current").length === 1);
+      discovery = (await pending(page, "teacher-current"))[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { session: { id: 71, status: "live", title: "恢复课堂" } }), discovery.id);
+      await page.waitForFunction(() => window.classroomHarness.requests("overview").length === 1);
+      overview = (await pending(page, "overview"))[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { session: { id: 71, status: "live", title: "恢复课堂" }, mission: { stages: [] }, remainingSeconds: 250, students: [] }), overview.id);
+      await page.waitForFunction(() => window.classroomHarness.state().teacher.selectedSessionId === 71);
+    });
+
+    await runCase("ended overview loads the report automatically and manual refresh retries a failed report", async () => {
+      await mountHarness(page, { strict: false, studentEnabled: false, teacherEnabled: true, classId: 1 });
+      await page.waitForFunction(() => window.classroomHarness.requests("teacher-current").length === 1);
+      const discovery = (await pending(page, "teacher-current"))[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { session: { id: 11, status: "live" } }), discovery.id);
+      await page.waitForFunction(() => window.classroomHarness.requests("overview").length === 1);
+      let overview = (await pending(page, "overview"))[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { session: { id: 11, status: "ended" }, mission: { stages: [] }, remainingSeconds: 0, students: [] }), overview.id);
+      await page.waitForFunction(() => window.classroomHarness.requests("report").length === 1);
+      let report = (await pending(page, "report"))[0];
+      await page.evaluate((id) => window.classroomHarness.reject(id, { message: "report unavailable", code: "BUSY", retryable: true }), report.id);
+      await page.waitForFunction(() => window.classroomHarness.state().teacher.selectedSessionStatus === "ended" && window.classroomHarness.state().teacher.loading === false);
+      assert.equal((await page.evaluate(() => window.classroomHarness.state().teacher.reportId)), null);
+
+      await page.evaluate(() => { window.classroomHarness.startTeacherRefresh(11, "ended-retry"); });
+      await page.waitForFunction(() => window.classroomHarness.requests("overview").length === 1);
+      overview = (await pending(page, "overview"))[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { session: { id: 11, status: "ended" }, mission: { stages: [] }, remainingSeconds: 0, students: [] }), overview.id);
+      await page.waitForFunction(() => window.classroomHarness.requests("report").length === 1);
+      report = (await pending(page, "report"))[0];
+      await page.evaluate((id) => window.classroomHarness.resolve(id, { report: { id: "frozen-11" } }), report.id);
+      await page.waitForFunction(() => window.classroomHarness.state().teacher.reportId === "frozen-11");
+    });
+
     await runCase("teacher work serializes a report before a later mutation without losing the commit", async () => {
       await mountHarness(page, { strict: false, studentEnabled: false, classId: 1 });
       await page.evaluate(() => window.classroomHarness.selectTeacher({ id: 11, status: "ended" }));

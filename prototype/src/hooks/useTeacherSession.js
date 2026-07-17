@@ -26,6 +26,7 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
   const mountedRef = useRef(false);
   const scopeRef = useRef(0);
   const selectedSessionRef = useRef(null);
+  const currentFlightRef = useRef(null);
   const overviewFlightRef = useRef(null);
   const selectedClassIdRef = useRef(null);
   const requestGuardRef = useRef(createLatestRequestGuard());
@@ -34,13 +35,14 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
   const reportFlightCountRef = useRef(0);
   const operationQueueRef = useRef(createKeyedMutationQueue());
   const scopeLifecycleRef = useRef(createScopeLifecycle());
-  const renderScope = scopeLifecycleRef.current.enter([enabled, classId, apiClient]);
+  const renderScope = scopeLifecycleRef.current.enter([classId, apiClient]);
   const stateScopeTokenRef = useRef(renderScope.token);
 
   if (renderScope.changed && scopeRef.current !== renderScope.token) {
     scopeRef.current = renderScope.token;
     selectedSessionRef.current = null;
     selectedClassIdRef.current = null;
+    currentFlightRef.current = null;
     overviewFlightRef.current = null;
     requestGuardRef.current.invalidate();
     reportRequestGuardRef.current.invalidate();
@@ -54,6 +56,7 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     restoreEffectScope(scopeRef, renderScope.token, scopeLifecycleRef.current);
     return () => {
       mountedRef.current = false;
+      currentFlightRef.current = null;
       overviewFlightRef.current = null;
       scopeRef.current = scopeLifecycleRef.current.invalidate();
       requestGuardRef.current.invalidate();
@@ -124,6 +127,42 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     overviewFlightRef.current = { version, sessionId, promise };
     return promise;
   }, [apiClient, commitSelectedSession, enabled, renderScope.token]);
+
+  const loadCurrent = useCallback(() => {
+    const version = renderScope.token;
+    if (scopeRef.current !== version || !enabled || !classId) return Promise.resolve(null);
+    if (currentFlightRef.current?.version === version) return currentFlightRef.current.promise;
+    const requestToken = requestGuardRef.current.begin();
+    if (mountedRef.current) setLoading(true);
+    const promise = apiClient.teacherCurrentClassroom(classId)
+      .then(async (result) => {
+        if (!requestGuardRef.current.isCurrent(requestToken) || !mountedRef.current || scopeRef.current !== version) return result;
+        const session = result?.session ?? null;
+        commitSelectedSession(session);
+        setOverview(null);
+        setReport(null);
+        setError(null);
+        setLastUpdatedAt(null);
+        if (session?.id) await refreshOverview(session.id);
+        return result;
+      })
+      .catch((caught) => {
+        if (requestGuardRef.current.isCurrent(requestToken) && mountedRef.current && scopeRef.current === version) setError(caught);
+        throw caught;
+      })
+      .finally(() => {
+        if (currentFlightRef.current?.promise === promise) currentFlightRef.current = null;
+        if (requestGuardRef.current.isCurrent(requestToken) && mountedRef.current && scopeRef.current === version) setLoading(false);
+      });
+    currentFlightRef.current = { version, promise };
+    return promise;
+  }, [apiClient, classId, commitSelectedSession, enabled, refreshOverview, renderScope.token]);
+
+  useEffect(() => {
+    if (!enabled || !classId || selectedSessionRef.current) return undefined;
+    void loadCurrent().catch(() => {});
+    return undefined;
+  }, [classId, enabled, loadCurrent]);
 
   useEffect(() => {
     const session = selectedSessionRef.current;
@@ -278,6 +317,11 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     return operationQueueRef.current.run(key, () => loadReportOnce(sessionId, version));
   }, [classId, enabled, loadReportOnce, renderScope.token]);
 
+  useEffect(() => {
+    if (!enabled || selectedSession?.status !== "ended" || report || !lastUpdatedAt) return;
+    void loadReport(selectedSession.id).catch(() => {});
+  }, [enabled, lastUpdatedAt, loadReport, report, selectedSession?.id, selectedSession?.status]);
+
   const scopedState = scopeTeacherSessionState({
     selectedSession, overview, report, loading, error, lastUpdatedAt,
   }, stateScopeTokenRef.current, renderScope.token);
@@ -287,6 +331,7 @@ export function useTeacherSession({ classId, enabled, apiClient = api }) {
     selectSession,
     filters,
     setFilters,
+    loadCurrent,
     refreshOverview,
     createSession,
     startSession: (sessionId) => controlSession("start", sessionId),

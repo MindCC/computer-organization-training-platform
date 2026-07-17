@@ -167,14 +167,20 @@ export function buildTeacherSessionViewModel(state = {}, now = Date.now()) {
   const updatedTime = lastUpdatedAt ? Date.parse(lastUpdatedAt) : Number.NaN;
   const errorMessage = typeof state.error?.message === "string" ? state.error.message : state.error ? String(state.error) : null;
   const isStale = Boolean(overview && (errorMessage || !Number.isFinite(updatedTime) || Math.max(0, now - updatedTime) > TEACHER_STALE_AFTER_MS));
-  const stageBuckets = stages.map((stage, index) => ({
-    id: String(stage?.id ?? `stage-${index + 1}`), title: stage?.title ?? `阶段 ${index + 1}`, challengeId: stage?.challengeId ?? null,
-    students: students.filter((student) => student.stageIndex === index).length,
-    notStarted: students.filter((student) => student.stageIndex === index && student.group === "not_started").length,
-    inProgress: students.filter((student) => student.stageIndex === index && student.group === "in_progress").length,
-    completed: students.filter((student) => student.stageIndex === index && student.group === "completed").length,
-    needsHelp: students.filter((student) => student.stageIndex === index && student.group === "needs_help").length,
-  }));
+  const stageBuckets = stages.map((stage, index) => {
+    const counts = students.reduce((bucket, student) => {
+      const classification = classifyStudentAtStage(student, index);
+      bucket[classification] += 1;
+      return bucket;
+    }, { notStarted: 0, inProgress: 0, completed: 0, needsHelp: 0 });
+    return {
+      id: String(stage?.id ?? `stage-${index + 1}`),
+      title: stage?.title ?? `阶段 ${index + 1}`,
+      challengeId: stage?.challengeId ?? null,
+      students: students.length,
+      ...counts,
+    };
+  });
   return {
     hasSession: Boolean(session), status, session, mission,
     remainingSeconds: nonNegativeInteger(overview?.remainingSeconds), lastUpdatedAt, isStale,
@@ -217,6 +223,15 @@ function buildTeacherAlerts(students, stageBuckets) {
   const busiest = [...stageBuckets].sort((left, right) => right.needsHelp - left.needsHelp)[0];
   if (busiest?.needsHelp >= 2) alerts.push({ id: `bottleneck-${busiest.id}`, type: "bottleneck", studentId: null, title: `${busiest.title} 出现集中卡点`, detail: `${busiest.needsHelp} 名学生需要帮助` });
   return alerts;
+}
+
+function classifyStudentAtStage(student, stageIndex) {
+  if (student.group === "completed") return "completed";
+  if (stageIndex < student.stageIndex) return "completed";
+  if (stageIndex > student.stageIndex) return "notStarted";
+  if (student.group === "not_started") return "notStarted";
+  if (student.group === "needs_help") return "needsHelp";
+  return "inProgress";
 }
 
 function normalizeEndedReport(report) {

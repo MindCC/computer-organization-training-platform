@@ -1,6 +1,14 @@
-import { ChartBar, Star, Target } from "@phosphor-icons/react";
+import { ArrowClockwise, ChartBar, Star, Target } from "@phosphor-icons/react";
 
-export function SessionReportPanel({ report }) {
+export function SessionReportPanel({ report, loading = false, onRetry }) {
+  if (!report && onRetry) return (
+    <section className="teacher-session-report">
+      <p className="empty-state">{"\u51bb\u7ed3\u62a5\u544a\u6682\u4e0d\u53ef\u7528\uff0c\u53ef\u91cd\u65b0\u52a0\u8f7d\u3002"}</p>
+      <button className="ghost-button" disabled={loading} onClick={onRetry} type="button">
+        <ArrowClockwise size={18} />{loading ? "\u6b63\u5728\u52a0\u8f7d\u62a5\u544a" : "\u91cd\u65b0\u52a0\u8f7d\u62a5\u544a"}
+      </button>
+    </section>
+  );
   if (!report) return <section className="teacher-session-report"><p className="empty-state">冻结报告正在准备，稍后可手动刷新。</p></section>;
   return (
     <section className="teacher-session-report" aria-labelledby="teacher-session-report-title">

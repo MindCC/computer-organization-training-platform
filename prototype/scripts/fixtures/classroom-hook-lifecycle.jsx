@@ -42,6 +42,7 @@ const apiClient = {
   currentClassroom: () => request("current"),
   enterClassroom: (sessionId) => request("enter", [sessionId]),
   submitAttempt: (payload) => request("submit", [payload]),
+  teacherCurrentClassroom: (classId) => request("teacher-current", [classId]),
   classroomOverview: (sessionId) => request("overview", [sessionId]),
   classroomReport: (sessionId) => request("report", [sessionId]),
   createClassroomSession: (classId, payload) => request("create", [classId, payload]),

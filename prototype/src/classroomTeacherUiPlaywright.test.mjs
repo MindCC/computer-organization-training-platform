@@ -97,6 +97,15 @@ test("teacher command center exposes bounded setup, controls, stale data and stu
         };
       }), { documentFits: true, commandCenterFits: true });
     });
+    await t.test("ended report offers a bounded manual retry while the frozen report is unavailable", async () => {
+      await page.evaluate(() => { window.classroomTeacherUi.reset(); window.classroomTeacherUi.renderLive({ status: "ended", endedReport: null }); });
+      const retry = page.getByRole("button", { name: "\u91cd\u65b0\u52a0\u8f7d\u62a5\u544a" });
+      await retry.waitFor({ state: "visible" });
+      await retry.click();
+      assert.equal(await page.evaluate(() => window.classroomTeacherUi.calls.report), 1);
+    });
+
+
     await t.test("ended report renders frozen distribution and real weak spots", async () => {
       await page.evaluate(() => window.classroomTeacherUi.renderReport());
       assert.equal(await page.getByRole("heading", { name: "课堂冻结报告" }).isVisible(), true);

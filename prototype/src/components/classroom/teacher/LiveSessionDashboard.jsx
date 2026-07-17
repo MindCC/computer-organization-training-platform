@@ -2,7 +2,7 @@ import { ArrowClockwise, CheckCircle, ClockCountdown, Pause, Play, Stop, Warning
 import { SessionStudentGrid } from "./SessionStudentGrid.jsx";
 import { SessionReportPanel } from "./SessionReportPanel.jsx";
 
-export function LiveSessionDashboard({ viewModel, loading = false, error = null, refreshOverview, startSession, pauseSession, resumeSession, endSession }) {
+export function LiveSessionDashboard({ viewModel, loading = false, error = null, refreshOverview, startSession, pauseSession, resumeSession, endSession, loadReport }) {
   const vm = viewModel ?? {};
   const sessionId = vm.session?.id;
   async function run(action) { try { await action?.(sessionId); } catch { /* hook keeps the error visible */ } }
@@ -25,7 +25,7 @@ export function LiveSessionDashboard({ viewModel, loading = false, error = null,
       </header>
       {vm.isStale ? <p className="teacher-stale-warning" role="status"><WarningCircle size={18} />{vm.staleMessage}</p> : null}
       {error && !vm.isStale ? <p className="teacher-session-error" role="alert">课堂操作失败：{error.message ?? String(error)}</p> : null}
-      {vm.status === "ended" ? <SessionReportPanel report={vm.endedReport} /> : (
+      {vm.status === "ended" ? <SessionReportPanel report={vm.endedReport} loading={loading} onRetry={() => run(loadReport)} /> : (
         <div className="teacher-command-content">
           <section className="teacher-command-summary" aria-label="课堂概况">
             <Summary label="学生" value={vm.summary?.studentCount ?? 0} /><Summary label="未进入" value={vm.summary?.notStarted ?? 0} />

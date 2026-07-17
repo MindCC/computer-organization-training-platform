@@ -136,7 +136,8 @@ export function TeacherStudioDashboard({
                 <LiveSessionDashboard viewModel={teacherSessionViewModel} loading={teacherSession?.loading} error={teacherSession?.error}
                   refreshOverview={teacherSession?.refreshOverview} startSession={teacherSession?.startSession}
                   pauseSession={teacherSession?.pauseSession} resumeSession={teacherSession?.resumeSession}
-                  endSession={teacherSession?.endSession} />
+                  endSession={teacherSession?.endSession}
+                  loadReport={teacherSession?.loadReport} />
               ) : (
                 <SessionSetupPanel className={selectedClass.name} createSession={teacherSession?.createSession}
                   loading={teacherSession?.loading} error={teacherSession?.error} />

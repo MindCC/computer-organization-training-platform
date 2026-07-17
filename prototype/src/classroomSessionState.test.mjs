@@ -352,12 +352,15 @@ test("teacher view model groups live students and derives repeated-error and ina
     completed: 1,
     needsHelp: 1,
   });
-  assert.deepEqual(viewModel.stageBuckets.map(({ id, students }) => ({ id, students })), [
-    { id: "components", students: 1 },
-    { id: "program-flow", students: 2 },
-    { id: "instruction-data", students: 0 },
-    { id: "data-flow", students: 1 },
+  assert.deepEqual(viewModel.stageBuckets.map(({ id, students, notStarted, inProgress, completed, needsHelp }) => ({ id, students, notStarted, inProgress, completed, needsHelp })), [
+    { id: "components", students: 4, notStarted: 1, inProgress: 0, completed: 3, needsHelp: 0 },
+    { id: "program-flow", students: 4, notStarted: 1, inProgress: 1, completed: 1, needsHelp: 1 },
+    { id: "instruction-data", students: 4, notStarted: 3, inProgress: 0, completed: 1, needsHelp: 0 },
+    { id: "data-flow", students: 4, notStarted: 3, inProgress: 0, completed: 1, needsHelp: 0 },
   ]);
+  assert.equal(viewModel.stageBuckets.every((stage) => (
+    stage.notStarted + stage.inProgress + stage.completed + stage.needsHelp === stage.students
+  )), true);
   const needsHelp = viewModel.students.find((student) => student.studentId === 3);
   assert.equal(needsHelp.group, "needs_help");
   assert.equal(needsHelp.repeatedErrorCount, 3);

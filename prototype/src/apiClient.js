@@ -66,6 +66,7 @@ export const api = {
   createClassroomSession: (classId, payload) => apiRequest(`/api/teacher/classes/${classId}/sessions`, { method: "POST", body: JSON.stringify(payload) }),
   startClassroomSession: (sessionId) => apiRequest(`/api/teacher/sessions/${sessionId}/start`, { method: "POST" }),
   pauseClassroomSession: (sessionId) => apiRequest(`/api/teacher/sessions/${sessionId}/pause`, { method: "POST" }),
+  teacherCurrentClassroom: (classId) => apiRequest(`/api/teacher/classes/${classId}/classroom/current`),
   resumeClassroomSession: (sessionId) => apiRequest(`/api/teacher/sessions/${sessionId}/resume`, { method: "POST" }),
   endClassroomSession: (sessionId) => apiRequest(`/api/teacher/sessions/${sessionId}/end`, { method: "POST" }),
   classroomOverview: (sessionId) => apiRequest(`/api/teacher/sessions/${sessionId}/overview`),

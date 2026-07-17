@@ -216,6 +216,7 @@ test("draft creation snapshots every current class member and exposes the exact 
     "createDraft",
     "enterStudent",
     "findActiveConflictsForClass",
+    "findCurrentForTeacherClass",
     "findCurrentForStudent",
     "findDuplicateAttempt",
     "freezeReport",
@@ -234,6 +235,27 @@ test("draft creation snapshots every current class member and exposes the exact 
   assert.equal(repository.getStudentState(session.id, firstStudent.id).status, "not_started");
   assert.equal(repository.getStudentState(session.id, secondStudent.id).status, "not_started");
   assert.equal(repository.getStudentState(session.id, teacher.id), null);
+  db.close();
+});
+
+test("teacher recovery prefers an active session over a newer draft and falls back after it ends", () => {
+  const db = openDatabase(":memory:");
+  migrate(db);
+  const teacher = createUserRecord(db, "teacher-recovery", "Recovery Teacher", "teacher");
+  const classRow = createClass(db, teacher.id, "Recovery Class");
+  const repository = createClassroomSessionRepository(db);
+  const activeDraft = createDraft(repository, classRow.id, teacher.id, { title: "Active Session" });
+  const liveSession = repository.transition(activeDraft.id, "draft", "live", {
+    activeStartedAt: "2026-07-17T08:00:00.000Z",
+  });
+  const newerDraft = createDraft(repository, classRow.id, teacher.id, { title: "Next Session" });
+
+  assert.equal(repository.findCurrentForTeacherClass(teacher.id, classRow.id)?.id, liveSession.id);
+
+  repository.transition(liveSession.id, "live", "ended", {
+    endedAt: "2026-07-17T08:30:00.000Z",
+  });
+  assert.equal(repository.findCurrentForTeacherClass(teacher.id, classRow.id)?.id, newerDraft.id);
   db.close();
 });
 

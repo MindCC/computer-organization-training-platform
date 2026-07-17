@@ -66,6 +66,7 @@ export function createClassroomSessionService({ db, now = () => Date.now() }) {
     getStudentCurrent,
     enterStudent,
     submitAttempt,
+    getTeacherCurrent,
     getTeacherOverview,
     getReport,
   };
@@ -311,6 +312,17 @@ export function createClassroomSessionService({ db, now = () => Date.now() }) {
         duplicate: false,
       });
     })();
+  }
+
+  function getTeacherCurrent({ teacherId, classId }) {
+    if (!teacherOwnsClass(db, teacherId, classId)) {
+      throw classroomError("CLASS_NOT_FOUND", "班级不存在", 404, false);
+    }
+    let session = repository.findCurrentForTeacherClass(teacherId, classId);
+    if (session && new Set(["live", "paused"]).has(session.status)) {
+      session = expireIfNeeded(session);
+    }
+    return session && session.status !== "ended" ? session : null;
   }
 
   function getTeacherOverview({ teacherId, sessionId }) {
