@@ -403,6 +403,15 @@
   margin: 24px auto;
   padding: 24px;
   border-radius: var(--radius-lg);
+  overflow-wrap: anywhere;
+}
+
+.mission-settlement > *,
+.mission-settlement__metrics > *,
+.mission-settlement__review > *,
+.mission-settlement__actions > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mission-settlement__header {
