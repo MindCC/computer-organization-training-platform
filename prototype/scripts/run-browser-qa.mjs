@@ -9,6 +9,7 @@ const allowedVerifiers = new Set([
   "scripts/verify-ui.mjs",
   "scripts/verify-3d.mjs",
   "scripts/verify-performance.mjs",
+  "scripts/verify-classroom.mjs",
 ]);
 const verifier = String(process.argv[2] ?? "").replaceAll("\\", "/");
 if (!allowedVerifiers.has(verifier)) {
@@ -23,6 +24,9 @@ const apiPort = await findOpenPort();
 const appPort = await findOpenPort(new Set([apiPort]));
 const apiUrl = "http://127.0.0.1:" + apiPort;
 const appUrl = "http://127.0.0.1:" + appPort;
+const defaultArtifactDir = verifier === "scripts/verify-classroom.mjs"
+  ? path.join(root, "qa-artifacts-current", "classroom")
+  : path.join(tempDir, "artifacts");
 const teacherUsername = "teacher";
 const teacherPassword = "ChangeMe123!";
 const processes = [];
@@ -123,7 +127,7 @@ try {
       PROTOTYPE_URL: appUrl,
       PROTOTYPE_APP_URL: appUrl,
       PROTOTYPE_API_URL: apiUrl,
-      QA_ARTIFACT_DIR: path.join(tempDir, "artifacts"),
+      QA_ARTIFACT_DIR: process.env.QA_ARTIFACT_DIR ?? defaultArtifactDir,
       TEACHER_USERNAME: teacherUsername,
       TEACHER_PASSWORD: teacherPassword,
       DEEPSEEK_API_KEY: "",
