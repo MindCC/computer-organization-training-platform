@@ -32,7 +32,7 @@ const firstStageRequests = [];
 const authProbeStates = new WeakMap();
 
 function observe(page, label) {
-  const authState = { anonymous: true, expectedConsole401: 0 };
+  const authState = { anonymous: true, expectedConsole401: 0, expectedConsole409: 0 };
   authProbeStates.set(page, authState);
   page.on("pageerror", (error) => severeMessages.push(`${label} pageerror: ${error.message}`));
   page.on("console", (message) => {
@@ -41,7 +41,10 @@ function observe(page, label) {
     const expectedAnonymousProbe = authState.anonymous
       && authState.expectedConsole401 > 0
       && text === "Failed to load resource: the server responded with a status of 401 (Unauthorized)";
+    const expectedPausedSubmission = authState.expectedConsole409 > 0
+      && text === "Failed to load resource: the server responded with a status of 409 (Conflict)";
     if (expectedAnonymousProbe) authState.expectedConsole401 -= 1;
+    else if (expectedPausedSubmission) authState.expectedConsole409 -= 1;
     else severeMessages.push(`${label} console.error: ${text}`);
   });
   page.on("response", (response) => {
@@ -109,12 +112,62 @@ async function pageJson(page, url, options = {}) {
   }, { requestUrl: url, requestOptions: options });
 }
 
-async function waitForStudentStage(teacherPage, stageText, timeout = 15_000) {
-  const startedAt = Date.now();
-  await teacherPage.getByRole("button", { name: "刷新" }).click();
-  await teacherPage.locator(".teacher-student-row").filter({ hasText: stageText }).waitFor({ state: "visible", timeout });
-  const elapsed = Date.now() - startedAt;
-  assert.ok(elapsed <= timeout, `teacher stage update took ${elapsed}ms`);
+function waitForAutomaticOverview(teacherPage, sessionId, timeout = 15_000) {
+  return teacherPage.waitForResponse(
+    (response) => response.request().method() === "GET"
+      && response.url().endsWith(`/api/teacher/sessions/${sessionId}/overview`),
+    { timeout },
+  );
+}
+
+async function waitForStudentStage({
+  teacherPage,
+  sessionId,
+  studentUsername,
+  studentRow,
+  stageText,
+  expectedStageIndex,
+  expectedStatus,
+  previousLastActivity,
+  submittedAt,
+  firstOverviewPromise,
+  timeout = 15_000,
+}) {
+  const deadline = submittedAt + timeout;
+  let response = await firstOverviewPromise;
+  let visibleStudent = null;
+  while (Date.now() <= deadline) {
+    const overview = await response.json();
+    const student = overview.students?.find((item) => item.username === studentUsername);
+    if (
+      student?.current_stage_index === expectedStageIndex
+      && student?.status === expectedStatus
+      && student?.last_activity_at
+      && student.last_activity_at !== previousLastActivity
+    ) {
+      visibleStudent = student;
+      break;
+    }
+    response = await waitForAutomaticOverview(
+      teacherPage,
+      sessionId,
+      Math.max(1, deadline - Date.now()),
+    );
+  }
+  assert.ok(visibleStudent, `automatic teacher poll did not expose ${stageText}`);
+  assert.notEqual(
+    visibleStudent.last_activity_at,
+    previousLastActivity,
+    "teacher last activity did not change from the pre-submit value",
+  );
+  await studentRow.filter({ hasText: stageText }).waitFor({
+    state: "visible",
+    timeout: Math.max(1, deadline - Date.now()),
+  });
+  const activityText = (await studentRow.locator("span").nth(2).textContent())?.trim();
+  assert.ok(activityText && activityText !== "尚无活动", "teacher last activity field stayed empty");
+  const elapsed = Date.now() - submittedAt;
+  assert.ok(elapsed <= timeout, `automatic teacher visibility took ${elapsed}ms`);
   return elapsed;
 }
 
@@ -129,6 +182,7 @@ async function completeOverviewThroughUi(page) {
   await page.getByRole("button", { name: "完成探索" }).click();
   const response = await responsePromise;
   assert.equal(response.status(), 201, `stage one UI submission failed: ${response.status()} ${await response.text()}`);
+  return Date.now();
 }
 
 try {
@@ -207,8 +261,26 @@ try {
   await capture(studentPage, "classroom-student-route.png", "student route");
   await studentPage.getByRole("button", { name: /进入课堂任务/ }).click();
   await studentPage.locator(".mission-overview-workspace").waitFor({ state: "visible", timeout: 20_000 });
-  await completeOverviewThroughUi(studentPage);
+  const teacherStudentRow = teacherPage.locator(".teacher-student-row").filter({ hasText: "Classroom Flow Student" });
+  const preStageOneOverview = await pageJson(teacherPage, `/api/teacher/sessions/${sessionId}/overview`);
+  assert.equal(preStageOneOverview.status, 200, "pre-stage teacher overview failed");
+  const preStageOneStudent = preStageOneOverview.body.students.find((item) => item.username === studentUsername);
+  assert.ok(preStageOneStudent, "student missing from pre-stage teacher overview");
+  const firstStageOverviewPoll = waitForAutomaticOverview(teacherPage, sessionId, 15_000);
+  const firstStageSubmittedAt = await completeOverviewThroughUi(studentPage);
   assert.equal(firstStageRequests.length, 1, "stage one UI should issue exactly one submission");
+  const stageUpdateMs = await waitForStudentStage({
+    teacherPage,
+    sessionId,
+    studentUsername,
+    studentRow: teacherStudentRow,
+    stageText: "观察程序执行",
+    expectedStageIndex: 1,
+    expectedStatus: "in_progress",
+    previousLastActivity: preStageOneStudent.last_activity_at,
+    submittedAt: firstStageSubmittedAt,
+    firstOverviewPromise: firstStageOverviewPoll,
+  });
 
   await studentPage.reload({ waitUntil: "networkidle" });
   await studentPage.getByText("观察程序执行", { exact: true }).waitFor({ state: "visible", timeout: 20_000 });
@@ -219,22 +291,51 @@ try {
   await capture(studentPage, "classroom-student-workbench.png", "student workbench");
 
   console.log("3. Duplicate submission remains idempotent and teacher observes stage two within 15 seconds");
+  const beforeReplayProgress = await pageJson(studentPage, "/api/student/progress");
   const beforeReplay = await pageJson(studentPage, "/api/student/classroom/current");
   const replay = await pageJson(studentPage, "/api/student/attempts", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(firstStageRequests[0]),
   });
+  const afterReplayProgress = await pageJson(studentPage, "/api/student/progress");
   const afterReplay = await pageJson(studentPage, "/api/student/classroom/current");
   assert.equal(replay.status, 201);
+  assert.equal(beforeReplayProgress.status, 200);
+  assert.equal(afterReplayProgress.status, 200);
+  assert.equal(
+    afterReplayProgress.body.progress["computer-components"].attempts,
+    beforeReplayProgress.body.progress["computer-components"].attempts,
+    "duplicate request changed the overview attempt count",
+  );
   assert.equal(afterReplay.body.studentState.xp, beforeReplay.body.studentState.xp, "duplicate request changed XP");
   assert.equal(afterReplay.body.studentState.current_stage_index, 1, "duplicate request changed the current stage");
-  const stageUpdateMs = await waitForStudentStage(teacherPage, "观察程序执行");
 
   console.log("4. Teacher pauses and resumes while the student UI preserves the workbench");
   await teacherPage.getByRole("button", { name: "暂停课堂" }).click();
   await teacherPage.getByRole("button", { name: "恢复课堂" }).waitFor({ state: "visible" });
   await studentPage.getByText("教师已暂停", { exact: true }).waitFor({ state: "visible", timeout: 16_000 });
+  authProbeStates.get(studentPage).expectedConsole409 += 1;
+  const pausedSubmission = await pageJson(studentPage, "/api/student/attempts", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      clientSubmissionId: `classroom-qa-paused-${suffix}`,
+      challengeId: "program-flow",
+      result: {
+        edges: getCircuitChallenge("program-flow").requiredEdges,
+        elapsedMinutes: 1,
+      },
+    }),
+  });
+  assert.equal(pausedSubmission.status, 409, `paused submission returned ${pausedSubmission.status}`);
+  assert.equal(pausedSubmission.body.error?.code, "SESSION_PAUSED");
+  assert.match(pausedSubmission.body.error?.message ?? "", /暂停/);
+  assert.equal(
+    authProbeStates.get(studentPage).expectedConsole409,
+    0,
+    "expected paused-submission console error was not observed",
+  );
   assert.ok(await studentPage.locator(".lab-studio-canvas-shell").isVisible(), "paused workbench was unmounted");
   assert.ok(await studentPage.getByRole("button", { name: "单步执行" }).isDisabled(), "paused run control remained enabled");
   await teacherPage.getByRole("button", { name: "恢复课堂" }).click();
@@ -257,6 +358,12 @@ try {
   assert.equal(fallbackState.body.studentState.current_stage_index, 1);
 
   console.log("6. Student completes remaining stages with valid API evidence and teacher sees completion");
+  const preCompletionOverview = await pageJson(teacherPage, `/api/teacher/sessions/${sessionId}/overview`);
+  assert.equal(preCompletionOverview.status, 200, "pre-completion teacher overview failed");
+  const preCompletionStudent = preCompletionOverview.body.students.find((item) => item.username === studentUsername);
+  assert.ok(preCompletionStudent, "student missing from pre-completion teacher overview");
+  const completionOverviewPoll = waitForAutomaticOverview(teacherPage, sessionId, 15_000);
+  let completionSubmittedAt = 0;
   for (const challengeId of ["program-flow", "instruction-data", "data-flow"]) {
     const result = await pageJson(studentPage, "/api/student/attempts", {
       method: "POST",
@@ -268,8 +375,23 @@ try {
       }),
     });
     assert.equal(result.status, 201, `${challengeId} submission failed: ${JSON.stringify(result.body)}`);
+    if (challengeId === "data-flow") {
+      completionSubmittedAt = Date.now();
+    }
   }
-  const completionUpdateMs = await waitForStudentStage(teacherPage, "完成综合数据流实训");
+  assert.ok(completionSubmittedAt > 0, "final submission completion time was not captured");
+  const completionUpdateMs = await waitForStudentStage({
+    teacherPage,
+    sessionId,
+    studentUsername,
+    studentRow: teacherStudentRow,
+    stageText: "完成综合数据流实训",
+    expectedStageIndex: 4,
+    expectedStatus: "completed",
+    previousLastActivity: preCompletionStudent.last_activity_at,
+    submittedAt: completionSubmittedAt,
+    firstOverviewPromise: completionOverviewPoll,
+  });
   await teacherPage.locator(".teacher-student-row").filter({ hasText: "已完成" }).waitFor({ state: "visible" });
   await capture(teacherPage, "classroom-teacher-command-center.png", "teacher command center");
 
