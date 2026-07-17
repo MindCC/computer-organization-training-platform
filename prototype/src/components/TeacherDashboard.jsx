@@ -3,6 +3,8 @@ import { CHALLENGES, LEARNING_ITEMS } from "../platformLogic.js";
 import { HARDWARE_GAME_CASES, hardwareCaseTitle, formatHardwareBuildParts } from "../hardwareGame.js";
 import { adaptHardwareGameSummary } from "../shared/api/teacherOverviewAdapter.js";
 import { useEffect, useRef } from "react";
+import { SessionSetupPanel } from "./classroom/teacher/SessionSetupPanel.jsx";
+import { LiveSessionDashboard } from "./classroom/teacher/LiveSessionDashboard.jsx";
 
 function statusText(status) {
   return { completed: "已完成", "in-progress": "进行中", unlocked: "未开始", locked: "未解锁" }[status] ?? status;
@@ -70,6 +72,7 @@ export function TeacherStudioDashboard({
   classNameDraft, setClassNameDraft, teacherMessage, createTeacherClass,
   openTeacherStudentDetail, resetStudentPassword, selectedTeacherStudent,
   setSelectedTeacherStudent, buildTeacherAssistantInsights,
+  teacherSession, teacherSessionViewModel,
 }) {
   const selectedClass = teacherClasses.find((item) => item.id === selectedTeacherClassId);
   const assistant = buildTeacherAssistantInsights(classOverview, selectedClass);
@@ -127,6 +130,20 @@ export function TeacherStudioDashboard({
         </aside>
 
         <section className="teacher-studio-main">
+          {selectedClass ? (
+            <section className="teacher-classroom-region" aria-label={`${selectedClass.name}课堂指挥台`}>
+              {teacherSessionViewModel?.hasSession ? (
+                <LiveSessionDashboard viewModel={teacherSessionViewModel} loading={teacherSession?.loading} error={teacherSession?.error}
+                  refreshOverview={teacherSession?.refreshOverview} startSession={teacherSession?.startSession}
+                  pauseSession={teacherSession?.pauseSession} resumeSession={teacherSession?.resumeSession}
+                  endSession={teacherSession?.endSession} />
+              ) : (
+                <SessionSetupPanel className={selectedClass.name} createSession={teacherSession?.createSession}
+                  loading={teacherSession?.loading} error={teacherSession?.error} />
+              )}
+            </section>
+          ) : null}
+
           <div className="teacher-studio-summary">
             <Metric icon={CheckCircle} label="学生数" value={classOverview?.summary.studentCount ?? students.length} />
             <Metric icon={Target} label="平均完成率" value={(classOverview?.summary.completionRate ?? 0) + "%"} />
@@ -168,7 +185,7 @@ export function TeacherStudioDashboard({
             </section>
           </div>
 
-          <section className="teacher-studio-panel">
+          <section className="teacher-studio-panel teacher-general-student-panel">
             <div className="section-heading">
               <div>
                 <span className="eyebrow">学生数据</span>

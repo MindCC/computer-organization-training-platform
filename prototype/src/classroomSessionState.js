@@ -142,6 +142,116 @@ function sessionRemainingSeconds(snapshot, now) {
   return Math.max(0, Math.floor(total - active));
 }
 
+const TEACHER_STALE_AFTER_MS = 45_000;
+const STUDENT_INACTIVE_AFTER_MS = 15 * 60_000;
+
+export function buildTeacherSessionViewModel(state = {}, now = Date.now()) {
+  const overview = state.overview ?? null;
+  const report = state.report ?? null;
+  const session = state.selectedSession
+    ? { ...(overview?.session ?? {}), ...state.selectedSession }
+    : overview?.session ?? null;
+  const status = session?.status ?? "none";
+  const mission = overview?.mission ?? null;
+  const stages = Array.isArray(mission?.stages) ? mission.stages : [];
+  const students = normalizeTeacherStudents(overview?.students, stages, now);
+  const summary = students.reduce((counts, student) => {
+    counts.studentCount += 1;
+    if (student.group === "not_started") counts.notStarted += 1;
+    if (student.group === "in_progress") counts.inProgress += 1;
+    if (student.group === "completed") counts.completed += 1;
+    if (student.group === "needs_help") counts.needsHelp += 1;
+    return counts;
+  }, emptyTeacherSummary());
+  const lastUpdatedAt = normalizeDateValue(state.lastUpdatedAt);
+  const updatedTime = lastUpdatedAt ? Date.parse(lastUpdatedAt) : Number.NaN;
+  const errorMessage = typeof state.error?.message === "string" ? state.error.message : state.error ? String(state.error) : null;
+  const isStale = Boolean(overview && (errorMessage || !Number.isFinite(updatedTime) || Math.max(0, now - updatedTime) > TEACHER_STALE_AFTER_MS));
+  const stageBuckets = stages.map((stage, index) => ({
+    id: String(stage?.id ?? `stage-${index + 1}`), title: stage?.title ?? `阶段 ${index + 1}`, challengeId: stage?.challengeId ?? null,
+    students: students.filter((student) => student.stageIndex === index).length,
+    notStarted: students.filter((student) => student.stageIndex === index && student.group === "not_started").length,
+    inProgress: students.filter((student) => student.stageIndex === index && student.group === "in_progress").length,
+    completed: students.filter((student) => student.stageIndex === index && student.group === "completed").length,
+    needsHelp: students.filter((student) => student.stageIndex === index && student.group === "needs_help").length,
+  }));
+  return {
+    hasSession: Boolean(session), status, session, mission,
+    remainingSeconds: nonNegativeInteger(overview?.remainingSeconds), lastUpdatedAt, isStale,
+    staleMessage: isStale ? errorMessage ? `刷新失败，正在显示最后一次课堂数据：${errorMessage}` : "课堂数据可能已过期，正在显示最后一次课堂数据" : null,
+    summary, stageBuckets, alerts: buildTeacherAlerts(students, stageBuckets), students,
+    controls: teacherControls(status), endedReport: status === "ended" ? normalizeEndedReport(report) : null,
+  };
+}
+
+function normalizeTeacherStudents(value, stages, now) {
+  if (!Array.isArray(value)) return [];
+  return value.map((row, index) => {
+    const result = row?.result && typeof row.result === "object" ? row.result : {};
+    const attempts = Array.isArray(result.stageAttempts) ? result.stageAttempts : [];
+    const currentStageIndex = nonNegativeInteger(row?.current_stage_index ?? row?.currentStageIndex);
+    const stageIndex = stages.length > 0 ? Math.min(row?.status === "completed" ? stages.length - 1 : currentStageIndex, stages.length - 1) : currentStageIndex;
+    const stage = stages[stageIndex] ?? null;
+    const repeatedErrorCount = Math.max(0, nonNegativeInteger(attempts[stageIndex]) - 1);
+    const lastActivityAt = normalizeDateValue(row?.last_activity_at ?? row?.lastActivityAt ?? row?.updated_at ?? row?.updatedAt);
+    const activityTime = lastActivityAt ? Date.parse(lastActivityAt) : Number.NaN;
+    const inactive = row?.status === "in_progress" && Number.isFinite(activityTime) && Math.max(0, now - activityTime) >= STUDENT_INACTIVE_AFTER_MS;
+    const group = row?.status === "completed" ? "completed" : row?.status === "not_started" ? "not_started" : repeatedErrorCount >= 2 || inactive ? "needs_help" : "in_progress";
+    return {
+      studentId: Number.isFinite(Number(row?.student_id ?? row?.studentId)) ? Number(row?.student_id ?? row?.studentId) : index,
+      displayName: row?.display_name ?? row?.displayName ?? "未命名学生", username: row?.username ?? null,
+      group, stateText: teacherStudentStateText(group), stageIndex, stageId: stage?.id ?? null,
+      stageTitle: stage?.title ?? (stages.length ? "暂无" : `阶段 ${stageIndex + 1}`), lastActivityAt,
+      repeatedErrorCount, repeatedErrorText: repeatedErrorCount > 0 ? `当前阶段重复 ${repeatedErrorCount} 次` : "无重复错误",
+      inactive, result, detail: { eventTrail: null, firstError: null, hintLevel: null, latestSubmission: null },
+    };
+  });
+}
+
+function buildTeacherAlerts(students, stageBuckets) {
+  const alerts = [];
+  for (const student of students) {
+    if (student.repeatedErrorCount >= 2) alerts.push({ id: `repeated-${student.studentId}`, type: "repeated_error", studentId: student.studentId, title: `${student.displayName} 出现重复错误`, detail: student.repeatedErrorText });
+    if (student.inactive) alerts.push({ id: `inactive-${student.studentId}`, type: "inactive", studentId: student.studentId, title: `${student.displayName} 长时间无活动`, detail: student.lastActivityAt ?? "暂无活动记录" });
+  }
+  const busiest = [...stageBuckets].sort((left, right) => right.needsHelp - left.needsHelp)[0];
+  if (busiest?.needsHelp >= 2) alerts.push({ id: `bottleneck-${busiest.id}`, type: "bottleneck", studentId: null, title: `${busiest.title} 出现集中卡点`, detail: `${busiest.needsHelp} 名学生需要帮助` });
+  return alerts;
+}
+
+function normalizeEndedReport(report) {
+  if (!report || typeof report !== "object") return null;
+  const studentCount = nonNegativeInteger(report.studentCount);
+  const stages = Array.isArray(report.stages) ? report.stages.map((stage, index) => ({ id: String(stage?.id ?? `stage-${index + 1}`), challengeId: stage?.challengeId ?? null, passedStudents: nonNegativeInteger(stage?.passedStudents), studentCount })) : [];
+  return {
+    title: report.title ?? "课堂报告", endedAt: normalizeDateValue(report.endedAt), activeSeconds: nonNegativeInteger(report.activeSeconds),
+    studentCount, completedStudents: nonNegativeInteger(report.completedStudents), averageScore: nonNegativeInteger(report.averageScore),
+    starDistribution: [0, 1, 2, 3].map((stars) => ({ stars, students: nonNegativeInteger(report.starDistribution?.[stars]) })),
+    stages, weakSpots: [...stages].sort((left, right) => left.passedStudents - right.passedStudents),
+    students: Array.isArray(report.students) ? report.students.map((student, index) => ({
+      studentId: Number.isFinite(Number(student?.studentId)) ? Number(student.studentId) : index,
+      displayName: student?.displayName ?? "未命名学生", status: student?.status ?? "not_started",
+      currentStageIndex: nonNegativeInteger(student?.currentStageIndex), stars: nonNegativeInteger(student?.stars), average: nonNegativeInteger(student?.result?.average),
+    })) : [],
+  };
+}
+
+function teacherControls(status) {
+  return { canStart: status === "draft", canPause: status === "live", canResume: status === "paused", canEnd: status === "live" || status === "paused" };
+}
+function teacherStudentStateText(group) {
+  return { not_started: "未进入", in_progress: "进行中", completed: "已完成", needs_help: "需帮助" }[group] ?? "暂无";
+}
+function emptyTeacherSummary() {
+  return { studentCount: 0, notStarted: 0, inProgress: 0, completed: 0, needsHelp: 0 };
+}
+function nonNegativeInteger(value) {
+  const number = Number(value); return Number.isFinite(number) ? Math.max(0, Math.floor(number)) : 0;
+}
+function normalizeDateValue(value) {
+  return typeof value === "string" && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
 const AUTOMATIC_RETRY_BLOCKED_CODES = new Set([
   "SESSION_PAUSED",
   "SESSION_ENDED",

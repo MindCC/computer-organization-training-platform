@@ -5,6 +5,7 @@ import { ApiError, apiRequest } from "./apiClient.js";
 import {
   createLatestRequestGuard,
   createSingleFlight,
+  buildTeacherSessionViewModel,
   buildClassroomViewModel,
   clearPendingSubmission,
   pendingSubmissionKey,
@@ -13,6 +14,16 @@ import {
   submitPendingSubmission,
   writePendingSubmission,
 } from "./classroomSessionState.js";
+
+const teacherMission = {
+  title: "计算机五大部件与数据流",
+  stages: [
+    { id: "components", title: "认识五大部件", challengeId: "computer-components" },
+    { id: "program-flow", title: "观察程序执行", challengeId: "program-flow" },
+    { id: "instruction-data", title: "区分指令与数据", challengeId: "instruction-data" },
+    { id: "data-flow", title: "完成综合数据流", challengeId: "data-flow" },
+  ],
+};
 
 function createStorage() {
   const values = new Map();
@@ -292,6 +303,190 @@ test("ended classroom exposes only the frozen student settlement", () => {
   assert.equal(viewModel.canSubmit, false);
   assert.equal(viewModel.preserveCanvas, false);
   assert.equal(viewModel.settlement, frozenResult);
+});
+
+test("teacher view model exposes a deterministic draft setup state without ranking", () => {
+  const viewModel = buildTeacherSessionViewModel({
+    selectedSession: { id: 20, title: "数据流课堂", status: "draft", duration_minutes: 45, pass_score: 80, allow_makeup: 1 },
+    overview: null,
+    report: null,
+    lastUpdatedAt: null,
+    error: null,
+  }, Date.parse("2026-07-17T09:00:00.000Z"));
+
+  assert.equal(viewModel.hasSession, true);
+  assert.equal(viewModel.status, "draft");
+  assert.equal(viewModel.controls.canStart, true);
+  assert.equal(viewModel.controls.canPause, false);
+  assert.equal(viewModel.summary.studentCount, 0);
+  assert.equal(Object.hasOwn(viewModel, "ranking"), false);
+  assert.equal(JSON.stringify(viewModel).includes("rank"), false);
+});
+
+test("teacher view model groups live students and derives repeated-error and inactivity alerts", () => {
+  const now = Date.parse("2026-07-17T09:20:00.000Z");
+  const viewModel = buildTeacherSessionViewModel({
+    selectedSession: { id: 21, title: "数据流课堂", status: "live", pass_score: 80 },
+    overview: {
+      session: { id: 21, title: "数据流课堂", status: "live", pass_score: 80 },
+      mission: teacherMission,
+      remainingSeconds: 600,
+      students: [
+        { student_id: 1, display_name: "未开始同学", status: "not_started", current_stage_index: 0, last_activity_at: null, result: null },
+        { student_id: 2, display_name: "进行中同学", status: "in_progress", current_stage_index: 1, last_activity_at: "2026-07-17T09:19:00.000Z", result: { stageAttempts: [1, 1, 0, 0], stageScores: [90, null, null, null] } },
+        { student_id: 3, display_name: "求助同学", status: "in_progress", current_stage_index: 1, last_activity_at: "2026-07-17T09:05:00.000Z", result: { stageAttempts: [1, 4, 0, 0], stageScores: [90, 40, null, null] } },
+        { student_id: 4, display_name: "完成同学", status: "completed", current_stage_index: 4, last_activity_at: "2026-07-17T09:18:00.000Z", result: { stageAttempts: [1, 1, 1, 1], stageScores: [90, 90, 90, 90] } },
+      ],
+    },
+    report: null,
+    lastUpdatedAt: "2026-07-17T09:19:45.000Z",
+    error: null,
+  }, now);
+
+  assert.equal(viewModel.status, "live");
+  assert.equal(viewModel.remainingSeconds, 600);
+  assert.deepEqual(viewModel.summary, {
+    studentCount: 4,
+    notStarted: 1,
+    inProgress: 1,
+    completed: 1,
+    needsHelp: 1,
+  });
+  assert.deepEqual(viewModel.stageBuckets.map(({ id, students }) => ({ id, students })), [
+    { id: "components", students: 1 },
+    { id: "program-flow", students: 2 },
+    { id: "instruction-data", students: 0 },
+    { id: "data-flow", students: 1 },
+  ]);
+  const needsHelp = viewModel.students.find((student) => student.studentId === 3);
+  assert.equal(needsHelp.group, "needs_help");
+  assert.equal(needsHelp.repeatedErrorCount, 3);
+  assert.equal(needsHelp.inactive, true);
+  assert.ok(viewModel.alerts.some((alert) => alert.type === "repeated_error" && alert.studentId === 3));
+  assert.ok(viewModel.alerts.some((alert) => alert.type === "inactive" && alert.studentId === 3));
+  assert.deepEqual(viewModel.controls, { canStart: false, canPause: true, canResume: false, canEnd: true });
+});
+
+test("teacher view model keeps overview visible when refresh fails and marks it stale", () => {
+  const now = Date.parse("2026-07-17T09:25:00.000Z");
+  const viewModel = buildTeacherSessionViewModel({
+    selectedSession: { id: 21, title: "数据流课堂", status: "paused" },
+    overview: {
+      session: { id: 21, title: "数据流课堂", status: "paused" },
+      mission: teacherMission,
+      remainingSeconds: 480,
+      students: [{ student_id: 1, display_name: "保留同学", status: "in_progress", current_stage_index: 2, last_activity_at: "2026-07-17T09:20:00.000Z", result: {} }],
+    },
+    report: null,
+    lastUpdatedAt: "2026-07-17T09:20:00.000Z",
+    error: new Error("网络不可用"),
+  }, now);
+
+  assert.equal(viewModel.status, "paused");
+  assert.equal(viewModel.isStale, true);
+  assert.equal(viewModel.staleMessage, "刷新失败，正在显示最后一次课堂数据：网络不可用");
+  assert.equal(viewModel.students[0].displayName, "保留同学");
+  assert.deepEqual(viewModel.controls, { canStart: false, canPause: false, canResume: true, canEnd: true });
+});
+
+test("teacher inactivity begins at exactly fifteen minutes using the real updated_at field", () => {
+  const now = Date.parse("2026-07-17T09:20:00.000Z");
+  const makeViewModel = (updatedAt) => buildTeacherSessionViewModel({
+    selectedSession: { id: 21, status: "live" },
+    overview: {
+      session: { id: 21, status: "live" },
+      mission: teacherMission,
+      remainingSeconds: 600,
+      students: [{
+        student_id: 7,
+        display_name: "边界同学",
+        status: "in_progress",
+        current_stage_index: 1,
+        updated_at: updatedAt,
+        result: { stageAttempts: [1, 1, 0, 0] },
+      }],
+    },
+    lastUpdatedAt: "2026-07-17T09:20:00.000Z",
+  }, now);
+
+  const fourteenFiftyNine = makeViewModel("2026-07-17T09:05:01.000Z");
+  assert.equal(fourteenFiftyNine.students[0].inactive, false);
+  assert.equal(fourteenFiftyNine.alerts.some((alert) => alert.type === "inactive"), false);
+
+  const fifteenMinutes = makeViewModel("2026-07-17T09:05:00.000Z");
+  assert.equal(fifteenMinutes.students[0].lastActivityAt, "2026-07-17T09:05:00.000Z");
+  assert.equal(fifteenMinutes.students[0].inactive, true);
+  assert.equal(fifteenMinutes.alerts.some((alert) => alert.type === "inactive"), true);
+});
+
+test("teacher control response status overrides a retained live overview", () => {
+  const base = {
+    overview: {
+      session: { id: 21, title: "数据流课堂", status: "live" },
+      mission: teacherMission,
+      remainingSeconds: 300,
+      students: [],
+    },
+    lastUpdatedAt: "2026-07-17T09:20:00.000Z",
+  };
+  const paused = buildTeacherSessionViewModel({
+    ...base,
+    selectedSession: { id: 21, title: "数据流课堂", status: "paused" },
+  }, Date.parse("2026-07-17T09:20:00.000Z"));
+  assert.equal(paused.status, "paused");
+  assert.deepEqual(paused.controls, { canStart: false, canPause: false, canResume: true, canEnd: true });
+
+  const frozen = {
+    title: "数据流课堂", studentCount: 0, completedStudents: 0, averageScore: 0,
+    starDistribution: { 0: 0, 1: 0, 2: 0, 3: 0 }, stages: [], students: [],
+  };
+  const ended = buildTeacherSessionViewModel({
+    ...base,
+    selectedSession: { id: 21, title: "数据流课堂", status: "ended" },
+    report: frozen,
+  }, Date.parse("2026-07-17T09:20:00.000Z"));
+  assert.equal(ended.status, "ended");
+  assert.equal(ended.endedReport.title, "数据流课堂");
+  assert.deepEqual(ended.controls, { canStart: false, canPause: false, canResume: false, canEnd: false });
+});
+
+test("teacher view model exposes only frozen ended report fields and real weak spots", () => {
+  const report = {
+    sessionId: 21,
+    title: "数据流课堂",
+    endedAt: "2026-07-17T09:30:00.000Z",
+    activeSeconds: 1200,
+    studentCount: 2,
+    completedStudents: 1,
+    averageScore: 76,
+    starDistribution: { 0: 1, 1: 0, 2: 1, 3: 0 },
+    stages: [
+      { id: "components", challengeId: "computer-components", passedStudents: 2 },
+      { id: "program-flow", challengeId: "program-flow", passedStudents: 1 },
+      { id: "instruction-data", challengeId: "instruction-data", passedStudents: 0 },
+      { id: "data-flow", challengeId: "data-flow", passedStudents: 0 },
+    ],
+    students: [
+      { studentId: 1, displayName: "完成同学", status: "completed", stars: 2, currentStageIndex: 4, result: { average: 90 } },
+      { studentId: 2, displayName: "未完成同学", status: "in_progress", stars: 0, currentStageIndex: 2, result: { average: 62 } },
+    ],
+  };
+  const viewModel = buildTeacherSessionViewModel({
+    selectedSession: { id: 21, title: "数据流课堂", status: "ended" },
+    overview: null,
+    report,
+    lastUpdatedAt: "2026-07-17T09:30:00.000Z",
+    error: null,
+  });
+
+  assert.equal(viewModel.status, "ended");
+  assert.equal(viewModel.endedReport.averageScore, 76);
+  assert.deepEqual(viewModel.endedReport.starDistribution, [
+    { stars: 0, students: 1 }, { stars: 1, students: 0 }, { stars: 2, students: 1 }, { stars: 3, students: 0 },
+  ]);
+  assert.deepEqual(viewModel.endedReport.weakSpots.map((stage) => stage.id), ["instruction-data", "data-flow", "program-flow", "components"]);
+  assert.equal(viewModel.endedReport.students[1].displayName, "未完成同学");
+  assert.deepEqual(viewModel.controls, { canStart: false, canPause: false, canResume: false, canEnd: false });
 });
 
 test("automatic retry stops for terminal classroom errors even when retryable", () => {

@@ -62,6 +62,8 @@ import { useLabState } from "./hooks/useLabState.js";
 import avatarImage from "./assets/alex-chen-avatar.webp";
 import { useClassroomSession } from "./hooks/useClassroomSession.js";
 import labIllustration from "./assets/lab-circuit-illustration.webp";
+import { useTeacherSession } from "./hooks/useTeacherSession.js";
+import { buildTeacherSessionViewModel } from "./classroomSessionState.js";
 
 const HardwareGamePage = lazy(() => import("./components/HardwareGamePage.jsx")
   .then((module) => ({ default: module.HardwareGamePage })));
@@ -470,6 +472,14 @@ export function App() {
     () => buildMemoryAccessState(memoryAddress, memoryOperation, memoryWriteValue),
     [memoryAddress, memoryOperation, memoryWriteValue],
   );
+  const teacherSession = useTeacherSession({
+    classId: selectedTeacherClassId,
+    enabled: auth.status === "authenticated"
+      && auth.user?.role === "teacher"
+      && activeView === "teacher"
+      && Boolean(selectedTeacherClassId),
+  });
+  const teacherSessionViewModel = buildTeacherSessionViewModel(teacherSession);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -981,6 +991,8 @@ export function App() {
               openTeacherStudentDetail={openTeacherStudentDetail} resetStudentPassword={resetStudentPassword}
               selectedTeacherStudent={selectedTeacherStudent} setSelectedTeacherStudent={setSelectedTeacherStudent}
               buildTeacherAssistantInsights={buildTeacherAssistantInsights}
+              teacherSession={teacherSession}
+              teacherSessionViewModel={teacherSessionViewModel}
             />
           ) : null}
         </main>
