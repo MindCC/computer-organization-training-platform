@@ -17,6 +17,17 @@ function clampPlacement(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+export function buildOverviewCompletionResult(elapsedMinutes) {
+  return {
+    passed: true,
+    errors: [],
+    score: 100,
+    missing: [],
+    completed: true,
+    elapsedMinutes,
+  };
+}
+
 const defaultComponentLabel = "异或门";
 
 function createPlacedComponent(name, x, y, options = {}) {
@@ -131,10 +142,7 @@ export function useLabState({
   }
 
   async function completeOverviewChallenge() {
-    const result = {
-      passed: true, errors: [], score: 100, missing: [],
-      elapsedMinutes: currentChallenge.estimatedMinutes,
-    };
+    const result = buildOverviewCompletionResult(currentChallenge.estimatedMinutes);
     setFeedback(result);
     setProgress((cur) => recordAttempt(cur, selectedChallengeId, result));
     setActivityLog((cur) => [`${currentChallenge.title}\u63a2\u7d22\u5b8c\u6210\uff0c\u5f97\u5206 100\u3002`, ...cur.slice(0, 5)]);
