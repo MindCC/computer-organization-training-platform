@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useContext, useState, useEffect, useRef, useMemo } from "react";
 import { Quaternion, Vector3 } from "three";
 import { useFrame } from "@react-three/fiber";
 import { ComputerExplodedView } from "./ComputerExplodedView.jsx";
 import { ThreeSceneFallback } from "./ThreeSceneFallback.jsx";
 import { CONNECTIONS, MOBO_DETAILS, usePartPositions } from "./computerParts.js";
+import { ClassroomPauseContext } from "./classroom/student/MissionPauseOverlay.jsx";
 
 // Assembly steps: which part appears at which step
 const ASSEMBLY_STEPS = [
@@ -102,6 +103,8 @@ function AnimatedPart({
 }
 
 export function OverviewExplodedView({ autoPlay = true, completed = false, onComplete }) {
+  const completionDisabled = useContext(ClassroomPauseContext);
+  const complete = () => { if (!completionDisabled) onComplete?.(); };
   const prefersReducedMotion = typeof window !== "undefined"
     && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const shouldAutoPlay = autoPlay && !prefersReducedMotion;
@@ -146,8 +149,9 @@ export function OverviewExplodedView({ autoPlay = true, completed = false, onCom
         fallback={(
           <ThreeSceneFallback
             completed={completed}
+            completionDisabled={completionDisabled}
             context="overview"
-            onComplete={onComplete}
+            onComplete={complete}
           />
         )}
       >
@@ -223,7 +227,7 @@ export function OverviewExplodedView({ autoPlay = true, completed = false, onCom
           {currentStep < ASSEMBLY_STEPS.length ? (
             <button onClick={() => setCurrentStep(currentStep + 1)} type="button">{"\u4e0b\u4e00\u6b65 \u25b6"}</button>
           ) : (
-            <button className="complete" disabled={completed} onClick={onComplete} type="button">
+            <button aria-disabled={completed || completionDisabled} className="complete" disabled={completed || completionDisabled} onClick={complete} type="button">
               {completed ? "\u5df2\u5b8c\u6210\u63a2\u7d22" : "\u5b8c\u6210\u63a2\u7d22"}
             </button>
           )}

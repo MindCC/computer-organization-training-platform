@@ -9,7 +9,7 @@ const routeStatus = {
   locked: { icon: LockKey, label: "未解锁" },
 };
 
-export function StudentHome({ progress, routeGroups, nextRecommendedChallenge, navigateToChallenge, summary, notes, classroom }) {
+export function StudentHome({ progress, routeGroups, nextRecommendedChallenge, navigateToChallenge, navigateToClassroomChallenge, summary, notes, classroom }) {
   const sortedGroups = routeGroups.map((group) => ({
     ...group,
     completedCount: group.items.filter((item) => item.status === "completed").length,
@@ -44,7 +44,7 @@ export function StudentHome({ progress, routeGroups, nextRecommendedChallenge, n
       </div>
     </section>
   ));
-  const missionCard = buildMissionCard({ classroom, nextRecommendedChallenge, progress, navigateToChallenge });
+  const missionCard = buildMissionCard({ classroom, nextRecommendedChallenge, progress, navigateToChallenge, navigateToClassroomChallenge });
 
   return (
     <main className="mission-home">
@@ -78,7 +78,7 @@ function normalizeRouteStatus(status) {
   return "available";
 }
 
-function buildMissionCard({ classroom, nextRecommendedChallenge, progress, navigateToChallenge }) {
+function buildMissionCard({ classroom, nextRecommendedChallenge, progress, navigateToChallenge, navigateToClassroomChallenge }) {
   if (!classroom?.hasSession) {
     const recommended = nextRecommendedChallenge;
     return {
@@ -110,9 +110,16 @@ function buildMissionCard({ classroom, nextRecommendedChallenge, progress, navig
     saveState,
     primaryActionLabel,
     primaryDisabled: paused && !notStarted,
-    onPrimaryAction: () => {
-      if (notStarted) { void classroom.enter().catch(() => {}); return; }
-      if (stage?.challengeId) navigateToChallenge(stage.challengeId);
+    onPrimaryAction: async () => {
+      if (notStarted) {
+        try {
+          const entered = await classroom.enter();
+          if (!entered) return;
+          if (stage?.challengeId) navigateToClassroomChallenge(stage.challengeId);
+        } catch {}
+        return;
+      }
+      if (stage?.challengeId) navigateToClassroomChallenge(stage.challengeId);
     },
   };
 }

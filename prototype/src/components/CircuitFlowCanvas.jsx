@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   addEdge,
   Background,
@@ -22,6 +22,7 @@ import { CircuitNode } from "./CircuitNode.jsx";
 import { CircuitBridgeEdge } from "./CircuitBridgeEdge.jsx";
 import { findWireBridgeMarkers } from "../circuit/wireIntersections.js";
 
+import { ClassroomPauseContext } from "./classroom/student/MissionPauseOverlay.jsx";
 const nodeTypes = { circuitNode: CircuitNode };
 const edgeTypes = { bridge: CircuitBridgeEdge };
 
@@ -85,6 +86,7 @@ function valuesMatch(actual, expected) {
 }
 
 export function CircuitFlowCanvas({ model, onResult }) {
+  const submitDisabled = useContext(ClassroomPauseContext);
   const initialFlow = useMemo(() => circuitModelToFlow(model), [model]);
   const [nodes, setNodes, onNodesChange] = useNodesState(initialFlow.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialFlow.edges);
@@ -237,6 +239,7 @@ export function CircuitFlowCanvas({ model, onResult }) {
   }, [selectedEdgeId, setEdges]);
 
   const submit = useCallback(() => {
+    if (submitDisabled) return;
     const structure = validateCircuitStructure(model, studentEdges);
     const tests = runCircuitTestCases(model, studentEdges);
     const nextReport = {
@@ -250,7 +253,7 @@ export function CircuitFlowCanvas({ model, onResult }) {
     setReport(nextReport);
     setStatus(resultSummary(structure, tests));
     onResult?.(nextReport);
-  }, [model, onResult, studentEdges]);
+  }, [model, onResult, studentEdges, submitDisabled]);
 
   return (
     <div className="circuit-flow-workbench">
@@ -266,7 +269,7 @@ export function CircuitFlowCanvas({ model, onResult }) {
           <button className="ghost-button" onClick={fillReference} type="button">{copy.actionFill}</button>
           <button className="ghost-button" disabled={!selectedEdgeId} onClick={removeSelectedEdge} type="button">{copy.actionDelete}</button>
           <button className="ghost-button" onClick={reset} type="button">{copy.actionReset}</button>
-          <button className="primary-button" onClick={submit} type="button">{copy.actionSubmit}</button>
+          <button aria-disabled={submitDisabled} className="primary-button" disabled={submitDisabled} onClick={submit} type="button">{copy.actionSubmit}</button>
         </div>
       </div>
 

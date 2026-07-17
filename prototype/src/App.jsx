@@ -97,7 +97,7 @@ function FeatureLoading({ label }) {
   return <div className="flow-loading">{label}</div>;
 }
 
-function LabFeatureFallback({ challenge, completed, onBack, onComplete }) {
+function LabFeatureFallback({ challenge, completed, completionDisabled = false, onBack, onComplete }) {
   const isOverview = challenge?.id === "computer-components";
   return (
     <div className="lab-screen">
@@ -107,7 +107,7 @@ function LabFeatureFallback({ challenge, completed, onBack, onComplete }) {
           <>
             <p>{"\u88c5\u914d\u987a\u5e8f\uff1a\u673a\u7bb1 \u2192 \u7535\u6e90 \u2192 \u4e3b\u677f \u2192 CPU \u2192 \u5185\u5b58 \u2192 \u663e\u5361 \u2192 \u786c\u76d8\u3002"}</p>
             <p>{"\u6570\u636e\u603b\u7ebf\u4f20\u8f93\u6570\u636e\uff0c\u5730\u5740\u603b\u7ebf\u9009\u62e9\u4f4d\u7f6e\uff0c\u63a7\u5236\u603b\u7ebf\u534f\u8c03\u8bfb\u5199\u548c\u6267\u884c\u3002"}</p>
-            <button className="primary-button" disabled={completed} onClick={onComplete} type="button">
+            <button aria-disabled={completed || completionDisabled} className="primary-button" disabled={completed || completionDisabled} onClick={() => { if (!completionDisabled) onComplete(); }} type="button">
               {completed ? "\u5df2\u5b8c\u6210\u9759\u6001\u63a2\u7d22" : "\u5b8c\u6210\u9759\u6001\u63a2\u7d22"}
             </button>
           </>
@@ -449,6 +449,7 @@ export function App() {
   const [loginError, setLoginError] = useState("");
   const [activeView, setActiveView] = useState("home");
   const [progress, setProgress] = useState(() => buildInitialLearningProgress());
+  const [classroomLabMode, setClassroomLabMode] = useState(false);
   const [activityLog, setActivityLog] = useState([
     "完成半加器实验，得分 100。",
     "数据流基础测验得分 85。",
@@ -626,6 +627,7 @@ export function App() {
       setAuth({ status: "authenticated", user });
       await loadRoleData(user);
       setActiveView(user.role === "teacher" ? "teacher" : "home");
+      setClassroomLabMode(false);
     } catch (error) {
       setLoginError(error.message);
     }
@@ -637,14 +639,17 @@ export function App() {
     setProgress(buildInitialLearningProgress());
     setNotes([]);
     setActiveView("home");
+    setClassroomLabMode(false);
   }
 
   function changeView(view) {
+    setClassroomLabMode(false);
     setActiveView(view);
     setStatusMessage(`已切换到${navItems.find((item) => item.id === view)?.label ?? "当前页面"}。`);
   }
 
   function navigateToChallenge(challengeId) {
+    setClassroomLabMode(false);
     if (challengeId && challengeId.startsWith("game-")) {
       setSelectedHardwareCaseId(challengeId);
       setActiveView("hardware-game");
@@ -653,6 +658,12 @@ export function App() {
     if (!lab.selectChallenge(challengeId)) return;
     setActiveView("lab");
   }
+  function navigateToClassroomChallenge(challengeId) {
+    if (!lab.selectChallenge(challengeId)) return;
+    setClassroomLabMode(true);
+    setActiveView("lab");
+  }
+
 
   async function saveNote() {
     const content = noteDraft.trim();
@@ -768,7 +779,7 @@ export function App() {
   async function persistStudentAttempt(challengeId, result) {
     if (auth.user?.role !== "student") return;
     try {
-      const saved = classroom.canSubmit
+      const saved = classroomLabMode && classroom.canSubmit
         ? await classroom.submit({ challengeId, result })
         : await api.submitAttempt({ challengeId, result });
       setProgress({ ...buildInitialLearningProgress(), ...saved.progress });
@@ -847,6 +858,7 @@ export function App() {
             challenge={lab.currentChallenge}
             completed={lab.currentRecord?.status === "completed"}
             onBack={() => changeView("home")}
+            completionDisabled={classroomLabMode && !classroom.canSubmit}
             onComplete={lab.completeOverviewChallenge}
           />
         )}>
@@ -855,7 +867,9 @@ export function App() {
               memoryAddress={memoryAddress} memoryOperation={memoryOperation} memoryWriteValue={memoryWriteValue}
               setMemoryAddress={setMemoryAddress} setMemoryOperation={setMemoryOperation} setMemoryWriteValue={setMemoryWriteValue}
               memoryAccessState={memoryAccessState} setShowSettings={setShowSettings}
-              student={student} statusMessage={statusMessage} changeView={changeView} classroom={classroom} />
+              student={student} statusMessage={statusMessage} changeView={changeView} classroom={classroom}
+              classroomLabMode={classroomLabMode} onPracticeChallenge={navigateToChallenge}
+              onReturnToCourseRoute={() => changeView("home")} />
           </Suspense>
         </ErrorBoundary>
       </div>
@@ -956,7 +970,7 @@ export function App() {
             <span>{statusMessage}</span>
           </div>
 
-          {activeView === "home" ? <StudentHome progress={progress} routeGroups={routeGroups} nextRecommendedChallenge={nextRecommendedChallenge} navigateToChallenge={navigateToChallenge} summary={summary} notes={notes} classroom={classroom} /> : null}
+          {activeView === "home" ? <StudentHome progress={progress} routeGroups={routeGroups} nextRecommendedChallenge={nextRecommendedChallenge} navigateToChallenge={navigateToChallenge} navigateToClassroomChallenge={navigateToClassroomChallenge} summary={summary} notes={notes} classroom={classroom} /> : null}
           {activeView === "records" ? <StudentRecords summary={summary} progress={progress} activityLog={activityLog} changeView={changeView} selectChallenge={navigateToChallenge} /> : null}
           {activeView === "hardware-game" ? (
             <ErrorBoundary>

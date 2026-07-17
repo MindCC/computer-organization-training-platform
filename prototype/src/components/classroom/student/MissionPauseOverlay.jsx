@@ -1,7 +1,11 @@
 import { PauseCircle } from "@phosphor-icons/react";
+import { createContext } from "react";
 
-export function MissionPauseOverlay({ paused = false, children }) {
+export const ClassroomPauseContext = createContext(false);
+
+export function MissionPauseOverlay({ paused = false, actionsDisabled = paused, children }) {
   return (
+    <ClassroomPauseContext.Provider value={actionsDisabled}>
     <div className={paused ? "mission-pause-shell is-paused" : "mission-pause-shell"}>
       {children}
       {paused ? (
@@ -12,5 +16,6 @@ export function MissionPauseOverlay({ paused = false, children }) {
         </div>
       ) : null}
     </div>
+    </ClassroomPauseContext.Provider>
   );
 }

@@ -9,6 +9,7 @@ const ASSEMBLY_ORDER = [
 
 export function ThreeSceneFallback({
   completed = false,
+  completionDisabled = false,
   context = "overview",
   onComplete,
 }) {
@@ -30,9 +31,10 @@ export function ThreeSceneFallback({
       </div>
       {isOverview && onComplete ? (
         <button
+          aria-disabled={completed || completionDisabled}
           className="primary-button"
-          disabled={completed}
-          onClick={onComplete}
+          disabled={completed || completionDisabled}
+          onClick={() => { if (!completionDisabled) onComplete(); }}
           type="button"
         >
           {completed ? "已完成静态探索" : "完成静态探索"}

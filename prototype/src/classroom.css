@@ -1,9 +1,10 @@
 :root {
-  --classroom-instrument: #102a46;
+  --classroom-instrument-ink: #102a46;
+  --classroom-instrument: var(--classroom-instrument-ink);
   --classroom-ink: var(--ink);
-  --classroom-data: var(--blue);
-  --classroom-address: var(--gold);
-  --classroom-control: var(--teal);
+  --classroom-data: var(--teal);
+  --classroom-address: var(--blue);
+  --classroom-control: var(--gold);
   --classroom-power: var(--danger);
 }
 
@@ -19,7 +20,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 288px;
   gap: 18px;
-  min-height: 640px;
+  min-height: calc(100vh - 96px);
 }
 
 .mission-route-board,
@@ -348,17 +349,22 @@
 }
 
 .mission-pause-overlay {
-  position: absolute;
-  inset: 0;
+  position: fixed;
+  top: 78px;
+  left: 50%;
   z-index: 20;
   display: grid;
-  place-content: center;
   justify-items: center;
   gap: 7px;
-  padding: 24px;
+  width: min(520px, calc(100vw - 32px));
+  padding: 12px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
   color: #fff;
-  background: rgba(16, 42, 70, 0.92);
+  background: rgba(16, 42, 70, 0.96);
   text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .mission-pause-overlay strong { font-size: 1.35rem; }
@@ -458,6 +464,13 @@
 .lab-actions button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+@media (max-width: 1324px) {
+  .classroom-lab-grid,
+  .classroom-lab-grid.legacy {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 1180px) {

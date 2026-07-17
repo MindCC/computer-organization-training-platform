@@ -27,13 +27,24 @@ export function LabPage({
   lab, isMobile, memoryAddress, memoryOperation, memoryWriteValue,
   setMemoryAddress, setMemoryOperation, setMemoryWriteValue,
   memoryAccessState, setShowSettings, student, statusMessage, changeView, classroom,
+  classroomLabMode = false, onPracticeChallenge, onReturnToCourseRoute,
 }) {
-  const l = lab;
-  const cur = l.currentChallenge;
-  const hasClassroom = classroom?.hasSession === true;
+  const rawLab = lab;
+  const cur = rawLab.currentChallenge;
+  const hasClassroom = classroomLabMode && classroom?.hasSession === true;
   const isPaused = hasClassroom && classroom.status === "paused";
   const isEnded = hasClassroom && classroom.status === "ended";
   const runDisabled = hasClassroom && !classroom.canRun;
+  const submitDisabled = hasClassroom && !classroom.canSubmit;
+  const l = {
+    ...rawLab,
+    runStep: (...args) => { if (!runDisabled) rawLab.runStep(...args); },
+    runAll: (...args) => { if (!runDisabled) rawLab.runAll(...args); },
+    submitChallenge: (...args) => { if (!submitDisabled) rawLab.submitChallenge(...args); },
+    completeOverviewChallenge: (...args) => { if (!submitDisabled) rawLab.completeOverviewChallenge(...args); },
+    handleCircuitFlowResult: (...args) => { if (!submitDisabled) rawLab.handleCircuitFlowResult(...args); },
+  };
+
   if (cur.id === "computer-components") return ComputerOverviewLab();
   if (l.currentCircuitModel) return ReactFlowLab();
   return LegacyLab();
@@ -54,7 +65,7 @@ export function LabPage({
     const scores = (result.stageScores ?? []).filter(Number.isFinite);
     const strongestScore = scores.length ? Math.max(...scores) : 0;
     const weakestScore = scores.length ? Math.min(...scores) : 0;
-    return <MissionSettlement badge={result.badges?.at(-1)} score={result.average ?? 0} xp={result.xp ?? classroom?.studentState?.xp ?? 0} stars={result.stars ?? classroom?.studentState?.stars ?? 0} strength={`\u6700\u9ad8\u9636\u6bb5\u5f97\u5206 ${strongestScore}`} weakness={`\u6700\u4f4e\u9636\u6bb5\u5f97\u5206 ${weakestScore}`} review="\u6309\u9636\u6bb5\u56de\u770b\u5b8c\u6210\u8def\u5f84\uff0c\u518d\u5bf9\u7167\u4fe1\u53f7\u6d41\u5411\u548c\u6d4b\u8bd5\u53cd\u9988\u3002" onReview={() => changeView("records")} onOptimizeAgain={() => changeView("home")} onReturn={() => changeView("home")} />;
+    return <MissionSettlement badge={result.badges?.at(-1)} score={result.average ?? 0} xp={result.xp ?? classroom?.studentState?.xp ?? 0} stars={result.stars ?? classroom?.studentState?.stars ?? 0} strength={`\u6700\u9ad8\u9636\u6bb5\u5f97\u5206 ${strongestScore}`} weakness={`\u6700\u4f4e\u9636\u6bb5\u5f97\u5206 ${weakestScore}`} review="\u6309\u9636\u6bb5\u56de\u770b\u5b8c\u6210\u8def\u5f84\uff0c\u518d\u5bf9\u7167\u4fe1\u53f7\u6d41\u5411\u548c\u6d4b\u8bd5\u53cd\u9988\u3002" onReview={() => changeView("records")} onOptimizeAgain={() => onPracticeChallenge?.(cur.id)} onReturn={onReturnToCourseRoute} />;
   }
 
   function ComputerOverviewLab() {
@@ -68,7 +79,7 @@ export function LabPage({
         </header>
         {renderClassroomHud()}
         {isEnded ? renderSettlement() : (
-          <MissionPauseOverlay paused={isPaused}>
+          <MissionPauseOverlay actionsDisabled={submitDisabled} paused={isPaused}>
             <div className="mission-overview-workspace">
               <OverviewExplodedView
                 autoPlay={!hasClassroom || classroom.canRun}
@@ -99,7 +110,7 @@ export function LabPage({
         </header>
         {renderClassroomHud()}
         {isEnded ? renderSettlement() : (
-          <MissionPauseOverlay paused={isPaused}>
+          <MissionPauseOverlay actionsDisabled={submitDisabled} paused={isPaused}>
             <main className="lab-studio-grid classroom-lab-grid">
           <aside className="lab-studio-route" aria-label="挑战路径">
             <div className="lab-studio-route-title"><strong>挑战路径</strong><span>共 {CHALLENGES.length} 关</span></div>
@@ -107,7 +118,7 @@ export function LabPage({
             <section className="lab-studio-hint"><Sparkle size={18} /><strong>学习提示</strong><p>{meta.detail ?? cur.objective}</p></section>
           </aside>
           <section className="lab-studio-workspace">
-            <div className="lab-studio-controls"><div><span className="eyebrow">主画布</span><h1>{cur.title}</h1><p>{labDescription(cur.id)}</p></div><div className="lab-studio-actionbar"><button disabled={runDisabled} onClick={l.runStep} type="button"><Play size={17} weight="fill" />单步执行</button><button disabled={runDisabled} onClick={l.runAll} type="button"><Flame size={17} weight="fill" />自动运行</button></div></div>
+            <div className="lab-studio-controls"><div><span className="eyebrow">主画布</span><h1>{cur.title}</h1><p>{labDescription(cur.id)}</p></div><div className="lab-studio-actionbar"><button aria-disabled={runDisabled} disabled={runDisabled} onClick={l.runStep} type="button"><Play size={17} weight="fill" />单步执行</button><button aria-disabled={runDisabled} disabled={runDisabled} onClick={l.runAll} type="button"><Flame size={17} weight="fill" />自动运行</button></div></div>
             <div className="lab-studio-inputs">{(challengeControlMeta[cur.id] ?? []).map((ctrl) => ctrl.type === "bit" ? <Toggle key={ctrl.key} label={ctrl.label} value={l.inputState[ctrl.key]} onChange={(v) => l.handleInputChange(ctrl.key, v)} /> : <Stepper key={ctrl.key} label={ctrl.label} value={l.inputState[ctrl.key]} min={ctrl.min} max={ctrl.max} onChange={(v) => l.handleInputChange(ctrl.key, v)} />)}</div>
             <div className="lab-studio-canvas-shell">{isMobile ? <MobileLabFallback challengeTitle={cur.title} /> : (<Suspense fallback={<div className="flow-loading">正在加载 React Flow 工作台...</div>}><CircuitFlowCanvas key={l.currentCircuitModel.id} model={l.currentCircuitModel} onResult={l.handleCircuitFlowResult} /></Suspense>)}</div>
             {js.length > 0 ? <DataJourneyPanel steps={js} activeStep={l.activeStep} /> : null}
@@ -132,12 +143,12 @@ export function LabPage({
       <div className="lab-screen">
         {renderClassroomHud()}
         {isEnded ? renderSettlement() : (
-          <MissionPauseOverlay paused={isPaused}>
+          <MissionPauseOverlay actionsDisabled={submitDisabled} paused={isPaused}>
         <div className="lab-stage-layout legacy classroom-lab-grid">
           <aside className="lab-palette-panel">
             <div className="lab-panel-heading"><strong>元件区</strong><small>拖动元件到目标槽位，或点击参考结构快速对照。</small></div>
             <div className="component-palette">{l.placementBlueprint.map((slot) => (<button draggable className="component-chip" key={slot.id} onClick={() => { l.setExpandedComponent(slot.displayLabel); l.setSelectedComponent(slot.displayLabel); }} onDragStart={(e) => l.handlePaletteDragStart(e, slot)} type="button"><Cpu size={18} /><span>{slot.displayLabel}</span><small>{slot.role}</small></button>))}</div>
-            <div className="lab-actions"><button className="primary-button" disabled={hasClassroom && !classroom.canSubmit} onClick={l.submitChallenge} type="button">提交检测</button><button className="ghost-button" onClick={l.resetChallenge} type="button">重置本关</button><button className="ghost-button" onClick={l.fillReferenceStructure} type="button">查看参考结构</button></div>
+            <div className="lab-actions"><button aria-disabled={submitDisabled} className="primary-button" disabled={submitDisabled} onClick={l.submitChallenge} type="button">提交检测</button><button className="ghost-button" onClick={l.resetChallenge} type="button">重置本关</button><button className="ghost-button" onClick={l.fillReferenceStructure} type="button">查看参考结构</button></div>
           </aside>
           <section className="lab-stage-panel"><div className="circuit-canvas" onDragOver={(e) => e.preventDefault()}><Suspense fallback={<div>加载中...</div>}><ChallengeCanvas activeStep={l.activeStep} challenge={cur} challengeId={cur.id} connectionBlueprint={l.connectionBlueprint} connections={l.connections} expandedComponent={l.expandedComponent} feedback={l.feedback} inputState={l.inputState} onBoardDragOver={(e) => e.preventDefault()} onBoardDrop={l.handleDrop} onPlacedComponentDragStart={l.handlePlacedComponentDragStart} onRemoveConnection={l.handleRemoveConnection} outputText={formatOutputs(l.simulation.outputs)} placementBlueprint={l.placementBlueprint} placementPreview={l.placementPreview} placedComponents={l.placedComponents} selectedComponent={l.selectedComponent} setExpandedComponent={l.setExpandedComponent} setSelectedComponent={l.setSelectedComponent} simulation={l.simulation} simulationStep={l.simulationStep} wireDrag={l.wireDrag} wireHoverEndpoint={l.wireHoverEndpoint} onWireDragEnd={l.handleWireDragEnd} onWireHoverChange={l.handleWireHoverChange} onWireDragMove={l.handleWireDragMove} onWireDragStart={l.handleWireDragStart} wirePreviewCopy={l.wirePreviewCopy} wirePreviewStatus={l.wirePreviewStatus} /></Suspense></div></section>
         </div>
