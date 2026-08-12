@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createResourceRegistry,
+  explosionInterpolationAlpha,
   normalizeSceneViewState,
   partPosition,
   screenPointFromNdc,
+  visiblePartGroups,
 } from "./nativeComputerSceneState.js";
 
 test("normalizes native scene state without leaking mutable sets", () => {
@@ -44,4 +46,23 @@ test("resource registry disposes unique resources once and is idempotent", () =>
   registry.dispose();
   registry.dispose();
   assert.equal(disposed, 1);
+});
+
+test("raycast candidates contain only groups visible in the current assembly step", () => {
+  const caseGroup = { id: "case-group" };
+  const cpuGroup = { id: "cpu-group" };
+  const partGroups = new Map([
+    ["case", { group: caseGroup }],
+    ["cpu", { group: cpuGroup }],
+  ]);
+
+  assert.deepEqual(visiblePartGroups(partGroups, new Set(["case"])), [caseGroup]);
+});
+
+test("explosion interpolation is refresh-rate independent", () => {
+  const frame60 = explosionInterpolationAlpha(1000 / 60);
+  const frame120 = explosionInterpolationAlpha(1000 / 120);
+  assert.ok(Math.abs(frame60 - 0.08) < 1e-12);
+  assert.ok(Math.abs((1 - ((1 - frame120) ** 2)) - frame60) < 1e-12);
+  assert.equal(explosionInterpolationAlpha(1000 / 120, true), 1);
 });

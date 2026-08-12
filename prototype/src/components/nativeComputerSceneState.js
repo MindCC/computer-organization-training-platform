@@ -14,6 +14,20 @@ export function partPosition(part, distance) {
   return part.basePos.map((value, index) => value + part.explodeDir[index] * distance);
 }
 
+export function visiblePartGroups(partGroups, visiblePartIds) {
+  const groups = [];
+  for (const [partId, entry] of partGroups) {
+    if (visiblePartIds.has(partId)) groups.push(entry.group);
+  }
+  return groups;
+}
+
+export function explosionInterpolationAlpha(deltaMs, reducedMotion = false) {
+  if (reducedMotion) return 1;
+  const normalizedFrames = Math.max(0, deltaMs) / (1000 / 60);
+  return 1 - ((1 - 0.08) ** normalizedFrames);
+}
+
 export function screenPointFromNdc(ndc, width, height) {
   if (ndc.z < -1 || ndc.z > 1) return null;
   return {
