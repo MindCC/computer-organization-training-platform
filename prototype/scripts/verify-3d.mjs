@@ -68,6 +68,13 @@ try {
   const classPayload = await response.json();
   const classId = classPayload.class.id;
 
+  response = await fetch(apiUrl + "/api/teacher/classes/" + classId + "/skip-locked", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: cookies },
+    body: JSON.stringify({ allow: true }),
+  });
+  await expectOk(response, "enable skip locked for isolated QA class");
+
   const csv = "学号,姓名,初始密码\n" + studentUsername + ",验证学生," + studentPassword;
   response = await fetch(apiUrl + "/api/teacher/classes/" + classId + "/import-students", {
     method: "POST",
@@ -81,11 +88,16 @@ try {
   await page.getByLabel("账号").fill(studentUsername);
   await page.getByLabel("密码").fill(studentPassword);
   await page.getByRole("button", { name: "登录" }).click();
-  await page.getByText("课程路线地图", { exact: false }).waitFor({ state: "visible", timeout: 20_000 });
+  await page.locator(".quest-map").waitFor({ state: "visible", timeout: 20_000 });
 
   console.log("3. Verify computer overview and assembly path");
-  await page.getByRole("button").filter({ hasText: "认识计算机五大部件" }).last().click();
+  await page.locator(".quest-empty-action").click();
   await page.waitForSelector(".computer-exploded", { timeout: 20_000 });
+  check(
+    "Native Three.js renderer is active",
+    await page.locator('.computer-exploded[data-renderer="native-three"]').count() === 1,
+  );
+  check("Exactly one scene canvas exists", await page.locator(".computer-exploded canvas").count() === 1);
   const canvas = page.locator(".computer-exploded canvas");
   check("Overview canvas exists", await canvas.count() > 0);
   check("Step mode button", await page.getByRole("button", { name: "分步组装" }).isVisible());
@@ -115,9 +127,12 @@ try {
   console.log("4. Verify hardware builder path");
   await page.getByRole("button", { name: /返回课程首页/ }).click();
   await page.locator(".sidebar-nav .nav-item").filter({ hasText: "硬件配置挑战" }).click();
-  await page.waitForSelector(".builder-panel", { timeout: 20_000 });
-  check("Builder 3D canvas", await page.locator(".computer-exploded canvas").count() > 0);
-  check("Builder panel", await page.locator(".builder-panel").isVisible());
+  await page.waitForSelector(".hardware-workbench", { timeout: 20_000 });
+  const workbenchImage = page.locator(".hardware-workbench-image");
+  await workbenchImage.waitFor({ state: "visible", timeout: 20_000 });
+  check("Builder WebP workbench is visible", await workbenchImage.isVisible());
+  check("Builder does not recreate a 3D canvas", await page.locator(".hardware-workbench canvas").count() === 0);
+  check("Builder controls remain visible", await page.locator(".hardware-catalog-panel").isVisible());
   check("Builder score", await page.locator(".builder-score").isVisible());
   await page.screenshot({ path: path.join(artifactDir, "3d-builder.png"), fullPage: true });
 
@@ -132,20 +147,27 @@ try {
   await fallbackPage.getByLabel("账号").fill(studentUsername);
   await fallbackPage.getByLabel("密码").fill(studentPassword);
   await fallbackPage.getByRole("button", { name: "登录" }).click();
-  await fallbackPage.getByText("课程路线地图", { exact: false }).waitFor({ state: "visible", timeout: 20_000 });
-  await fallbackPage.getByRole("button").filter({ hasText: "认识计算机五大部件" }).last().click();
+  await fallbackPage.locator(".quest-map").waitFor({ state: "visible", timeout: 20_000 });
+  await fallbackPage.locator(".quest-empty-action").click();
   await fallbackPage.waitForSelector(".computer-exploded-fallback", { timeout: 20_000 });
   check("Static fallback visible", await fallbackPage.locator(".computer-exploded-fallback").isVisible());
   check("Fallback creates no canvas", await fallbackPage.locator(".computer-exploded canvas").count() === 0);
   check("Fallback keeps bus teaching content", await fallbackPage.getByText("数据总线传数据", { exact: false }).isVisible());
   await fallbackPage.getByRole("button", { name: "完成静态探索" }).click();
   check("Fallback can complete overview", await fallbackPage.getByRole("button", { name: "已完成静态探索" }).isDisabled());
+  const fallbackSettlement = fallbackPage.locator(".quest-settlement");
+  if (await fallbackSettlement.isVisible().catch(() => false)) {
+    await fallbackSettlement.locator(".ghost-button").click();
+  }
 
   await fallbackPage.getByRole("button", { name: /返回课程首页/ }).click();
   await fallbackPage.locator(".sidebar-nav .nav-item").filter({ hasText: "硬件配置挑战" }).click();
-  await fallbackPage.waitForSelector(".builder-panel", { timeout: 20_000 });
-  check("Builder fallback visible", await fallbackPage.locator(".computer-exploded-fallback").isVisible());
-  check("Builder controls remain usable", await fallbackPage.locator(".builder-panel").isVisible());
+  await fallbackPage.waitForSelector(".hardware-workbench", { timeout: 20_000 });
+  const fallbackWorkbenchImage = fallbackPage.locator(".hardware-workbench-image");
+  await fallbackWorkbenchImage.waitFor({ state: "visible", timeout: 20_000 });
+  check("Builder fallback WebP workbench is visible", await fallbackWorkbenchImage.isVisible());
+  check("Builder fallback creates no canvas", await fallbackPage.locator(".hardware-workbench canvas").count() === 0);
+  check("Builder controls remain usable", await fallbackPage.locator(".hardware-catalog-panel").isVisible());
 
   assert.deepEqual(pageErrors, [], "3D QA must not emit page errors");
   assert.deepEqual(fallbackPageErrors, [], "3D fallback QA must not emit page errors");
