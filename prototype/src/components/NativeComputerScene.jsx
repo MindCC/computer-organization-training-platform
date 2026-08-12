@@ -35,7 +35,7 @@ export function NativeComputerScene({ viewState, onPartSelect, fallback }) {
       className="computer-exploded"
       data-renderer="native-three"
       ref={containerRef}
-      style={{ width: "100%", height: "100%", minHeight: 480, background: "#08090a" }}
+      style={{ width: "100%", height: "100%", minHeight: 480, background: "#08090a", position: "relative" }}
     />
   );
 }

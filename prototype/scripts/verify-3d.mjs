@@ -135,6 +135,19 @@ try {
   check("Connections legend visible", await page.locator(".exploded-legend").isVisible());
 
   await page.getByRole("button", { name: "自动爆炸" }).click();
+  await page.getByRole("button", { name: "X-ray" }).click();
+  check("X-ray toggles on", await page.getByRole("button", { name: /X-ray/ }).getAttribute("aria-pressed") === "true");
+  check("Native bus labels exist", await page.locator(".native-bus-label").count() >= 4);
+  check("Canvas exposes native part picking", await canvas.getAttribute("data-part-picking") === "enabled");
+
+  const bounds = await canvas.boundingBox();
+  await page.mouse.move(bounds.x + bounds.width * 0.55, bounds.y + bounds.height * 0.45);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.65, bounds.y + bounds.height * 0.45, { steps: 8 });
+  await page.mouse.up();
+  await page.mouse.wheel(0, -240);
+  check("Orbit rotation and zoom update the camera", await canvas.getAttribute("data-camera-changed") === "true");
+
   await page.getByRole("button", { name: "查看 CPU 部件" }).click();
   check(
     "CPU info card shown",
@@ -142,6 +155,22 @@ try {
   );
   check("Von Neumann overview present", await page.locator(".von-neumann-overview").isVisible());
   await page.screenshot({ path: path.join(artifactDir, "3d-overview.png"), fullPage: true });
+
+  const beforeCanvas = await page.locator(".computer-exploded canvas").count();
+  await page.getByRole("button", { name: /返回课程首页/ }).click();
+  await page.locator(".quest-map").waitFor({ state: "visible", timeout: 20_000 });
+  await canvas.waitFor({ state: "detached", timeout: 20_000 });
+  await page.locator(".quest-stage").filter({
+    has: page.getByText("认识计算机五大部件", { exact: true }),
+  }).click();
+  await page.waitForSelector('.computer-exploded[data-renderer="native-three"]');
+  check("Re-entry creates one canvas", beforeCanvas === 1 && await page.locator(".computer-exploded canvas").count() === 1);
+
+  await page.locator(".computer-exploded canvas").evaluate((element) => {
+    element.dispatchEvent(new Event("webglcontextlost", { cancelable: true }));
+  });
+  await page.locator(".computer-exploded-fallback").waitFor({ state: "visible", timeout: 10_000 });
+  check("Context loss switches to fallback", await page.locator(".computer-exploded-fallback").isVisible());
 
   console.log("4. Verify hardware builder path");
   await page.getByRole("button", { name: /返回课程首页/ }).click();
