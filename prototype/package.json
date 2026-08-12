@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "test": "node --test src/*.test.mjs src/shared/*.test.mjs src/circuit/*.test.mjs server/*.test.mjs",
+    "test": "node --test src/*.test.mjs src/shared/*.test.mjs src/circuit/*.test.mjs server/*.test.mjs scripts/*.test.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "server": "node server/server.js",
     "dev:server": "node server/server.js",
@@ -15,6 +15,8 @@
     "seed:demo": "node server/seedDemoClassroom.js",
     "qa:3d": "node scripts/run-browser-qa.mjs scripts/verify-3d.mjs",
     "qa:assets": "node scripts/verify-asset-budget.mjs",
+    "preqa:3d-budget": "npm run build -- --manifest",
+    "qa:3d-budget": "node scripts/verify-3d-budget.mjs",
     "preqa:build-budget": "npm run build -- --manifest",
     "qa:build-budget": "node scripts/verify-build-budget.mjs",
     "qa:performance": "node scripts/run-browser-qa.mjs scripts/verify-performance.mjs",
