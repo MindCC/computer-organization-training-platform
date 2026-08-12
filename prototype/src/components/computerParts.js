@@ -1,5 +1,4 @@
 import { BoxGeometry, CylinderGeometry, PlaneGeometry, RingGeometry, MeshStandardMaterial, SphereGeometry, ExtrudeGeometry, Shape, Group } from "three";
-import { useMemo } from "react";
 
 // ── Materials ──
 const matCPU_IHS = new MeshStandardMaterial({ color: "#C0C0C0", metalness: 0.85, roughness: 0.15 });
@@ -405,15 +404,6 @@ export function flattenPart(part, explodeDistance = 0) {
   }));
 }
 
-export function usePartPositions(explodeDistance = 0) {
-  return useMemo(() => {
-    const result = [];
-    for (const part of COMPUTER_PARTS) {
-      const subParts = flattenPart(part, explodeDistance);
-      for (const sub of subParts) {
-        result.push(sub);
-      }
-    }
-    return result;
-  }, [explodeDistance]);
+export function getPartInstances(explodeDistance = 0) {
+  return COMPUTER_PARTS.flatMap((part) => flattenPart(part, explodeDistance));
 }
