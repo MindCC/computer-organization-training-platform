@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { ComputerExplodedView } from "./ComputerExplodedView.jsx";
 import { ThreeSceneFallback } from "./ThreeSceneFallback.jsx";
-import { CONNECTIONS, MOBO_DETAILS, usePartPositions, getConnectionEndpoint } from "./computerParts.js";
+import { CONNECTIONS, MOBO_DETAILS, getPartInstances, getConnectionEndpoint } from "./computerParts.js";
 
 // Assembly steps: which part appears at which step
 const ASSEMBLY_STEPS = [
@@ -197,7 +197,7 @@ export function OverviewExplodedView({ autoPlay = true, completed = false, onCom
   // - auto mode: target settle distance (1.3) after animation completes
   // - manual mode: explodeDistance
   const effectiveDistance = autoAnimating ? 1.3 : explodeDistance;
-  const allParts = usePartPositions(effectiveDistance);
+  const allParts = getPartInstances(effectiveDistance);
 
   useEffect(() => { const t = setTimeout(() => setShowHint(false), 5000); return () => clearTimeout(t); }, []);
 
