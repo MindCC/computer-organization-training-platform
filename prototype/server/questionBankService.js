@@ -8,8 +8,11 @@
  */
 import { readDeepSeekConfig, requestChatCompletion, createAiError } from "./aiClient.js";
 import { COURSE_CHAPTERS } from "../src/courseChapters.js";
+import { knowledgePointOf } from "../src/knowledgePoints.js";
 
 export const BANK_TYPES = Object.freeze(["choice", "truefalse", "fill", "short_answer"]);
+/** 题库中的专题标签：考研真题单独成区，便于与普通题目区分。 */
+export const EXAM_TAGS = Object.freeze(["考研真题"]);
 const CHAPTER_IDS = new Set(COURSE_CHAPTERS.map((chapter) => chapter.id));
 const MAX_STEM = 2000;
 const MAX_OPTION = 500;
@@ -63,7 +66,21 @@ export function normalizeQuestion(input, { indexLabel = "题目" } = {}) {
     answer = asTrimmedString(typeof input.answer === "string" ? input.answer : "", MAX_ANALYSIS);
     if (!answer) throw bankError(400, `${indexLabel}缺少简答评分要点`);
   }
-  return { chapterId, type, stem, options, answer, keywords, analysis, score: safeScore };
+  const examTag = asTrimmedString(input.examTag, 40);
+  const origin = asTrimmedString(input.origin, 120);
+  // 知识点必须真实存在，且必须属于所选章节 —— 这样「真题 → 知识点 → 课程资源」
+  // 的串联才可信，不会出现挂错章节的真题。
+  let knowledgePointId = asTrimmedString(input.knowledgePointId, 60);
+  if (knowledgePointId) {
+    const point = knowledgePointOf(knowledgePointId);
+    if (!point) throw bankError(400, `${indexLabel}的知识点不存在：${knowledgePointId}`);
+    if (point.chapterId !== chapterId) {
+      throw bankError(400, `${indexLabel}的知识点「${point.title}」属于 ${point.chapterId}，与所选章节 ${chapterId} 不一致`);
+    }
+  } else {
+    knowledgePointId = "";
+  }
+  return { chapterId, type, stem, options, answer, keywords, analysis, score: safeScore, examTag, origin, knowledgePointId };
 }
 
 function toDto(row) {
@@ -79,6 +96,9 @@ function toDto(row) {
     score: row.score,
     source: row.source,
     importBatch: row.import_batch,
+    examTag: row.exam_tag ?? "",
+    origin: row.origin ?? "",
+    knowledgePointId: row.knowledge_point_id ?? "",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -86,8 +106,8 @@ function toDto(row) {
 
 export function createQuestionBankService({ db, assignmentService, env = process.env, fetchImpl = fetch }) {
   const insertStmt = db.prepare(`
-    INSERT INTO question_bank (teacher_id, chapter_id, type, stem, options_json, answer_json, keywords_json, analysis, score, source, import_batch, client_key)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO question_bank (teacher_id, chapter_id, type, stem, options_json, answer_json, keywords_json, analysis, score, source, import_batch, client_key, exam_tag, origin, knowledge_point_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   function insertQuestion(teacherId, question, { source = "manual", importBatch = null, clientKey = null } = {}) {
@@ -96,6 +116,7 @@ export function createQuestionBankService({ db, assignmentService, env = process
       JSON.stringify(question.options), JSON.stringify(question.answer),
       question.keywords ? JSON.stringify(question.keywords) : null,
       question.analysis, question.score, source, importBatch, clientKey,
+      question.examTag ?? "", question.origin ?? "", question.knowledgePointId ?? "",
     );
     return Number(result.lastInsertRowid);
   }
@@ -107,16 +128,22 @@ export function createQuestionBankService({ db, assignmentService, env = process
   }
 
   return {
-    list({ teacherId, chapterId, type, keyword, source } = {}) {
+    list({ teacherId, chapterId, type, keyword, source, examTag, knowledgePointId } = {}) {
       const conditions = ["teacher_id = ?"];
       const params = [teacherId];
       if (chapterId && CHAPTER_IDS.has(chapterId)) { conditions.push("chapter_id = ?"); params.push(chapterId); }
       if (type && BANK_TYPES.includes(type)) { conditions.push("type = ?"); params.push(type); }
       if (source && ["manual", "import", "ai", "builtin"].includes(source)) { conditions.push("source = ?"); params.push(source); }
+      // examTag="考研真题" 取专题题；examTag="__none__" 取非专题题（界面用它做「普通题目」分区）
+      if (examTag === "__none__") { conditions.push("exam_tag = ''"); }
+      else if (examTag) { conditions.push("exam_tag = ?"); params.push(String(examTag).slice(0, 40)); }
+      if (knowledgePointId) { conditions.push("knowledge_point_id = ?"); params.push(String(knowledgePointId).slice(0, 60)); }
       if (keyword) { conditions.push("stem LIKE ?"); params.push(`%${String(keyword).slice(0, 50)}%`); }
       const rows = db.prepare(`SELECT * FROM question_bank WHERE ${conditions.join(" AND ")} ORDER BY id DESC LIMIT 1000`).all(...params);
       const counts = db.prepare("SELECT chapter_id AS chapterId, type, COUNT(*) AS count FROM question_bank WHERE teacher_id = ? GROUP BY chapter_id, type").all(teacherId);
-      return { questions: rows.map(toDto), counts };
+      // 专题统计：让界面能显示「考研真题 N 道」而不用再发一次请求
+      const examCounts = db.prepare("SELECT exam_tag AS examTag, COUNT(*) AS count FROM question_bank WHERE teacher_id = ? AND exam_tag <> '' GROUP BY exam_tag").all(teacherId);
+      return { questions: rows.map(toDto), counts, examCounts };
     },
 
     create({ teacherId, input, source = "manual" }) {

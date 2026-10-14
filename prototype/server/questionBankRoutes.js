@@ -16,6 +16,7 @@ export function createQuestionBankRouter({ db, service, requireRole }) {
         teacherId: req.user.id,
         chapterId: req.query.chapterId, type: req.query.type,
         keyword: req.query.keyword, source: req.query.source,
+        examTag: req.query.examTag, knowledgePointId: req.query.knowledgePointId,
       }));
     } catch (error) { next(error); }
   });

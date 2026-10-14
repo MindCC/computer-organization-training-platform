@@ -3,11 +3,14 @@ import { Exam, FileArrowUp, Sparkle, CardsThree, Trash, PencilSimple } from '@ph
 import { api } from '../../apiClient.js';
 import { COURSE_CHAPTERS } from '../../courseChapters.js';
 import { ASSIGNMENT_QUESTIONS } from '../../assignmentQuestions.js';
+import { knowledgePointOf } from '../../knowledgePoints.js';
 import './questionBank.css';
 
 const TYPE_LABELS = { choice: '单选', truefalse: '判断', fill: '填空', short_answer: '简答' };
 const SOURCE_LABELS = { manual: '手工录入', import: '批量导入', ai: 'AI 出题', builtin: '内置题库' };
 const TYPES = Object.keys(TYPE_LABELS);
+/** 题库专题：与服务端 EXAM_TAGS 对齐，用于「考研真题」单独成区。 */
+const EXAM_TAGS = ['考研真题'];
 const EMPTY_FORM = { chapterId: 'ch1', type: 'choice', stem: '', options: ['', '', '', ''], answer: '', analysis: '', score: 10 };
 
 function chapterTitle(id) { return COURSE_CHAPTERS.find((chapter) => chapter.id === id)?.title ?? id; }
@@ -15,7 +18,7 @@ function chapterTitle(id) { return COURSE_CHAPTERS.find((chapter) => chapter.id 
 export function QuestionBankPage({ teacherClasses }) {
   const [tab, setTab] = useState('bank');
   const [bank, setBank] = useState({ questions: [], counts: [] });
-  const [filters, setFilters] = useState({ chapterId: '', type: '', keyword: '', source: '' });
+  const [filters, setFilters] = useState({ chapterId: '', type: '', keyword: '', source: '', examTag: '' });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -158,6 +161,25 @@ export function QuestionBankPage({ teacherClasses }) {
     return [...byChapter.entries()];
   }, [bank.counts]);
 
+  // 专题统计：优先用服务端返回的 examCounts（不受当前筛选影响）
+  const examTags = useMemo(() => {
+    const fromServer = (bank.examCounts ?? []).map((row) => row.examTag).filter(Boolean);
+    return [...new Set([...EXAM_TAGS, ...fromServer])];
+  }, [bank.examCounts]);
+
+  const examCountOf = useCallback((tag) => {
+    const match = (bank.examCounts ?? []).find((row) => row.examTag === tag);
+    if (match) return match.count;
+    // 服务端未返回统计时（例如旧后端）退回按已加载题目估算
+    return bank.questions.filter((question) => question.examTag === tag).length;
+  }, [bank.examCounts, bank.questions]);
+
+  /** 题目行的人类可读知识点（真题串联课程资源的入口）。 */
+  const knowledgePointTitleOf = useCallback((question) => {
+    if (!question.knowledgePointId) return '';
+    return knowledgePointOf(question.knowledgePointId)?.title ?? question.knowledgePointId;
+  }, []);
+
   return <div className="question-bank" data-testid="question-bank">
     <header className="section-panel qb-heading">
       <div><span className="eyebrow">TEACHING / QUESTION BANK</span>
@@ -178,6 +200,10 @@ export function QuestionBankPage({ teacherClasses }) {
           <option value="">全部题型</option>{TYPES.map((type) => <option key={type} value={type}>{TYPE_LABELS[type]}</option>)}</select></label>
         <label>来源<select value={filters.source} onChange={(event) => setFilters({ ...filters, source: event.target.value })}>
           <option value="">全部来源</option>{Object.entries(SOURCE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+        <label>专题<select value={filters.examTag} onChange={(event) => setFilters({ ...filters, examTag: event.target.value })}>
+          <option value="">全部题目</option>
+          {examTags.map((tag) => <option key={tag} value={tag}>{tag}（{examCountOf(tag)} 道）</option>)}
+          <option value="__none__">普通题目（不含真题）</option></select></label>
         <label>关键词<input value={filters.keyword} onChange={(event) => setFilters({ ...filters, keyword: event.target.value })} placeholder="题干包含…"/></label>
         <button type="button" className="primary-button" onClick={() => loadBank()}>查询</button>
         <button type="button" className="ghost-button" onClick={() => setEditor({ ...EMPTY_FORM })}><FileArrowUp size={16}/>录入新题</button>
@@ -185,6 +211,17 @@ export function QuestionBankPage({ teacherClasses }) {
       <section className="section-panel" aria-label="题库统计">
         <div className="qb-counts">{countSummary.length ? countSummary.map(([chapterId, count]) =>
           <span key={chapterId} className="qb-count-chip">{chapterTitle(chapterId)} · {count} 题</span>) : <p>题库还是空的，可以先录入、导入或用 AI 出题。</p>}</div>
+        {/* 专题区：考研真题单独成区，点一下即筛选；真题已挂知识点，可回跳课程资源 */}
+        {examTags.length > 0 && <div className="qb-counts" role="group" aria-label="题库专题">
+          <span className="qb-count-chip qb-exam-chip">专题</span>
+          {examTags.map((tag) => <button key={tag} type="button"
+            className={`qb-exam-chip ${filters.examTag === tag ? 'is-active' : ''}`}
+            aria-pressed={filters.examTag === tag}
+            onClick={() => { const next = { ...filters, examTag: filters.examTag === tag ? '' : tag }; setFilters(next); loadBank(next); }}>
+            {tag} · {examCountOf(tag)} 题
+          </button>)}
+          {examCountOf('考研真题') > 0 && <span className="qb-exam-hint">已挂知识点，可回到对应课程演示与实验</span>}
+        </div>}
       </section>
       {editor && <section className="section-panel qb-editor" aria-label={editor.id ? '编辑题目' : '录入新题'}>
         <h2>{editor.id ? '编辑题目' : '录入新题'}</h2>
@@ -222,12 +259,16 @@ export function QuestionBankPage({ teacherClasses }) {
       <section className="section-panel" aria-label="题目列表">
         {loading ? <p role="status">正在加载题库…</p> : error ? <p role="alert">{error}</p> :
           <div className="qb-table-scroll"><table className="qb-table">
-            <thead><tr><th>题干</th><th>章节</th><th>题型</th><th>分值</th><th>来源</th><th>操作</th></tr></thead>
+            <thead><tr><th>题干</th><th>章节</th><th>题型</th><th>分值</th><th>来源</th><th>出处与知识点</th><th>操作</th></tr></thead>
             <tbody>{bank.questions.map((question) => <tr key={question.id}>
               <td><strong>{question.stem.slice(0, 60)}{question.stem.length > 60 ? '…' : ''}</strong>
                 <small>{question.type === 'choice' ? question.options.join(' / ') : question.type === 'truefalse' ? (question.answer === 'true' ? '答案：正确' : '答案：错误') : `答案：${String(question.answer).slice(0, 40)}`}</small></td>
               <td>{chapterTitle(question.chapterId)}</td><td>{TYPE_LABELS[question.type]}</td><td>{question.score}</td>
               <td><span className={`qb-source qb-source-${question.source}`}>{SOURCE_LABELS[question.source]}</span></td>
+              <td>{question.examTag || question.origin || question.knowledgePointId
+                ? <><span className="qb-origin">{question.origin || question.examTag || '—'}</span>
+                  {question.knowledgePointId && <small className="qb-kp">知识点：{knowledgePointTitleOf(question)}</small>}</>
+                : <span className="qb-origin qb-origin-empty">—</span>}</td>
               <td><button type="button" className="ghost-button" onClick={() => setEditor({ ...question, options: question.type === 'choice' ? [...question.options] : ['', '', '', ''] })}><PencilSimple size={14}/>编辑</button>
                 <button type="button" className="ghost-button" onClick={() => removeQuestion(question)}><Trash size={14}/>删除</button></td>
             </tr>)}</tbody>

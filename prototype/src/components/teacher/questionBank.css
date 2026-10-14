@@ -57,6 +57,16 @@
 .qb-preview-meta { color: #6b7f86; font-size: 12px; }
 .qb-shortage { color: #9a5b13 !important; background: #fdf6e7; border: 1px solid #f0ddb0; border-radius: 8px; padding: 10px 13px; }
 .qb-created { margin-top: 14px; padding: 12px 15px; border: 1px solid #cae4db; background: #edf7f1; border-radius: 9px; font-size: 13px; color: #2f6a58; }
+
+/* 专题（考研真题）：单独成区、可点击筛选；真题带出处与知识点，用于串联课程资源 */
+.qb-exam-chip { border: 1px solid #d9c9f3; background: #f3ecfd; color: #5b3fa8; font-weight: 600; }
+button.qb-exam-chip { cursor: pointer; font: inherit; padding: 5px 12px; border-radius: 999px; }
+button.qb-exam-chip:hover { background: #e8dcfb; }
+button.qb-exam-chip.is-active { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+.qb-exam-hint { font-size: 12px; color: #6b7f86; align-self: center; }
+.qb-origin { display: block; font-size: 12.5px; color: #33555f; line-height: 1.5; }
+.qb-origin-empty { color: #9aa9ae; }
+.qb-kp { display: block; margin-top: 3px; color: #5b3fa8; font-size: 12px; }
 @media (max-width: 700px) {
   .qb-heading { align-items: flex-start; flex-direction: column; }
   .qb-heading h1 { font-size: 22px; }

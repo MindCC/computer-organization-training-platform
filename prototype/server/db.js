@@ -452,6 +452,14 @@ export function migrate(db) {
   `);
   ensureColumn(db, 'demo_attempts', 'questions_json', "TEXT NOT NULL DEFAULT '[]'");
   ensureColumn(db, 'demo_attempts', 'client_submission_id', 'TEXT');
+  // 考研真题 / 知识点串联（2026-10-15）：
+  //   exam_tag   题目归类标签，如「考研真题」；空串表示普通题目
+  //   origin     出处（年份·卷别·题号，或「自编·考点对标」），用于溯源
+  //   knowledge_point_id  关联 8 章 91 个知识点，使真题与课程资源能互相跳转
+  // 刻意不改 source：它带 CHECK 约束（改它要重建整张表），标签字段表达力更强。
+  ensureColumn(db, 'question_bank', 'exam_tag', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'question_bank', 'origin', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'question_bank', 'knowledge_point_id', "TEXT NOT NULL DEFAULT ''");
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_submission_client ON demo_attempts(student_id, client_submission_id) WHERE client_submission_id IS NOT NULL');
   db.exec(`
     CREATE TABLE IF NOT EXISTS chapter_practice_attempts (
