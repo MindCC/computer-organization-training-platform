@@ -460,6 +460,12 @@ export function migrate(db) {
   ensureColumn(db, 'question_bank', 'exam_tag', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'question_bank', 'origin', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'question_bank', 'knowledge_point_id', "TEXT NOT NULL DEFAULT ''");
+  // 历年真题卷（2026-10-15，老师反馈的第三个功能）的文档侧元数据在迁移末尾再补
+  // （kb_documents 表在本次 migrate 中较晚创建，此处只补题库侧的溯源列）。
+  // 溯源用：题目记录它出自哪份文档的哪一页/哪一块，于是"从卷子提取出来的题"
+  // 能反向点回原卷；卷子被删时置空而不是连带删题（题目本身仍可独立存在）。
+  ensureColumn(db, 'question_bank', 'source_document_id', "INTEGER");
+  ensureColumn(db, 'question_bank', 'source_page_no', "INTEGER");
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_submission_client ON demo_attempts(student_id, client_submission_id) WHERE client_submission_id IS NOT NULL');
   db.exec(`
     CREATE TABLE IF NOT EXISTS chapter_practice_attempts (
@@ -584,6 +590,10 @@ export function migrate(db) {
     CREATE INDEX IF NOT EXISTS idx_class_teacher_access_teacher
     ON class_teacher_access(teacher_id, class_id);
   `);
+  // 历年真题卷的元数据必须在 kb_documents 建表之后补列（表在本次 migrate 中较晚创建，
+  // 放在前面会因 "no such table" 直接失败）。
+  ensureColumn(db, 'kb_documents', 'collection', "TEXT NOT NULL DEFAULT 'general'");
+  ensureColumn(db, 'kb_documents', 'paper_year', "INTEGER");
   reassignRosterClassFromDemoTeacher(db);
 }
 

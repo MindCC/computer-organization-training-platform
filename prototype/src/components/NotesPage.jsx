@@ -3,6 +3,7 @@ import { api } from "../apiClient.js";
 import { BookOpen, CaretRight, FileText, FolderSimple, MagnifyingGlass, SidebarSimple, SortAscending, UploadSimple, TreeStructure } from "@phosphor-icons/react";
 import { MindMapBoard } from './MindMapBoard.jsx';
 import { LearningWorkspace } from './learning/LearningWorkspace.jsx';
+import { ExamPaperShelf } from './ExamPaperShelf.jsx';
 import "./knowledgeWorkspace.css";
 
 const FILE_TYPE_LABELS = { txt: "TXT", md: "MD", docx: "DOCX", pdf: "PDF", pptx: "PPTX" };
@@ -61,7 +62,9 @@ function formatKbDate(createdAt) {
  * 知识库（LLMWiki 式）：上传文件 → 系统解析正文 → 分块 → 全文索引 → 自动分析，
  * 支持全文检索与摘要/要点/关键词查看。组件自管数据（App 传入的旧笔记 props 一律忽略）。
  */
-export function NotesPage({userId, progress = {}, onOpenChallenge, onOpenStudyTarget}) {
+export function NotesPage({userId, role, progress = {}, onOpenChallenge, onOpenStudyTarget}) {
+  // 历年真题卷只有教师需要：提取出的题目要进教师题库
+  const isTeacher = role === 'teacher';
   const [mode, setMode] = useState(() => {
     try { return window.sessionStorage.getItem(`zcyl:knowledge-mode:${userId}`) === 'graph' ? 'graph' : 'files'; } catch { return 'files'; }
   });
@@ -289,6 +292,7 @@ export function NotesPage({userId, progress = {}, onOpenChallenge, onOpenStudyTa
       {mode === 'graph' ? <LearningWorkspace progress={progress} onOpenChallenge={onOpenChallenge} onOpenStudyTarget={onOpenStudyTarget} /> : null}
       {mode === 'mindmap' ? <MindMapBoard userId={userId} initialText={mindMapSeed} /> : null}
 
+      {isTeacher ? <ExamPaperShelf /> : null}
       {mode === "upload" ? <section className="section-panel kb-upload-panel">
         <div className="section-heading">
           <div>

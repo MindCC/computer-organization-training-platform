@@ -57,8 +57,8 @@ export function buildFtsMatchQuery(rawQuery) {
 export function createKnowledgeRepository(db) {
   const insertDocument = db.prepare(`
     INSERT INTO kb_documents
-      (student_id, title, original_name, file_type, file_size, char_count, chunk_count, analysis_json, analysis_source)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (student_id, title, original_name, file_type, file_size, char_count, chunk_count, analysis_json, analysis_source, collection, paper_year)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insertChunk = db.prepare(`
     INSERT INTO kb_chunks (document_id, student_id, chunk_index, page_no, content)
@@ -88,6 +88,8 @@ export function createKnowledgeRepository(db) {
         keywords: Array.isArray(analysis.keywords) ? analysis.keywords : [],
       },
       analysisSource: row.analysis_source === "ai" ? "ai" : "local",
+      collection: row.collection === "exam-paper" ? "exam-paper" : "general",
+      paperYear: Number.isInteger(row.paper_year) ? row.paper_year : null,
       fallbackReason: typeof analysis.fallbackReason === "string" ? analysis.fallbackReason : undefined,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -103,7 +105,7 @@ export function createKnowledgeRepository(db) {
 
   return {
     /** 单事务落库：文档 + 分块 + 全文索引，任一失败整体回滚。 */
-    createDocument({ studentId, title, originalName, fileType, fileSize, analysis, analysisSource, chunks }) {
+    createDocument({ studentId, title, originalName, fileType, fileSize, analysis, analysisSource, chunks, collection = "general", paperYear = null }) {
       const run = db.transaction(() => {
         const result = insertDocument.run(
           studentId,
@@ -120,6 +122,8 @@ export function createKnowledgeRepository(db) {
             ...(analysis.fallbackReason ? { fallbackReason: analysis.fallbackReason } : {}),
           }),
           analysisSource === "ai" ? "ai" : "local",
+          collection === "exam-paper" ? "exam-paper" : "general",
+          Number.isInteger(paperYear) && paperYear >= 1950 && paperYear <= 2100 ? paperYear : null,
         );
         const documentId = Number(result.lastInsertRowid);
         for (const chunk of chunks) {
@@ -132,10 +136,11 @@ export function createKnowledgeRepository(db) {
       return toDocumentDto(getOwnedDocument.get(documentId, studentId));
     },
 
-    listDocuments(studentId) {
-      return db.prepare(`
-        SELECT * FROM kb_documents WHERE student_id = ? ORDER BY id DESC
-      `).all(studentId).map((row) => toDocumentDto(row));
+    listDocuments(studentId, { collection } = {}) {
+      const rows = collection
+        ? db.prepare("SELECT * FROM kb_documents WHERE student_id = ? AND collection = ? ORDER BY id DESC").all(studentId, collection)
+        : db.prepare("SELECT * FROM kb_documents WHERE student_id = ? ORDER BY id DESC").all(studentId);
+      return rows.map((row) => toDocumentDto(row));
     },
 
     getDocument(studentId, documentId) {

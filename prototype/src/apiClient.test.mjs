@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { apiRequest, ApiError } from "./apiClient.js";
+import { api, apiRequest, ApiError } from "./apiClient.js";
 
 test('stage validation errors preserve the failing node so the editor can select it',async()=>{
   const originalFetch=globalThis.fetch;
@@ -34,6 +34,54 @@ test("does not retry a failed POST because it may already have changed server st
       /response lost/,
     );
     assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("真题卷上传只声明卷子归类与年份，不额外发送其他头部", async () => {
+  const originalFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, options) => {
+    seen.push({ url: String(url), headers: options?.headers ?? {} });
+    return new Response(JSON.stringify({ document: { id: 1 } }), { status: 201, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const file = new File([new Uint8Array([1, 2, 3])], "2018-408-真题卷.txt", { type: "text/plain" });
+    await api.uploadKnowledgeDocument(file, { paper: { year: 2018 } });
+    assert.equal(seen.length, 1);
+    assert.match(seen[0].url, /knowledge\/upload$/);
+    assert.equal(seen[0].headers["x-paper-collection"], "exam-paper");
+    assert.equal(seen[0].headers["x-paper-year"], "2018");
+    assert.equal(seen[0].headers["x-file-name"], encodeURIComponent("2018-408-真题卷.txt"));
+
+    // 普通资料不得带上卷子头部，否则会被误归类为真题卷
+    seen.length = 0;
+    await api.uploadKnowledgeDocument(file);
+    assert.equal(seen[0].headers["x-paper-collection"], undefined);
+    assert.equal(seen[0].headers["x-paper-year"], undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("真题卷提取与入库打到教师端点，入库请求只带 questions", async () => {
+  const originalFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, options) => {
+    seen.push({ url: String(url), method: options?.method ?? "GET", body: options?.body });
+    return new Response(JSON.stringify(options?.method === "POST" ? { result: { imported: 1 } } : { candidates: [] }),
+      { status: options?.method === "POST" ? 201 : 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    await api.extractExamPaperQuestions(9);
+    assert.match(seen[0].url, /\/api\/teacher\/knowledge\/documents\/9\/questions$/);
+    assert.equal(seen[0].method, "GET");
+
+    await api.commitExamPaperQuestions(9, [{ chapterId: "ch4", stem: "题干" }]);
+    assert.match(seen[1].url, /\/api\/teacher\/knowledge\/documents\/9\/questions$/);
+    assert.equal(seen[1].method, "POST");
+    assert.deepEqual(JSON.parse(seen[1].body), { questions: [{ chapterId: "ch4", stem: "题干" }] });
   } finally {
     globalThis.fetch = originalFetch;
   }

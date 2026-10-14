@@ -2,6 +2,9 @@
  * 知识库（LLMWiki）路由：上传解析 → 分块 → FTS5 索引 → 自动分析 → 检索/列表/详情/删除。
  * 上传机制复用课件上传的模式：express.raw 收二进制 + x-file-name 头传文件名，
  * 鉴权与现有学生端点一致（requireRole("student")）。
+ *
+ * 2026-10-15 追加「历年真题卷」：文档可声明 collection='exam-paper' 与 paper_year，
+ * 于是卷子既可按卷归档/检索，也能反向提取题目写入题库（带出处，可溯源回原卷）。
  */
 import express from "express";
 import {
@@ -14,6 +17,8 @@ import {
 import { extractTextFromBuffer, chunkText, KnowledgeParseError } from "./knowledgeText.js";
 import { analyzeKnowledgeDocument } from "./knowledgeAnalysis.js";
 import { buildFtsMatchQuery, createKnowledgeRepository } from "./knowledgeRepository.js";
+import { EXAM_TAG } from "./examQuestionBank.js";
+import { extractPaperQuestions, originTextFor } from "./examPaperExtraction.js";
 
 // 前端统一用 octet-stream 上传（服务端只认扩展名）；同时兼容直传真实 MIME 的调用方。
 const UPLOAD_MIME_TYPES = [
@@ -25,7 +30,7 @@ const UPLOAD_MIME_TYPES = [
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 ];
 
-export function createKnowledgeRouter({ db, requireRole, role='student' }) {
+export function createKnowledgeRouter({ db, requireRole, role='student', questionBankService = null }) {
   const router = express.Router();
   const repository = createKnowledgeRepository(db);
   // Teacher materials are owned by their account ID using the same document store.
@@ -57,6 +62,10 @@ export function createKnowledgeRouter({ db, requireRole, role='student' }) {
         }
 
         const analysis = await analyzeKnowledgeDocument({ title: nameCheck.title, text: extracted.text });
+        // 历年真题卷：提交方用请求头声明归类与年份，非法值一律退回普通资料
+        const collection = req.get("x-paper-collection") === "exam-paper" ? "exam-paper" : "general";
+        const rawYear = Number(req.get("x-paper-year"));
+        const paperYear = Number.isInteger(rawYear) && rawYear >= 1950 && rawYear <= 2100 ? rawYear : null;
         const document = repository.createDocument({
           studentId: req.user.id,
           title: nameCheck.title,
@@ -66,6 +75,8 @@ export function createKnowledgeRouter({ db, requireRole, role='student' }) {
           analysis,
           analysisSource: analysis.source,
           chunks,
+          collection,
+          paperYear,
         });
         res.status(201).json({
           document,
@@ -78,7 +89,8 @@ export function createKnowledgeRouter({ db, requireRole, role='student' }) {
   );
 
   router.get(`/${role}/knowledge/documents`, requireOwner, (req, res) => {
-    res.json({ documents: repository.listDocuments(req.user.id) });
+    const collection = req.query.collection === "exam-paper" ? "exam-paper" : undefined;
+    res.json({ documents: repository.listDocuments(req.user.id, { collection }) });
   });
 
   router.get(`/${role}/knowledge/documents/:id`, requireOwner, (req, res) => {
@@ -104,6 +116,75 @@ export function createKnowledgeRouter({ db, requireRole, role='student' }) {
     const matchQuery = buildFtsMatchQuery(queryCheck.query);
     const hits = repository.search(req.user.id, matchQuery);
     res.json({ query: queryCheck.query, hits });
+  });
+
+  /* ---------------- 历年真题卷：反向提取（2026-10-15） ----------------
+   * 卷子存在知识库里（分块 + FTS5），这里把卷子里的题目反向提取成题库候选题。
+   * 提取是确定性的本地解析（不调模型），结果是候选，教师复核后才入库。
+   */
+
+  /** 读取一份卷子并提取候选题；不写库。 */
+  router.get(`/${role}/knowledge/documents/:id/questions`, requireOwner, (req, res) => {
+    const idCheck = normalizeKnowledgeDocumentId(req.params.id);
+    if (!idCheck.ok) return res.status(idCheck.status).json({ error: idCheck.error });
+    const document = repository.getDocument(req.user.id, idCheck.id);
+    if (!document) return res.status(404).json({ error: "文档不存在" });
+    const candidates = extractPaperQuestions(document.chunks ?? [], {
+      documentId: document.id,
+      title: document.title,
+      paperYear: document.paperYear,
+    });
+    res.json({
+      document: {
+        id: document.id, title: document.title, collection: document.collection,
+        paperYear: document.paperYear, chunkCount: document.chunkCount,
+      },
+      candidates,
+      summary: {
+        total: candidates.length,
+        ready: candidates.filter((candidate) => !candidate.needsReview && candidate.chapterId).length,
+        needsReview: candidates.filter((candidate) => candidate.needsReview).length,
+        unclassified: candidates.filter((candidate) => !candidate.chapterId).length,
+      },
+    });
+  });
+
+  /** 把教师勾选并复核过的候选题写入题库（幂等：同一卷同一题只入一次）。 */
+  router.post(`/${role}/knowledge/documents/:id/questions`, requireOwner, (req, res, next) => {
+    try {
+      if (!questionBankService) return res.status(503).json({ error: "题库服务不可用" });
+      const idCheck = normalizeKnowledgeDocumentId(req.params.id);
+      if (!idCheck.ok) return res.status(idCheck.status).json({ error: idCheck.error });
+      const document = repository.getDocument(req.user.id, idCheck.id);
+      if (!document) return res.status(404).json({ error: "文档不存在" });
+
+      const items = Array.isArray(req.body?.questions) ? req.body.questions : null;
+      if (!items || items.length === 0) return res.status(400).json({ error: "请选择要入库的题目" });
+      if (items.length > 100) return res.status(400).json({ error: "单次最多入库 100 题" });
+
+      const questions = items.map((item, index) => ({
+        ...item,
+        // 出处与溯源由服务端统一生成：不信任客户端传来的文档归属，避免挂错卷子
+        examTag: EXAM_TAG,
+        origin: originTextFor({
+          paperYear: document.paperYear,
+          documentTitle: document.title,
+          number: item.number,
+          pageNo: item.pageNo,
+        }),
+        sourceDocumentId: document.id,
+        sourcePageNo: Number.isInteger(item.pageNo) ? item.pageNo : null,
+        clientKey: `paper-${document.id}-${String(item.number ?? index + 1).padStart(3, "0")}`,
+      }));
+
+      const result = questionBankService.importBatch({
+        teacherId: req.user.id,
+        batchId: `paper-${document.id}`,
+        source: "import",
+        questions,
+      });
+      res.status(201).json({ result, documentId: document.id });
+    } catch (error) { next(error); }
   });
 
   return router;

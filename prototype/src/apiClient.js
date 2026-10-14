@@ -201,6 +201,14 @@ export const api = {
   aiGenerateBankQuestions: (payload) => apiRequest("/api/teacher/question-bank/ai-generate", { method: "POST", body: JSON.stringify(payload), timeoutMs: 70000 }),
   composeBankPaper: (payload) => apiRequest("/api/teacher/question-bank/compose", { method: "POST", body: JSON.stringify(payload) }),
   teacherKnowledgeDocuments: () => apiRequest("/api/teacher/knowledge/documents"),
+  /** 历年真题卷：只列卷子（collection=exam-paper） */
+  examPaperDocuments: () => apiRequest("/api/teacher/knowledge/documents?collection=exam-paper"),
+  /** 从一份卷子反向提取候选题（本地确定性解析，不调用模型） */
+  extractExamPaperQuestions: (documentId) => apiRequest(`/api/teacher/knowledge/documents/${documentId}/questions`),
+  /** 教师复核后把候选题写入题库（服务端生成出处与溯源，幂等） */
+  commitExamPaperQuestions: (documentId, questions) => apiRequest(`/api/teacher/knowledge/documents/${documentId}/questions`, {
+    method: "POST", body: JSON.stringify({ questions }),
+  }),
   studentAssignmentDetail: (assignmentId) => apiRequest(`/api/student/assignments/${assignmentId}`),
   saveAssignmentDraft: (assignmentId, answers) => apiRequest(`/api/student/assignments/${assignmentId}/draft`, { method: "POST", body: JSON.stringify({ answers }) }),
   submitAssignment: (assignmentId, answers) => apiRequest(`/api/student/assignments/${assignmentId}/submit`, { method: "POST", body: JSON.stringify({ answers }) }),
@@ -279,17 +287,26 @@ export const api = {
   searchKnowledge: (query) => apiRequest(`/api/student/knowledge/search?q=${encodeURIComponent(query)}`),
   // 上传要走自定义 fetch：LLM 分析可能超过 apiRequest 的 15s 超时。
   // 上传机制复用课件模式——原始二进制 + x-file-name 头，Content-Type 统一 octet-stream。
-  uploadKnowledgeDocument: async (file) => {
+  /**
+   * 上传知识库文档。传 paper 时声明为「历年真题卷」，服务端据此归类并记录年份，
+   * 之后可从该卷反向提取题目（见 extractPaperQuestions）。
+   */
+  uploadKnowledgeDocument: async (file, { paper = null } = {}) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 90_000);
     try {
+      const headers = {
+        "content-type": "application/octet-stream",
+        "x-file-name": encodeURIComponent(file.name),
+      };
+      if (paper) {
+        headers["x-paper-collection"] = "exam-paper";
+        if (Number.isInteger(paper.year)) headers["x-paper-year"] = String(paper.year);
+      }
       const response = await fetch(personalLearningPath('/api/student/knowledge/upload'), {
         method: "POST",
         credentials: "include",
-        headers: {
-          "content-type": "application/octet-stream",
-          "x-file-name": encodeURIComponent(file.name),
-        },
+        headers,
         body: file,
         signal: controller.signal,
       });

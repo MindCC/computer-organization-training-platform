@@ -239,7 +239,8 @@ export function createApp(options = {}) {
     dataDirectory: options.coursewareDirectory ?? path.resolve(path.dirname(db.name === ":memory:" ? process.cwd() : db.name), "courseware"),
   }));
   app.use("/api", createKnowledgeRouter({ db, requireRole }));
-  app.use('/api', createKnowledgeRouter({db,requireRole,role:'teacher'}));
+  // 教师知识库额外接入题库服务：历年真题卷可反向提取题目写入题库
+  app.use('/api', createKnowledgeRouter({db,requireRole,role:'teacher',questionBankService}));
   app.use('/api', createMindMapRouter({db,requireRole,options:options.mindMapOptions??{}}));
   app.use('/api', createCustomCustomerRouter({db,requireRole,options:options.customCustomerOptions??{}}));
   app.use('/api', createShopServiceRouter({db,requireRole}));

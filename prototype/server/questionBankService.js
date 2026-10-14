@@ -80,7 +80,10 @@ export function normalizeQuestion(input, { indexLabel = "题目" } = {}) {
   } else {
     knowledgePointId = "";
   }
-  return { chapterId, type, stem, options, answer, keywords, analysis, score: safeScore, examTag, origin, knowledgePointId };
+  // 溯源：题目出自知识库哪份文档的哪一页（从卷子提取的题带这个信息）
+  const sourceDocumentId = Number.isInteger(Number(input.sourceDocumentId)) && Number(input.sourceDocumentId) > 0 ? Number(input.sourceDocumentId) : null;
+  const sourcePageNo = Number.isInteger(Number(input.sourcePageNo)) && Number(input.sourcePageNo) > 0 ? Number(input.sourcePageNo) : null;
+  return { chapterId, type, stem, options, answer, keywords, analysis, score: safeScore, examTag, origin, knowledgePointId, sourceDocumentId, sourcePageNo };
 }
 
 function toDto(row) {
@@ -99,6 +102,8 @@ function toDto(row) {
     examTag: row.exam_tag ?? "",
     origin: row.origin ?? "",
     knowledgePointId: row.knowledge_point_id ?? "",
+    sourceDocumentId: row.source_document_id ?? null,
+    sourcePageNo: row.source_page_no ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -106,8 +111,8 @@ function toDto(row) {
 
 export function createQuestionBankService({ db, assignmentService, env = process.env, fetchImpl = fetch }) {
   const insertStmt = db.prepare(`
-    INSERT INTO question_bank (teacher_id, chapter_id, type, stem, options_json, answer_json, keywords_json, analysis, score, source, import_batch, client_key, exam_tag, origin, knowledge_point_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO question_bank (teacher_id, chapter_id, type, stem, options_json, answer_json, keywords_json, analysis, score, source, import_batch, client_key, exam_tag, origin, knowledge_point_id, source_document_id, source_page_no)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   function insertQuestion(teacherId, question, { source = "manual", importBatch = null, clientKey = null } = {}) {
@@ -117,6 +122,7 @@ export function createQuestionBankService({ db, assignmentService, env = process
       question.keywords ? JSON.stringify(question.keywords) : null,
       question.analysis, question.score, source, importBatch, clientKey,
       question.examTag ?? "", question.origin ?? "", question.knowledgePointId ?? "",
+      question.sourceDocumentId ?? null, question.sourcePageNo ?? null,
     );
     return Number(result.lastInsertRowid);
   }
