@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cache 与主存的地址映射 · 第四章课堂互动演示</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,"Microsoft YaHei",sans-serif;color:#17333d;background:#f4f7f8;--teal:#087b70;--line:#d5e3df;--muted:#526775;
+--tag:#7c3aed;--tag-bg:#ede9fe;--idx:#0369a1;--idx-bg:#e0f2fe;--off:#0f766e;--off-bg:#ccfbf1;--hit:#047857;--miss:#b45309}
+*{box-sizing:border-box}body{margin:0}header,main{max-width:1340px;margin:auto;padding:24px}header{padding-bottom:12px}
+h1{font-size:27px;margin:7px 0 10px}h2{font-size:18px;margin:0 0 14px}h3{font-size:15px;margin:0 0 10px}
+p{line-height:1.7;margin:8px 0;color:var(--muted)}.eyebrow{color:var(--teal);font-size:13px;font-weight:700}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}button,select,input,textarea{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);border-radius:7px;background:#fff;color:#234c48;padding:9px 14px}
+button:hover{background:#e9f5ef}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.tabs [aria-selected=true],.primary{background:var(--teal);color:#fff;border-color:var(--teal)}
+main{padding-top:12px}.workspace{display:grid;grid-template-columns:290px minmax(0,1fr);gap:18px;align-items:start}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px}
+.controls{display:grid;gap:14px;align-content:start}
+label.field{display:grid;gap:6px;font-size:14px;color:#3a5a58}label.field span{font-weight:600}
+label.field select,label.field input{width:100%;padding:8px 9px;border:1px solid #bfcfd0;border-radius:6px;background:#fff;color:#17333d}
+.hint{font-size:12.5px;line-height:1.65;color:var(--muted);margin:0}
+/* 地址位域图 */
+.bits{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch;margin:6px 0 4px}
+.bitseg{border-radius:10px;padding:10px 12px;border:1.5px solid;min-width:120px;flex:1 1 120px}
+.bitseg .lab{display:block;font-size:12px;font-weight:700;letter-spacing:.02em}
+.bitseg .bin{display:block;font:700 19px Consolas,"Microsoft YaHei",monospace;letter-spacing:2.5px;margin:5px 0 3px;word-break:break-all}
+.bitseg .meta{display:block;font-size:11.5px;color:var(--muted)}
+.bitseg.tag{border-color:#c4b5fd;background:var(--tag-bg);color:#5b21b6}.bitseg.tag .lab{color:var(--tag)}
+.bitseg.index{border-color:#bae6fd;background:var(--idx-bg);color:#075985}.bitseg.index .lab{color:var(--idx)}
+.bitseg.offset{border-color:#99f6e4;background:var(--off-bg);color:#115e59}.bitseg.offset .lab{color:var(--off)}
+.addrline{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:14px 0 6px;padding:12px 14px;border:1px solid #bae6fd;border-radius:10px;background:#f0f9ff}
+.addrline .big{font:700 21px Consolas,monospace;color:#0f172a}
+.verdict{font:700 20px;padding:5px 16px;border-radius:999px}
+.verdict.hit{color:#fff;background:var(--hit)}.verdict.miss{color:#fff;background:var(--miss)}
+/* 公式与步骤 */
+.formula{margin-top:12px;padding:12px 14px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;
+font:13.5px/1.9 Consolas,"Microsoft YaHei",monospace;color:#334155;white-space:pre-wrap}
+/* Cache 表 */
+.cache-wrap{margin-top:18px;overflow:auto;max-height:430px;border:1px solid #e2e8f0;border-radius:10px}
+table{border-collapse:collapse;width:100%;font:13.5px Consolas,"Microsoft YaHei",monospace;text-align:center}
+th,td{border-bottom:1px solid #e9eef2;padding:8px 10px;white-space:nowrap}
+th{background:#f0f7f3;color:#3a6157;position:sticky;top:0;z-index:1}
+tr.setsep td{border-top:2px solid #cbd5e1}
+tr.current{background:#fff7ed;box-shadow:inset 3px 0 0 var(--miss)}
+tr.current.hitrow{background:#ecfdf5;box-shadow:inset 3px 0 0 var(--hit)}
+td.dim{color:#94a3b8}
+/* 访问轨迹 */
+.trace{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.trace i{font-style:normal;font:700 13px Consolas,monospace;padding:5px 10px;border-radius:6px;border:1px solid}
+.trace i.h{background:#ecfdf5;border-color:#6ee7b7;color:#047857}
+.trace i.m{background:#fff7ed;border-color:#fdba74;color:#b45309}
+/* 对比 */
+.compare{display:grid;gap:12px;margin-top:14px}
+.cmp-row{display:grid;grid-template-columns:130px minmax(0,1fr) 92px;gap:12px;align-items:center}
+.cmp-bar{height:22px;border-radius:6px;background:#e2e8f0;overflow:hidden}
+.cmp-bar i{display:block;height:100%;background:linear-gradient(90deg,#0ea5a0,#087b70)}
+.cmp-row b{font:700 15px Consolas,monospace;color:#0f172a;text-align:right}
+.cmp-label{font-size:13.5px;color:#334155}
+.controls-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}
+textarea{width:100%;min-height:84px;padding:10px;border:1px solid #bfcfd0;border-radius:8px;font:13.5px Consolas,monospace;color:#17333d;background:#fff}
+/* 练习 */
+.quiz-panel{max-width:860px}.quiz-options{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}
+.quiz-options button{min-width:96px;font:700 20px Consolas,monospace}
+.quiz-feedback{min-height:34px;font-weight:600;color:var(--teal)}.quiz-feedback.wrong{color:#945512}
+.quiz-status{font-size:13px;color:var(--muted)}
+.badge{display:inline-block;font-size:12px;padding:3px 9px;border-radius:999px;background:#e0f2fe;color:#075985;margin-left:8px}
+footer{max-width:1340px;margin:0 auto;padding:10px 24px 30px;color:var(--muted);font-size:12px}
+[hidden]{display:none!important}
+@media(max-width:900px){.workspace{grid-template-columns:1fr}header,main{padding:16px}.cmp-row{grid-template-columns:96px minmax(0,1fr) 72px}}
+</style><link rel="stylesheet" href="demo-theme.css">
+</head><body class="demo-theme">
+<header>
+  <span class="eyebrow">第四章 · 存储系统 ｜ 考点：地址映射</span>
+  <h1>Cache 与主存的地址映射切片器</h1>
+  <p class="subtitle">拖动参数，地址会被实时切成「标记 ｜ 行号／组号 ｜ 块内地址」三段；输入一个主存地址，立刻看到它落在哪一行、是否命中、以及冲突时驱逐了谁。三种映射方式可一键对比命中率。</p>
+  <nav class="tabs" role="tablist" aria-label="选择演示">
+    <button role="tab" aria-selected="true" data-mode="explore">地址映射</button>
+    <button role="tab" aria-selected="false" data-mode="sequence">访问序列对比</button>
+    <button role="tab" aria-selected="false" data-mode="quiz">随堂练习</button>
+  </nav>
+</header>
+<main>
+  <section id="explore">
+    <div class="workspace">
+      <aside class="panel controls">
+        <h2>参数</h2>
+        <label class="field"><span>映射方式</span>
+          <select id="mode"><option value="direct">直接映射</option><option value="set">组相联映射</option><option value="full">全相联映射</option></select>
+        </label>
+        <label class="field"><span>Cache 行数</span>
+          <select id="lines"></select>
+        </label>
+        <label class="field" id="ways-field"><span>每组行数（相联度）</span>
+          <select id="ways"></select>
+        </label>
+        <label class="field"><span>块大小（字／块）</span>
+          <select id="blockSize"></select>
+        </label>
+        <label class="field"><span>地址位数</span>
+          <select id="addressBits"></select>
+        </label>
+        <label class="field"><span>要访问的主存地址（十进制）</span>
+          <input id="address" type="number" min="0" step="1" value="4660">
+        </label>
+        <div class="controls-row">
+          <button id="prev" type="button">上一个地址</button>
+          <button id="next" type="button">下一个地址</button>
+          <button id="clear" type="button">清空 Cache</button>
+        </div>
+        <p class="hint" id="param-hint"></p>
+      </aside>
+      <article class="panel">
+        <h2 id="stage-title">地址位域与映射结果</h2>
+        <div class="bits" id="bits" aria-live="polite"></div>
+        <div class="addrline">
+          <span class="big" id="addr-text">0</span>
+          <span class="verdict" id="verdict">—</span>
+          <span id="place-text" class="hint"></span>
+        </div>
+        <div class="formula" id="formula"></div>
+        <div class="cache-wrap"><table id="cache-table"></table></div>
+        <p class="hint">缓存行按组分行显示；<b style="color:#b45309">橙色</b>为本次访问命中的行，<b style="color:#047857">绿色</b>为本次装入的行。标记相同的块即命中。</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="sequence" hidden>
+    <div class="workspace">
+      <aside class="panel controls">
+        <h2>访问序列</h2>
+        <p class="hint">每行一个十进制地址，或用逗号／空格分隔。默认给出一组「两个冲突块交替访问」——这正是 408 里考映射方式差异的经典序列。</p>
+        <textarea id="seq-input" spellcheck="false">0
+32
+0
+32
+0
+32</textarea>
+        <div class="controls-row">
+          <button id="seq-run" class="primary" type="button">运行并对比</button>
+          <button id="seq-preset-conflict" type="button">冲突序列</button>
+          <button id="seq-preset-scan" type="button">顺序扫描</button>
+        </div>
+        <p class="hint" id="seq-hint"></p>
+      </aside>
+      <article class="panel">
+        <h2>三种映射方式的命中率对比</h2>
+        <div class="compare" id="compare"></div>
+        <h3 style="margin-top:20px">访问轨迹（按当前左侧参数）</h3>
+        <div class="trace" id="trace"></div>
+        <div class="formula" id="seq-formula"></div>
+      </article>
+    </div>
+  </section>
+
+  <section id="quiz" class="panel quiz-panel" hidden>
+    <h2>随堂练习 <span class="badge" id="quiz-mode-badge"></span></h2>
+    <p>题目与答案由当前参数实时算出；平台登录后，每题自动保存到学习记录，错题同步到错题本。切回「地址映射」改参数，题目会跟着变。</p>
+    <p id="quiz-prompt"></p>
+    <div id="quiz-options" class="quiz-options"></div>
+    <div id="quiz-feedback" class="quiz-feedback" aria-live="polite"></div>
+    <div class="quiz-status" id="quiz-status">已答 0 题</div>
+    <button id="quiz-next" class="primary" type="button" disabled>下一题</button>
+  </section>
+</main>
+<footer>本演示中出现的每一个位宽、行号、块号、命中率都由当前参数计算得出，不含写死的结论。独立打开时全部功能可用，不依赖平台登录。</footer>
+<script src="address-mapping-core.js"></script>
+<script>
+(function () {
+  "use strict";
+  var core = globalThis.AddressMappingCore;
+  var $ = function (id) { return document.getElementById(id); };
+
+  var state = {
+    mode: "direct", lines: 8, ways: 2, blockSize: 4, addressBits: 16, address: 4660,
+    cache: null, last: null, quizIndex: 0, answered: 0, correct: 0, question: null, quizLocked: false
+  };
+
+  function fillSelect(el, values, selected) {
+    el.innerHTML = values.map(function (v) { return '<option value="' + v + '">' + v + '</option>'; }).join("");
+    el.value = String(selected);
+  }
+  function currentConfig() {
+    var result = core.normalizeConfig({
+      mode: state.mode, lines: state.lines, ways: state.ways, blockSize: state.blockSize, addressBits: state.addressBits
+    });
+    return result;
+  }
+  function resetCache(config) { state.cache = core.createCacheState(config); state.last = null; }
+
+  /* ---------------- 地址映射视图 ---------------- */
+  function renderExplore() {
+    var normalized = currentConfig();
+    var hint = $("param-hint");
+    if (!normalized.ok) {
+      hint.textContent = "配置无效：" + normalized.message;
+      return;
+    }
+    var config = normalized.config;
+    if (!state.cache || state.cache.lines.length !== config.lines) resetCache(config);
+    $("ways-field").hidden = state.mode !== "set";
+
+    var slice = core.sliceAddress(state.address, config);
+    var place = core.placementOf(slice, config);
+
+    // 候选位置：用完整块号判断（tag 只占高位，不同块可能同 tag）
+    var hitNow = false;
+    for (var i = place.lineStart; i <= place.lineEnd; i += 1) {
+      if (!state.cache.lines[i].empty && state.cache.lines[i].blockNumber === slice.blockNumber) { hitNow = true; break; }
+    }
+
+    // 位域图
+    var segs = core.bitSegments(slice, config);
+    $("bits").innerHTML = segs.map(function (seg) {
+      return '<div class="bitseg ' + seg.kind + '"><span class="lab">' + seg.label + '（' + seg.bits + ' 位）</span>' +
+        '<span class="bin">' + (seg.binary || "—") + '</span>' +
+        '<span class="meta">= ' + seg.value + '</span></div>';
+    }).join("");
+
+    $("addr-text").textContent = state.address + "（0b" + slice.addressBits + "）";
+    var verdict = $("verdict");
+    verdict.textContent = hitNow ? "命中 HIT" : "缺失 MISS";
+    verdict.className = "verdict " + (hitNow ? "hit" : "miss");
+    $("place-text").textContent = state.mode === "full"
+      ? "全相联：可放入任意一行（共 " + config.lines + " 行）"
+      : state.mode === "set"
+        ? "落在第 " + place.setIndex + " 组（第 " + place.lineStart + " ~ " + place.lineEnd + " 行内任选）"
+        : "落在第 " + place.lineStart + " 行（唯一）";
+
+    // 公式
+    var lines = [];
+    lines.push("块大小 " + config.blockSize + " 字 → 块内地址 " + config.offsetBits + " 位（log2 " + config.blockSize + "）");
+    if (config.indexBits > 0) {
+      lines.push((state.mode === "set" ? "组数 " + config.sets + " → 组号" : "行数 " + config.lines + " → 行号") + " " + config.indexBits + " 位（log2 " + (state.mode === "set" ? config.sets : config.lines) + "）");
+    } else {
+      lines.push("全相联：无组号／行号字段 → 0 位");
+    }
+    lines.push("标记 tag = " + config.addressBits + " − " + config.indexBits + " − " + config.offsetBits + " = " + config.tagBits + " 位");
+    lines.push("本地址：块号 = " + state.address + " ÷ " + config.blockSize + " = " + slice.blockNumber + "；tag = " + slice.tag + (config.indexBits ? "；" + (state.mode === "set" ? "组号" : "行号") + " = " + slice.index : "") + "；块内地址 = " + slice.offset);
+    if (state.mode === "set") lines.push("组号 = 块号 mod 组数 = " + slice.blockNumber + " mod " + config.sets + " = " + slice.index);
+    if (state.mode === "direct") lines.push("行号 = 块号 mod 行数 = " + slice.blockNumber + " mod " + config.lines + " = " + slice.index);
+    lines.push("自检：tag × 2^" + (config.indexBits + config.offsetBits) + " + " + (config.indexBits ? (state.mode === "set" ? "组号" : "行号") + " × 2^" + config.offsetBits + " + " : "") + "块内地址 = " + slice.recomposed);
+    $("formula").textContent = lines.join("\n");
+
+    // Cache 表
+    var rows = "";
+    for (var k = 0; k < state.cache.lines.length; k += 1) {
+      var row = state.cache.lines[k];
+      var classes = [];
+      if (state.mode === "set" && k % config.ways === 0) classes.push("setsep");
+      if (state.last && state.last.line === k) classes.push(state.last.hit ? "hitrow current" : "current");
+      var inRange = k >= place.lineStart && k <= place.lineEnd;
+      rows += '<tr class="' + classes.join(" ") + '"><td>' + k + "</td><td>" +
+        (state.mode === "set" ? Math.floor(k / config.ways) : "—") + "</td><td>" +
+        (row.empty ? '<span class="dim">空</span>' : row.tag) + "</td><td>" +
+        (row.empty ? '<span class="dim">—</span>' : row.blockNumber) + "</td><td>" +
+        (inRange ? "候选" : "") + "</td></tr>";
+    }
+    $("cache-table").innerHTML = '<thead><tr><th>行号</th><th>' + (state.mode === "set" ? "组号" : "组") + '</th><th>标记 tag</th><th>块号</th><th>本次候选</th></tr></thead><tbody>' + rows + "</tbody>";
+
+    hint.textContent = "地址位数 " + config.addressBits + " 位，可寻址 " + Math.pow(2, config.addressBits) + " 个字；Cache 容量 " + config.cacheWords + " 字 = " + config.lines + " 行 × " + config.blockSize + " 字。";
+  }
+
+  function doAccess() {
+    var normalized = currentConfig();
+    if (!normalized.ok) return;
+    if (!state.cache || state.cache.lines.length !== normalized.config.lines) resetCache(normalized.config);
+    state.last = core.access(state.cache, state.address, normalized.config);
+    renderExplore();
+    renderSequence();
+  }
+
+  /* ---------------- 序列对比 ---------------- */
+  function parseSequence(text) {
+    return String(text || "").split(/[\s,，;；]+/).map(function (part) { return Number(part); })
+      .filter(function (value) { return Number.isFinite(value) && value >= 0; })
+      .map(function (value) { return Math.floor(value); })
+      .slice(0, 64);
+  }
+
+  function renderSequence() {
+    var normalized = currentConfig();
+    var hint = $("seq-hint");
+    if (!normalized.ok) { hint.textContent = "配置无效：" + normalized.message; $("compare").innerHTML = ""; return; }
+    var config = normalized.config;
+    var addresses = parseSequence($("seq-input").value);
+    if (!addresses.length) { hint.textContent = "请输入至少一个地址。"; $("compare").innerHTML = ""; return; }
+
+    var results = core.compareModes(addresses, config);
+    $("compare").innerHTML = results.map(function (r) {
+      var pct = Math.round(r.hitRate * 100);
+      return '<div class="cmp-row"><span class="cmp-label">' + r.modeLabel + '</span>' +
+        '<span class="cmp-bar"><i style="width:' + pct + '%"></i></span>' +
+        '<b>' + pct + '%</b></div>';
+    }).join("");
+
+    var run = core.runSequence(addresses, config);
+    $("trace").innerHTML = run.steps.map(function (step, index) {
+      return '<i class="' + (step.hit ? "h" : "m") + '" title="第 ' + (index + 1) + ' 次：块号 ' + step.blockNumber + ' → 第 ' + step.line + ' 行' + (step.evicted ? '，驱逐块 ' + step.evicted.blockNumber : "") + '">' + step.address + (step.hit ? "✓" : "✗") + "</i>";
+    }).join("");
+
+    var best = results.slice().sort(function (a, b) { return b.hitRate - a.hitRate; })[0];
+    $("seq-formula").textContent = [
+      "序列共 " + addresses.length + " 次访问（左侧参数：" + config.modeLabel + "，" + config.lines + " 行 × " + config.blockSize + " 字）",
+      "本次轨迹：命中 " + run.hits + " 次、缺失 " + run.misses + " 次，命中率 " + Math.round(run.hitRate * 100) + "%",
+      "三种方式中命中率最高：" + best.modeLabel + "（" + Math.round(best.hitRate * 100) + "%）",
+      "原因：" + (config.offsetBits ? "块内地址占 " + config.offsetBits + " 位，相邻 " + config.blockSize + " 个地址同属一块；" : "") + "冲突发生在映射到同一行／组的块之间。"
+    ].join("\n");
+    hint.textContent = "已运行 " + addresses.length + " 次访问。切换左侧映射方式后轨迹会变化。";
+  }
+
+  /* ---------------- 随堂练习 ---------------- */
+  function nextQuiz() {
+    var normalized = currentConfig();
+    if (!normalized.ok) return;
+    state.question = core.quizQuestion(state.quizIndex, normalized.config);
+    state.quizIndex += 1;
+    state.quizLocked = false;
+    $("quiz-mode-badge").textContent = normalized.config.modeLabel + " · " + normalized.config.lines + " 行 × " + normalized.config.blockSize + " 字";
+    $("quiz-prompt").textContent = state.question.prompt;
+    $("quiz-feedback").textContent = "";
+    $("quiz-feedback").className = "quiz-feedback";
+    $("quiz-next").disabled = true;
+    $("quiz-options").innerHTML = state.question.options.map(function (option) {
+      return '<button type="button" data-answer="' + option + '">' + option + "</button>";
+    }).join("");
+    Array.prototype.forEach.call($("quiz-options").querySelectorAll("button"), function (button) {
+      button.onclick = function () {
+        if (state.quizLocked) return;
+        state.quizLocked = true;
+        state.answered += 1;
+        var ok = button.dataset.answer === state.question.answer;
+        if (ok) state.correct += 1;
+        $("quiz-feedback").textContent = ok ? "正确。" + state.question.explain : "本题答案是 " + state.question.answer + "。" + state.question.explain;
+        $("quiz-feedback").classList.toggle("wrong", !ok);
+        Array.prototype.forEach.call($("quiz-options").querySelectorAll("button"), function (item) { item.disabled = true; });
+        $("quiz-next").disabled = false;
+        $("quiz-status").textContent = "已答 " + state.answered + " 题 · 正确 " + state.correct + " 题";
+        if (window.__platformLink && typeof window.__platformLink.recordQuizAnswer === "function") {
+          window.__platformLink.recordQuizAnswer(ok, {
+            stem: state.question.prompt,
+            referenceAnswer: state.question.answer,
+            explanation: state.question.explain
+          }, button.dataset.answer);
+        }
+      };
+    });
+  }
+
+  /* ---------------- 初始化 ---------------- */
+  fillSelect($("lines"), core.LINE_COUNTS, state.lines);
+  fillSelect($("ways"), core.WAY_COUNTS, state.ways);
+  fillSelect($("blockSize"), core.BLOCK_SIZES, state.blockSize);
+  fillSelect($("addressBits"), [8, 12, 16, 20, 24, 32], state.addressBits);
+  $("mode").value = state.mode;
+
+  $("mode").onchange = function () { state.mode = $("mode").value; resetCache(currentConfig().config); renderExplore(); renderSequence(); };
+  ["lines", "ways", "blockSize", "addressBits"].forEach(function (id) {
+    $(id).onchange = function () {
+      state[id] = Number($(id).value);
+      var normalized = currentConfig();
+      if (normalized.ok) {
+        state.address = Math.min(state.address, Math.pow(2, normalized.config.addressBits) - 1);
+        $("address").max = String(Math.pow(2, normalized.config.addressBits) - 1);
+        $("address").value = String(state.address);
+        resetCache(normalized.config);
+      }
+      renderExplore(); renderSequence(); nextQuiz();
+    };
+  });
+  $("address").oninput = function () {
+    var value = Number($("address").value);
+    // 空串或非法输入按 0 处理；0 是合法地址（对应块 0），不能因为 0 为假值而特殊对待
+    state.address = Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
+    doAccess();
+  };
+  $("prev").onclick = function () { state.address = Math.max(0, state.address - state.blockSize); $("address").value = String(state.address); doAccess(); };
+  $("next").onclick = function () { state.address = state.address + state.blockSize; $("address").value = String(state.address); doAccess(); };
+  $("clear").onclick = function () { resetCache(currentConfig().config); renderExplore(); };
+  $("seq-run").onclick = renderSequence;
+  $("seq-preset-conflict").onclick = function () { $("seq-input").value = "0\n32\n0\n32\n0\n32"; renderSequence(); };
+  $("seq-preset-scan").onclick = function () { $("seq-input").value = "0\n4\n8\n12\n16\n20\n24\n28"; renderSequence(); };
+  $("quiz-next").onclick = nextQuiz;
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-mode]"), function (button) {
+    button.onclick = function () {
+      var mode = button.dataset.mode;
+      Array.prototype.forEach.call(document.querySelectorAll("[data-mode]"), function (item) {
+        item.setAttribute("aria-selected", String(item === button));
+      });
+      $("explore").hidden = mode !== "explore";
+      $("sequence").hidden = mode !== "sequence";
+      $("quiz").hidden = mode !== "quiz";
+      if (mode === "quiz") { if (!state.question) nextQuiz(); else $("quiz-mode-badge").textContent = currentConfig().config.modeLabel; }
+      if (mode === "sequence") renderSequence();
+    };
+  });
+
+  resetCache(currentConfig().config);
+  // 顺序很重要：先做一次访问再渲染，否则首屏看到的是「访问前状态」算出来的判定
+  doAccess();
+})();
+</script><script src="platform-link.js?v=20261007-demo-records"></script></body></html>

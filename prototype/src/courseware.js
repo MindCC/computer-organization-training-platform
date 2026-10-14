@@ -239,6 +239,11 @@ const CHAPTER_CONTENT = {
         href: "/demos/memory-system.html",
         note: "层次金字塔、主存读周期、Cache 三种映像模拟器、页式虚拟存储",
       },
+      {
+        title: "Cache 与主存的地址映射切片器",
+        href: "/demos/address-mapping.html",
+        note: "拖参数实时切片地址（标记/行号或组号/块内地址）、命中与冲突驱逐、三种映射命中率对比、随堂计算练习",
+      },
     ],
   },
   ch5: {

@@ -15,6 +15,7 @@
     "twos-complement.html": { id: "twos-complement", title: "补码的运算" },
     "arithmetic-basics.html": { id: "arithmetic-basics", title: "运算基础（补码与移位）" },
     "memory-system.html": { id: "memory-system", title: "存储器系统" },
+    "address-mapping.html": { id: "address-mapping", title: "Cache 与主存的地址映射" },
     "addressing.html": { id: "addressing", title: "指令系统与寻址方式" },
     "cpu.html": { id: "cpu", title: "CPU 的结构与设计" },
     "bus.html": { id: "bus", title: "系统总线" },

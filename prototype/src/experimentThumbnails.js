@@ -40,6 +40,10 @@ const demoRegistry = new Map([
   ['memory-system', diagram('memory-system','ch4','寄存器、Cache、主存与辅存的存储层次', [
     block('cpu','CPU',0,65), block('cache','Cache',130,65), block('ram','主存 RAM',260,65,'teachingMemory'), block('disk','辅存',390,65),
   ], [['cpu','cache'],['cache','ram'],['ram','disk']], '速度、容量与局部性')],
+  ['address-mapping', diagram('address-mapping','ch4','主存地址切分为标记、行号或组号与块内地址，再映射到 Cache 行', [
+    block('addr','主存地址',0,65,'input'), block('tag','标记 tag',150,0), block('index','行号 / 组号',150,65), block('offset','块内地址',150,130),
+    block('line','Cache 行',300,32), block('block','主存块',300,98,'teachingMemory'),
+  ], [['addr','tag'],['addr','index'],['addr','offset'],['tag','line'],['index','line'],['offset','block']], '地址位域 = 标记 ｜ 行号或组号 ｜ 块内地址')],
   ['addressing', diagram('addressing','ch5','指令的操作码、地址码与有效地址计算', [
     block('ir','OP / 地址码',0,65,'instructionRom'), block('base','基址 100',135,10), block('offset','位移 12',135,120), block('ea','EA '+(100+12),270,65,'output'),
   ], [['ir','offset'],['base','ea'],['offset','ea']], '基址 + 位移 = 有效地址')],

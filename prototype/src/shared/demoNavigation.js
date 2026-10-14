@@ -6,6 +6,7 @@ export const HOSTED_DEMOS = Object.freeze([
   {id:"alu",title:"定点乘除与浮点运算",chapterId:"ch2",file:"alu.html"},
   {id:"adder-alu",title:"半加器、全加器与运算器",chapterId:"ch3",file:"adder-alu.html"},
   {id:"memory-system",title:"存储器系统",chapterId:"ch4",file:"memory-system.html"},
+  {id:"address-mapping",title:"Cache 与主存的地址映射",chapterId:"ch4",file:"address-mapping.html"},
   {id:"addressing",title:"指令系统与寻址方式",chapterId:"ch5",file:"addressing.html"},
   {id:"cpu",title:"CPU 的结构与设计",chapterId:"ch6",file:"cpu.html"},
   {id:"bus",title:"系统总线",chapterId:"ch7",file:"bus.html"},
