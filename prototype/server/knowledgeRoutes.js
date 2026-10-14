@@ -118,6 +118,26 @@ export function createKnowledgeRouter({ db, requireRole, role='student', questio
     res.json({ query: queryCheck.query, hits });
   });
 
+  /* ---------------- 历年真题卷（学生只读浏览，2026-10-15） ----------------
+   * 真题卷是给学生刷题用的公共资料，因此学生也能看卷子原文（只读）。
+   * 只暴露 exam-paper 集合，普通私有资料不在范围内。
+   */
+  router.get(`/${role}/knowledge/exam-papers`, requireOwner, (req, res) => {
+    res.json({ papers: repository.listPublicPapers() });
+  });
+
+  router.get(`/${role}/knowledge/exam-papers/:id`, requireOwner, (req, res) => {
+    const idCheck = normalizeKnowledgeDocumentId(req.params.id);
+    if (!idCheck.ok) return res.status(idCheck.status).json({ error: idCheck.error });
+    const papers = repository.listPublicPapers();
+    const paper = papers.find((item) => item.id === idCheck.id);
+    if (!paper) return res.status(404).json({ error: "真题卷不存在" });
+    // getDocument 需要归属账号；公开卷子可能属于教师，因此这里直接按 ID 取正文
+    const detail = repository.getPublicPaper(idCheck.id);
+    if (!detail) return res.status(404).json({ error: "真题卷不存在" });
+    res.json({ paper: detail });
+  });
+
   /* ---------------- 历年真题卷：反向提取（2026-10-15） ----------------
    * 卷子存在知识库里（分块 + FTS5），这里把卷子里的题目反向提取成题库候选题。
    * 提取是确定性的本地解析（不调模型），结果是候选，教师复核后才入库。
@@ -182,6 +202,8 @@ export function createKnowledgeRouter({ db, requireRole, role='student', questio
         batchId: `paper-${document.id}`,
         source: "import",
         questions,
+        // 从卷子提取的真题直接共享给学生刷题；教师私有题不受影响
+        share: true,
       });
       res.status(201).json({ result, documentId: document.id });
     } catch (error) { next(error); }

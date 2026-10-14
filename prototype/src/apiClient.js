@@ -209,6 +209,16 @@ export const api = {
   commitExamPaperQuestions: (documentId, questions) => apiRequest(`/api/teacher/knowledge/documents/${documentId}/questions`, {
     method: "POST", body: JSON.stringify({ questions }),
   }),
+
+  /* 考研真题 · 学生刷题（列题不含答案，答案只在提交后返回） */
+  examPractice: (params = {}) => {
+    const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value != null && value !== "")).toString();
+    return apiRequest(`/api/student/exam-practice${query ? `?${query}` : ""}`);
+  },
+  submitExamAnswer: (payload) => apiRequest("/api/student/exam-practice/answers", { method: "POST", body: JSON.stringify(payload) }),
+  /** 历年真题原卷（学生只读浏览） */
+  examPapers: () => apiRequest("/api/student/knowledge/exam-papers"),
+  examPaper: (documentId) => apiRequest(`/api/student/knowledge/exam-papers/${documentId}`),
   studentAssignmentDetail: (assignmentId) => apiRequest(`/api/student/assignments/${assignmentId}`),
   saveAssignmentDraft: (assignmentId, answers) => apiRequest(`/api/student/assignments/${assignmentId}/draft`, { method: "POST", body: JSON.stringify({ answers }) }),
   submitAssignment: (assignmentId, answers) => apiRequest(`/api/student/assignments/${assignmentId}/submit`, { method: "POST", body: JSON.stringify({ answers }) }),

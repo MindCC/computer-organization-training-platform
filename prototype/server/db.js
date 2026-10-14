@@ -466,6 +466,31 @@ export function migrate(db) {
   // 能反向点回原卷；卷子被删时置空而不是连带删题（题目本身仍可独立存在）。
   ensureColumn(db, 'question_bank', 'source_document_id', "INTEGER");
   ensureColumn(db, 'question_bank', 'source_page_no', "INTEGER");
+  // 学生刷题（2026-10-15）：题库按 teacher_id 归属是"教师私有"语义，但考研真题
+  // 是要给全体学生练的公共资源。用共享标记区分，而不是把题目复制到另一张表——
+  // 同一行只有一份答案，不存在两处不一致的风险。共享题在服务端一律脱敏返回（去掉答案）。
+  ensureColumn(db, 'question_bank', 'is_shared', "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, 'question_bank', 'published_at', "TEXT");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_question_bank_shared ON question_bank(is_shared, exam_tag, chapter_id)");
+  // 学生真题练习记录（每题一行，幂等按键 student_id + question_id + client_submission_id）
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS exam_practice_attempts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL,
+      question_id INTEGER NOT NULL,
+      chapter_id TEXT NOT NULL,
+      knowledge_point_id TEXT NOT NULL DEFAULT '',
+      answer TEXT NOT NULL DEFAULT '',
+      correct INTEGER NOT NULL DEFAULT 0,
+      earned INTEGER NOT NULL DEFAULT 0,
+      max_score INTEGER NOT NULL DEFAULT 0,
+      client_submission_id TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_exam_practice_student ON exam_practice_attempts(student_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_exam_practice_question ON exam_practice_attempts(student_id, question_id);
+  `);
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_exam_practice_client ON exam_practice_attempts(student_id, client_submission_id) WHERE client_submission_id IS NOT NULL");
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_submission_client ON demo_attempts(student_id, client_submission_id) WHERE client_submission_id IS NOT NULL');
   db.exec(`
     CREATE TABLE IF NOT EXISTS chapter_practice_attempts (

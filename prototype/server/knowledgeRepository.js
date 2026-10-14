@@ -143,6 +143,23 @@ export function createKnowledgeRepository(db) {
       return rows.map((row) => toDocumentDto(row));
     },
 
+    /**
+     * 公开卷子（学生只读浏览）：历年真题卷是给学生刷题用的公共资料，
+     * 因此按 collection 跨账号列出，而不是按某个账号归属。
+     * 注意只暴露 exam-paper 这一集合，教师/学生的普通私有资料绝不在此范围内。
+     */
+    listPublicPapers() {
+      return db.prepare("SELECT * FROM kb_documents WHERE collection = 'exam-paper' ORDER BY paper_year DESC, id DESC")
+        .all().map((row) => toDocumentDto(row));
+    },
+
+    /** 公开卷子正文（含分块）：只允许 exam-paper 集合，避免越权读到私有资料。 */
+    getPublicPaper(documentId) {
+      const row = db.prepare("SELECT * FROM kb_documents WHERE id = ? AND collection = 'exam-paper'").get(documentId);
+      if (!row) return null;
+      return toDocumentDto(row, { withChunks: true });
+    },
+
     getDocument(studentId, documentId) {
       return toDocumentDto(getOwnedDocument.get(documentId, studentId), { withChunks: true });
     },

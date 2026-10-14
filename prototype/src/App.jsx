@@ -15,6 +15,7 @@ import {
   Lifebuoy,
   Notebook,
   MonitorPlay,
+  Exam,
   Play,
   SealCheck,
   Sparkle,
@@ -88,6 +89,8 @@ import labIllustration from "./assets/lab-circuit-illustration.webp";
 
 const NotesPage = lazy(() => import("./components/NotesPage.jsx")
   .then((module) => ({ default: module.NotesPage })));
+const ExamPracticePage = lazy(() => import("./components/ExamPracticePage.jsx")
+  .then((module) => ({ default: module.ExamPracticePage })));
 const PlatformNavigation = lazy(() => import('./components/PlatformNavigation.jsx').then(module => ({default:module.PlatformNavigation})));
 const LoginPortal=lazy(()=>import('./components/auth/LoginPortal.jsx').then(module=>({default:module.LoginPortal})));
 const PlatformSupport = lazy(() => import('./components/PlatformSupport.jsx').then(module=>({default:module.PlatformSupport})));
@@ -140,6 +143,7 @@ const navGroups = [
     items: [
       { id: "courseware", label: "AI讲演", icon: BookOpen },
       { id: "demos", label: "互动演示", icon: MonitorPlay },
+      { id: "exam-practice", label: "考研真题", icon: Exam, role: "student" },
       { id: "assignments", label: "课后作业", icon: Notebook, role: "student" },
       { id: "assignments", label: "题库试练", icon: Notebook, role: "teacher" },
     ],
@@ -638,9 +642,9 @@ export function App() {
   const restoreSettledRef = useRef(false);
   useViewHistory({user:auth.user,enabled:auth.status!=='loading'&&auth.status!=='error'&&!showLogin,route:{view:activeView,teacherWorkspace:activeView==='teacher'?teacherWorkspace:null,challengeId:activeView==='lab'?lab.selectedChallengeId:null,caseId:activeView==='hardware-game'?selectedHardwareCaseId:null,demoId:activeView==='demo'?demoId:null,studyTarget:activeView==='assignments'?studyTarget:null},restore:route=>{
     if(route.view==='question-bank'&&auth.user?.role==='teacher')route={...route,view:'teacher',teacherWorkspace:'question-bank'};
-    if(!['home','teacher','training','ai-assistant','lab','hardware-game','records','mistakes','notes','assignments','courseware','demos','demo','classroom','question-bank'].includes(route.view))return false;
+    if(!['home','teacher','training','ai-assistant','lab','hardware-game','records','mistakes','notes','assignments','courseware','demos','demo','classroom','question-bank','exam-practice'].includes(route.view))return false;
     if(!auth.user&&!['home','courseware','demos','demo'].includes(route.view))return false;
-    if(auth.user?.role==='teacher'&&!['teacher','home','training','ai-assistant','courseware','demos','demo','hardware-game','records','mistakes','lab','assignments','notes','question-bank'].includes(route.view))return false;
+    if(auth.user?.role==='teacher'&&!['teacher','home','training','ai-assistant','courseware','demos','demo','hardware-game','records','mistakes','lab','assignments','notes','question-bank','exam-practice'].includes(route.view))return false;
     if(auth.user?.role==='student'&&['teacher','question-bank'].includes(route.view))return false;
     if(route.view==='lab'&&!lab.selectChallenge(route.challengeId))return false;
     if(route.view==='hardware-game'&&!HARDWARE_GAME_CASES.some(item=>item.id===route.caseId))return false;
@@ -1174,6 +1178,7 @@ export function App() {
             </ErrorBoundary>
           ) : null}
           {activeView === "notes" ? <NotesPage key={auth.user?.id} userId={auth.user?.id} role={auth.user?.role} progress={progress} onOpenChallenge={navigateToChallenge} onOpenStudyTarget={openStudyTarget} /> : null}
+          {activeView === "exam-practice" ? <ExamPracticePage onOpenChallenge={navigateToChallenge} /> : null}
           {activeView === "assignments" ? <StudentAssignments key={`${auth.user?.id}:${JSON.stringify(studyTarget)}`} userId={auth.user?.id} practiceOnly={auth.user?.role === 'teacher'} destination={studyTarget} progress={progress} navigateToChallenge={navigateToChallenge} onOpenMistakes={() => changeView("mistakes")} onOpenLearning={() => changeView('notes')} /> : null}
           {/* 互动演示只渲染演示 hub：AI讲演有自己的入口与视图，不能同屏叠加。 */}
           {activeView === "courseware" ? <CoursewareView key={auth.user?.id??'guest'} navigateToChallenge={navigateToChallenge} auth={auth} teacherClasses={teacherClasses} selectedTeacherClassId={selectedTeacherClassId} onSelectTeacherClass={setSelectedTeacherClassId} /> : null}

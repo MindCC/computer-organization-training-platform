@@ -53,10 +53,15 @@ export function seedExamQuestions({ databasePath, teacherUsername = DEFAULT_TEAC
     })),
   });
 
+  // 考研真题是给学生练的公共资源，导入后统一置为共享（学生端只暴露 is_shared=1 的题）
+  const shared = db.prepare("UPDATE question_bank SET is_shared = 1, published_at = COALESCE(published_at, ?) WHERE teacher_id = ? AND exam_tag = ?")
+    .run(new Date().toISOString(), teacher.id, EXAM_TAG);
+
   // 复核：统计库里真实的专题题数与知识点覆盖
   const total = db.prepare("SELECT COUNT(*) n FROM question_bank WHERE teacher_id = ? AND exam_tag = ?").get(teacher.id, EXAM_TAG).n;
   const coverage = db.prepare("SELECT chapter_id AS chapterId, COUNT(*) n FROM question_bank WHERE teacher_id = ? AND exam_tag = ? GROUP BY chapter_id ORDER BY chapter_id").all(teacher.id, EXAM_TAG);
   const withKnowledgePoint = db.prepare("SELECT COUNT(*) n FROM question_bank WHERE teacher_id = ? AND exam_tag = ? AND knowledge_point_id <> ''").get(teacher.id, EXAM_TAG).n;
+  const sharedCount = db.prepare("SELECT COUNT(*) n FROM question_bank WHERE teacher_id = ? AND exam_tag = ? AND is_shared = 1").get(teacher.id, EXAM_TAG).n;
   const tags = db.prepare("SELECT DISTINCT exam_tag AS tag FROM question_bank WHERE teacher_id = ? AND exam_tag <> ''").all(teacher.id).map((row) => row.tag);
 
   db.close();
@@ -68,6 +73,7 @@ export function seedExamQuestions({ databasePath, teacherUsername = DEFAULT_TEAC
     imported: imported.imported ?? 0,
     skipped: imported.skipped ?? 0,
     total,
+    shared: sharedCount,
     withKnowledgePoint,
     coverage,
     tags,

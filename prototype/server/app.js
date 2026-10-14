@@ -84,6 +84,7 @@ import { createTeacherLearningReviewRouter } from './teacherLearningReview.js';
 import { learningActivity } from './learningActivity.js';
 import { createCoursewareUploadRouter } from "./coursewareUploadRoutes.js";
 import { createKnowledgeRouter } from "./knowledgeRoutes.js";
+import { createExamPracticeRouter } from "./examPractice.js";
 import { createMindMapRouter } from './mindMapRoutes.js';
 import { createCustomCustomerRouter } from './customCustomerRoutes.js';
 import { createShopServiceRouter, serviceRecords } from './shopServiceRoutes.js';
@@ -241,6 +242,8 @@ export function createApp(options = {}) {
   app.use("/api", createKnowledgeRouter({ db, requireRole }));
   // 教师知识库额外接入题库服务：历年真题卷可反向提取题目写入题库
   app.use('/api', createKnowledgeRouter({db,requireRole,role:'teacher',questionBankService}));
+  // 考研真题刷题：面向学生（共享真题 list / 判分 / 统计）
+  app.use("/api", createExamPracticeRouter({ db, requireRole }));
   app.use('/api', createMindMapRouter({db,requireRole,options:options.mindMapOptions??{}}));
   app.use('/api', createCustomCustomerRouter({db,requireRole,options:options.customCustomerOptions??{}}));
   app.use('/api', createShopServiceRouter({db,requireRole}));

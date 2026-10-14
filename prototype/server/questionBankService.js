@@ -104,6 +104,8 @@ function toDto(row) {
     knowledgePointId: row.knowledge_point_id ?? "",
     sourceDocumentId: row.source_document_id ?? null,
     sourcePageNo: row.source_page_no ?? null,
+    isShared: (row.is_shared ?? 0) === 1,
+    publishedAt: row.published_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -111,11 +113,15 @@ function toDto(row) {
 
 export function createQuestionBankService({ db, assignmentService, env = process.env, fetchImpl = fetch }) {
   const insertStmt = db.prepare(`
-    INSERT INTO question_bank (teacher_id, chapter_id, type, stem, options_json, answer_json, keywords_json, analysis, score, source, import_batch, client_key, exam_tag, origin, knowledge_point_id, source_document_id, source_page_no)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO question_bank (teacher_id, chapter_id, type, stem, options_json, answer_json, keywords_json, analysis, score, source, import_batch, client_key, exam_tag, origin, knowledge_point_id, source_document_id, source_page_no, is_shared, published_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  function insertQuestion(teacherId, question, { source = "manual", importBatch = null, clientKey = null } = {}) {
+  /**
+   * @param {object} options
+   * @param {boolean} options.share 是否共享给学生刷题（考研真题类资源为 true，教师私有题保持 false）
+   */
+  function insertQuestion(teacherId, question, { source = "manual", importBatch = null, clientKey = null, share = false } = {}) {
     const result = insertStmt.run(
       teacherId, question.chapterId, question.type, question.stem,
       JSON.stringify(question.options), JSON.stringify(question.answer),
@@ -123,6 +129,7 @@ export function createQuestionBankService({ db, assignmentService, env = process
       question.analysis, question.score, source, importBatch, clientKey,
       question.examTag ?? "", question.origin ?? "", question.knowledgePointId ?? "",
       question.sourceDocumentId ?? null, question.sourcePageNo ?? null,
+      share ? 1 : 0, share ? new Date().toISOString() : null,
     );
     return Number(result.lastInsertRowid);
   }
@@ -179,7 +186,7 @@ export function createQuestionBankService({ db, assignmentService, env = process
      * 批量导入：client_key 幂等（重复导入同一批次自动跳过已入库项），
      * 单题失败不影响其它题，返回逐题结果。
      */
-    importBatch({ teacherId, batchId, source = "import", questions }) {
+    importBatch({ teacherId, batchId, source = "import", questions, share = false }) {
       if (!Array.isArray(questions) || questions.length === 0) throw bankError(400, "导入内容为空");
       if (questions.length > IMPORT_LIMIT) throw bankError(400, `单次最多导入 ${IMPORT_LIMIT} 题`);
       const batch = asTrimmedString(batchId, 64) || `batch-${Date.now()}`;
@@ -191,7 +198,7 @@ export function createQuestionBankService({ db, assignmentService, env = process
           try {
             if (existsStmt.get(teacherId, clientKey)) { results.skipped += 1; return; }
             const question = normalizeQuestion(input, { indexLabel: `第 ${index + 1} 题` });
-            insertQuestion(teacherId, question, { source, importBatch: batch, clientKey });
+            insertQuestion(teacherId, question, { source, importBatch: batch, clientKey, share });
             results.imported += 1;
           } catch (error) {
             results.errors.push({ index, message: error.message });
@@ -200,6 +207,23 @@ export function createQuestionBankService({ db, assignmentService, env = process
       });
       run();
       return results;
+    },
+
+    /**
+     * 设置题目是否共享给学生刷题。
+     * 只允许操作自己的题；共享是"发布"动作，取消共享不影响学生已有的作答记录。
+     */
+    setShared({ teacherId, ids, shared }) {
+      const list = (Array.isArray(ids) ? ids : [ids]).map(Number).filter((id) => Number.isInteger(id) && id > 0);
+      if (list.length === 0) throw bankError(400, "请选择要操作的题目");
+      const stmt = db.prepare("UPDATE question_bank SET is_shared = ?, published_at = ? WHERE id = ? AND teacher_id = ?");
+      const stamp = shared ? new Date().toISOString() : null;
+      let updated = 0;
+      const run = db.transaction(() => {
+        for (const id of list) updated += stmt.run(shared ? 1 : 0, stamp, id, teacherId).changes;
+      });
+      run();
+      return { updated, requested: list.length };
     },
 
     /**
