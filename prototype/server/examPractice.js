@@ -51,6 +51,8 @@ function toStudentQuestion(row, answered) {
     examTag: row.exam_tag ?? "",
     paperYear: Number.isInteger(row.paper_year) ? row.paper_year : null,
     paperTitle: row.paper_title ?? "",
+    // 题目来自哪份卷子：套卷视图按它筛题，比按年份匹配可靠（同年可能有多套）
+    sourceDocumentId: Number.isInteger(row.source_document_id) ? row.source_document_id : null,
     knowledgePointId: row.knowledge_point_id ?? "",
     knowledgePointTitle: point?.title ?? "",
     // 答过之后才回填结果，未答时为 null，避免「提前看到对错」
@@ -70,8 +72,8 @@ export function createExamPracticeService({ db }) {
   const attemptsStmt = db.prepare("SELECT * FROM exam_practice_attempts WHERE student_id = ? ORDER BY id ASC");
   const insertAttemptStmt = db.prepare(`
     INSERT INTO exam_practice_attempts
-      (student_id, question_id, chapter_id, knowledge_point_id, answer, correct, earned, max_score, client_submission_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (student_id, question_id, chapter_id, knowledge_point_id, document_id, answer, correct, earned, max_score, client_submission_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const existingByClientStmt = db.prepare("SELECT * FROM exam_practice_attempts WHERE student_id = ? AND client_submission_id = ?");
 
@@ -88,9 +90,12 @@ export function createExamPracticeService({ db }) {
     for (const row of rows) latest.set(row.question_id, row);
     const byChapter = new Map();
     const byKnowledgePoint = new Map();
+    const byPaper = new Map();
+    const days = new Set();
     let correct = 0;
+    let wrong = 0;
     for (const row of latest.values()) {
-      if (row.correct) correct += 1;
+      if (row.correct) correct += 1; else wrong += 1;
       const chapter = byChapter.get(row.chapter_id) ?? { chapterId: row.chapter_id, answered: 0, correct: 0 };
       chapter.answered += 1;
       if (row.correct) chapter.correct += 1;
@@ -101,15 +106,49 @@ export function createExamPracticeService({ db }) {
         if (row.correct) point.correct += 1;
         byKnowledgePoint.set(row.knowledge_point_id, point);
       }
+      // 按「卷子」聚合进度（套卷视图用）：题目来自哪份文档
+      const paperKey = row.document_id ?? 0;
+      if (row.document_id) {
+        const paper = byPaper.get(paperKey) ?? { documentId: row.document_id, answered: 0, correct: 0 };
+        paper.answered += 1;
+        if (row.correct) paper.correct += 1;
+        byPaper.set(paperKey, paper);
+      }
+      // 坚持天数：按作答日期（本地时区）去重
+      const day = String(row.created_at ?? "").slice(0, 10);
+      if (day) days.add(day);
     }
+
+    // 每份卷子的可练题数（题库里属于该卷的共享真题总数）
+    const paperTotals = new Map();
+    for (const row of sharedQuestionsStmt.all()) {
+      if (!row.source_document_id) continue;
+      paperTotals.set(row.source_document_id, (paperTotals.get(row.source_document_id) ?? 0) + 1);
+    }
+    const papers = [...paperTotals.entries()].map(([documentId, total]) => {
+      const done = byPaper.get(documentId) ?? { answered: 0, correct: 0 };
+      const meta = db.prepare("SELECT title, paper_year FROM kb_documents WHERE id = ?").get(documentId);
+      return {
+        documentId,
+        title: meta?.title ?? `真题卷 #${documentId}`,
+        paperYear: Number.isInteger(meta?.paper_year) ? meta.paper_year : null,
+        total,
+        answered: done.answered,
+        correct: done.correct,
+      };
+    }).sort((a, b) => (b.paperYear ?? 0) - (a.paperYear ?? 0) || b.documentId - a.documentId);
+
     const total = sharedQuestionsStmt.all().length;
     return {
       totalAvailable: total,
       answered: latest.size,
       correct,
+      wrong,
       accuracy: latest.size ? Number((correct / latest.size).toFixed(3)) : 0,
+      streakDays: days.size,
       byChapter: [...byChapter.values()],
       byKnowledgePoint: [...byKnowledgePoint.values()],
+      papers,
     };
   }
 
@@ -165,6 +204,7 @@ export function createExamPracticeService({ db }) {
 
       insertAttemptStmt.run(
         studentId, row.id, row.chapter_id, row.knowledge_point_id ?? "",
+        Number.isInteger(row.source_document_id) ? row.source_document_id : null,
         answer, graded.correct ? 1 : 0, graded.earned, graded.max, clientId,
       );
       const saved = clientId

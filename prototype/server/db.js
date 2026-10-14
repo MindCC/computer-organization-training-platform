@@ -491,6 +491,8 @@ export function migrate(db) {
     CREATE INDEX IF NOT EXISTS idx_exam_practice_question ON exam_practice_attempts(student_id, question_id);
   `);
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_exam_practice_client ON exam_practice_attempts(student_id, client_submission_id) WHERE client_submission_id IS NOT NULL");
+  // 记录题目来自哪份卷子，用于「真题套卷」按卷显示进度
+  ensureColumn(db, 'exam_practice_attempts', 'document_id', "INTEGER");
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_submission_client ON demo_attempts(student_id, client_submission_id) WHERE client_submission_id IS NOT NULL');
   db.exec(`
     CREATE TABLE IF NOT EXISTS chapter_practice_attempts (
