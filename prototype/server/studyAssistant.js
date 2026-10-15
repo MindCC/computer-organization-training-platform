@@ -9,11 +9,27 @@ import { localCourseScope, courseScopeReply, checkCourseScope } from './studyCou
 import { lectureOf } from '../src/shared/lectureStudyContext.js';
 import { matchStudyConcepts } from './studyRecommendationTopics.js';
 
+/* 小芯一次答疑要串行调用模型三次（题目范围校验 → 生成回答 → 回答复核）。
+ * 三个预算常量决定每次调用的时间上限；数值按推理型模型（单次 5–22 秒）
+ * 标定，任何一项收紧都会让正常提问退化成"AI 暂时不可用"或"请明确章节"。
+ * 全部上限之和须留在反向代理的读超时（deploy/nginx-zcyl.conf 为 120 秒）之内。 */
+export const SCOPE_TIMEOUT_MS = 12000;   // 单次范围校验 / 回答复核的上限
+export const REVIEW_RESERVE_MS = 12000;  // 生成回答后为复核预留的时间
+export const DEADLINE_SLACK_MS = 20000;  // 超出单次调用上限的额外余量
+export const DEADLINE_CAP_MS = 55000;    // 全流程绝对上限
+/* 供应商支持的推理强度档位；只有显式配置才下发，避免影响其他 AI 功能。 */
+export const REASONING_EFFORTS = new Set(['low', 'high', 'max']);
+
 export function readStudyAssistantConfig(env=process.env) {
   const fallback=readDeepSeekConfig(env),apiKey=env.STUDY_ASSISTANT_API_KEY?.trim();
   if(!apiKey)return fallback;
   const baseUrl=(env.STUDY_ASSISTANT_BASE_URL??'').trim(),model=(env.STUDY_ASSISTANT_MODEL??'').trim();
-  return {enabled:Boolean(baseUrl&&model),apiKey,baseUrl,model,timeoutMs:Math.min(30000,Math.max(1000,Number(env.STUDY_ASSISTANT_TIMEOUT_MS)||fallback.timeoutMs))};
+  // 小芯用的推理型模型默认会先生成几千字推理内容，单次实测 22–34 秒，直接
+  // 拖垮三次串行调用；STUDY_ASSISTANT_REASONING_EFFORT=low 实测降到约 5.4 秒。
+  const effort=(env.STUDY_ASSISTANT_REASONING_EFFORT??'').trim();
+  return {enabled:Boolean(baseUrl&&model),apiKey,baseUrl,model,
+    ...(REASONING_EFFORTS.has(effort) ? {reasoningEffort:effort} : {}),
+    timeoutMs:Math.min(30000,Math.max(1000,Number(env.STUDY_ASSISTANT_TIMEOUT_MS)||fallback.timeoutMs))};
 }
 
 // Only questions, public material and explicitly selected current task state.
@@ -92,10 +108,16 @@ async function generateStudyAnswer({ question, context = {}, consent, stateConse
   if(scope==='clarify')return courseScopeReply('COURSE_SCOPE_UNVERIFIED');
   const config = readStudyAssistantConfig(options.env ?? process.env);
   if (!config.enabled) return scope==='review'?courseScopeReply('COURSE_SCOPE_UNVERIFIED'):localStudyReference(context, 'AI_DISABLED', learningRequest);
-  const deadline=Date.now()+Math.min(config.timeoutMs+8000,22000);
+  // 全流程预算：范围校验 → 生成回答 → 回答复核，共 3 次串行模型调用。
+  // 旧上限 22 秒、且单次范围校验只给 6 秒，配上推理型模型（网关的
+  // deepseek-v4-flash 单次常需 5–22 秒）会让"生成回答"被 abort（前端显示
+  // 「AI 暂时不可用 · 课程参考」），或让范围校验超时后误判为"请明确章节"。
+  // 现在：单次范围校验/复核各留 SCOPE_TIMEOUT_MS，生成回答前为复核预留
+  // REVIEW_RESERVE_MS，全流程上限由 timeoutMs + DEADLINE_SLACK_MS 决定。
+  const deadline=Date.now()+Math.min(config.timeoutMs+DEADLINE_SLACK_MS,DEADLINE_CAP_MS);
   const scopeRequester=options.scopeRequester??options.requester??requestChatCompletion;
   const material={...publicStudyContext(context, learningRequest),dialogue:selectedDialogue,activity:context.assembly?'模拟装机与供电接线':context.circuit?`数字电路实验：${context.circuit.challengeId}`:undefined};
-  const scopeConfig=()=>({...config,timeoutMs:Math.max(1,Math.min(config.timeoutMs,6000,deadline-Date.now()))});
+  const scopeConfig=()=>({...config,timeoutMs:Math.max(1,Math.min(config.timeoutMs,SCOPE_TIMEOUT_MS,deadline-Date.now()))});
   const questionDecision=await checkCourseScope(scopeConfig(),question,material,undefined,scopeRequester);
   if(questionDecision==='out_of_scope')return courseScopeReply();
   // 'unverified' 表示范围校验本身失败（返回不可解析 / 超时 / 异常），此时绝不释放未经审核的 AI 内容；
@@ -103,7 +125,7 @@ async function generateStudyAnswer({ question, context = {}, consent, stateConse
   if(questionDecision==='unverified')return courseScopeReply('COURSE_SCOPE_UNVERIFIED');
   const uncertainQuestion=questionDecision==='uncertain';
   try {
-    const remaining=deadline-Date.now()-6000;
+    const remaining=deadline-Date.now()-REVIEW_RESERVE_MS;
     if(remaining<=0)return courseScopeReply('COURSE_SCOPE_UNVERIFIED');
     const text = await (options.requester ?? requestChatCompletion)({...config,timeoutMs:Math.min(config.timeoutMs,remaining)}, studyAssistantMessages(question, context, options.selectedMemory??[],selectedDialogue));
     const parsed = JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));

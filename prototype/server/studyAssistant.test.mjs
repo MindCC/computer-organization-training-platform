@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { askStudyAssistant, publicStudyContext, studyAssistantMessages, safeCircuitSnapshot } from './studyAssistant.js';
+import { askStudyAssistant, publicStudyContext, studyAssistantMessages, safeCircuitSnapshot, readStudyAssistantConfig, SCOPE_TIMEOUT_MS } from './studyAssistant.js';
+import { requestChatCompletion } from './aiClient.js';
 import { getCircuitChallenge } from '../src/circuit/challengeCircuitModel.js';
 import { courseScopeMessages } from './studyCourseScope.js';
 const allowCourse=async()=>'{"decision":"course"}';
@@ -175,4 +176,42 @@ test('incomplete dedicated companion config never sends either key to a default 
   const result=await askStudyAssistant({question:'全加器是什么？',consent:'deepseek-public-question'},{env,scopeRequester:async()=>assert.fail('incomplete config must not send a credential'),requester:async()=>assert.fail('incomplete config must not generate')});
   assert.equal(result.source,'local');assert.equal(result.reason,'AI_DISABLED');
  }
+});
+
+/* 生产事故：网关的推理型模型单次回答要 22–34 秒，而一次答疑要串行调用三次，
+ * 旧的 22 秒总预算和 6 秒范围校验预算让"生成回答"反复被 abort，学生端显示
+ * 「AI 暂时不可用 · 课程参考」。修复后预算受这些常量控制，推理强度可按需降低。 */
+test('companion budget tolerates three slow reasoning calls instead of aborting the answer',async()=>{
+ const calls=[];
+ const env={STUDY_ASSISTANT_API_KEY:'companion-only-key',STUDY_ASSISTANT_BASE_URL:'https://companion.invalid/v1',STUDY_ASSISTANT_MODEL:'deepseek-v4-flash',STUDY_ASSISTANT_TIMEOUT_MS:'30000'};
+ const scopeRequester=async config=>{calls.push({kind:'scope',...config});return '{"decision":"course"}';};
+ const result=await askStudyAssistant({question:'在这个题目里补码是如何计算的',consent:'deepseek-public-question',context:{chapterId:'ch3'}},{env,scopeRequester,requester:async config=>{calls.push({kind:'answer',...config});return JSON.stringify({explanation:'补码用取反加一得到。',steps:['写出绝对值的二进制。'],check:'−1 的补码是多少？'});}});
+ assert.equal(result.source,'ai');
+ assert.equal(calls.filter(call=>call.kind==='answer').length,1);
+ const answerCall=calls.find(call=>call.kind==='answer');
+ // 生成回答拿到的预算必须明显大于旧的约 11 秒，否则慢模型必被 abort。
+ assert.ok(answerCall.timeoutMs>=20000,'answer budget must exceed 20s, got '+answerCall.timeoutMs);
+ // 范围校验也不再被旧的 6 秒上限卡住。
+ assert.equal(calls[0].timeoutMs,SCOPE_TIMEOUT_MS);
+ assert.ok(SCOPE_TIMEOUT_MS>6000);
+});
+
+test('reasoning effort is opt-in, validated and never leaks into other AI callers',async()=>{
+ const calls=[];
+ const env={STUDY_ASSISTANT_API_KEY:'companion-only-key',STUDY_ASSISTANT_BASE_URL:'https://companion.invalid/v1',STUDY_ASSISTANT_MODEL:'deepseek-v4-flash',STUDY_ASSISTANT_REASONING_EFFORT:'low'};
+ const scopeRequester=async config=>{calls.push(config);return '{"decision":"course"}';};
+ const result=await askStudyAssistant({question:'全加器是什么？',consent:'deepseek-public-question'},{env,scopeRequester,requester:async config=>{calls.push(config);return JSON.stringify({explanation:'全加器有两个加数输入和一个进位输入。',steps:['列出八组输入。'],check:'三个输入均为1时输出是什么？'});}});
+ assert.equal(result.source,'ai');assert.equal(calls.length,3);
+ assert.ok(calls.every(config=>config.reasoningEffort==='low'),'every companion call uses the configured effort');
+ assert.equal(readStudyAssistantConfig({...env,STUDY_ASSISTANT_REASONING_EFFORT:'extreme'}).reasoningEffort,undefined);
+ assert.equal(readStudyAssistantConfig({...env,STUDY_ASSISTANT_REASONING_EFFORT:''}).reasoningEffort,undefined);
+
+ const bodies=[];
+ const fetchImpl=async(url,options)=>{bodies.push(JSON.parse(options.body));return {ok:true,async json(){return {choices:[{message:{content:'{"ok":true}'}}]};}};};
+ const messages=[{role:'user',content:'ping'}];
+ const base={enabled:true,apiKey:'sk-test',baseUrl:'https://example.test',model:'deepseek-v4-flash',timeoutMs:1000};
+ await requestChatCompletion({...base,reasoningEffort:'low'},messages,{fetchImpl});
+ await requestChatCompletion(base,messages,{fetchImpl});
+ assert.equal(bodies[0].reasoning_effort,'low');
+ assert.equal('reasoning_effort' in bodies[1],false,'callers without the setting keep the original request body');
 });

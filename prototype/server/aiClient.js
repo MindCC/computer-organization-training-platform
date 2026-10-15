@@ -111,6 +111,9 @@ export async function requestChatCompletion(config, messages, options = {}) {
         messages: validatedMessages,
         stream: false,
         response_format: { type: "json_object" },
+        // 推理型模型默认会先生成上千字推理内容（实测单次 22–34 秒）；调用方
+        // 显式配置 reasoningEffort 时才下发，未配置的调用方请求体保持不变。
+        ...(config.reasoningEffort ? { reasoning_effort: config.reasoningEffort } : {}),
       }),
       signal: controller.signal,
     });
