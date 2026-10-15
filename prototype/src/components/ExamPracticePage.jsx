@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft, ArrowRight, Bookmark, CaretDown, CheckCircle, Exam, FileText,
-  Keyboard, MagnifyingGlass, Target, WarningCircle, XCircle,
+  Keyboard, MagnifyingGlass, Star, Target, WarningCircle, XCircle,
 } from "@phosphor-icons/react";
 import { api } from "../apiClient.js";
 import { COURSE_CHAPTERS } from "../courseChapters.js";
@@ -52,12 +52,12 @@ function ProgressRing({ value = 0, size = 132, label = "已完成" }) {
   </div>;
 }
 
-export function ExamPracticePage({ onOpenChallenge }) {
-  const [view, setView] = useState("home"); // home | papers | topics | practice | wrong | history | papers-read
+export function ExamPracticePage({ onOpenChallenge, onOpenKnowledgePoint }) {
+  const [view, setView] = useState("home"); // home | papers | topics | practice | wrong | history | papers-read | favorites
   const [data, setData] = useState({ questions: [], stats: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [scope, setScope] = useState(null);       // {type:'paper'|'topic'|'all'|'wrong', ...}
+  const [scope, setScope] = useState(null);       // {type:'paper'|'topic'|'all'|'wrong'|'favorites', ...}
   const [openGroups, setOpenGroups] = useState(() => new Set());
   const [index, setIndex] = useState(0);
   const [draft, setDraft] = useState("");
@@ -84,6 +84,20 @@ export function ExamPracticePage({ onOpenChallenge }) {
   const questions = data.questions;
   const current = questions[index] ?? null;
   const overall = stats ? percent(stats.answered, stats.totalAvailable) : 0;
+
+  /**
+   * 「知识点串联」入口：直接跳到知识库的课程知识图谱并定位到知识点。
+   * 优先定位当前正在做的题的知识点；否则落到列表里第一个带知识点的题，
+   * 再退到已练过的知识点 —— 这样点进来一定能看到图谱上有概念被高亮。
+   */
+  function startKnowledgePoints() {
+    const fromCurrent = current?.knowledgePointId;
+    const fromList = questions.find((question) => question.knowledgePointId)?.knowledgePointId;
+    const fromStats = (stats?.byKnowledgePoint ?? []).find((row) => row.knowledgePointId)?.knowledgePointId;
+    const target = fromCurrent || fromList || fromStats;
+    if (target) { openKnowledgePoint(target); return; }
+    setError("还没有可串联的知识点：先练几道真题，或让老师录入带知识点的真题。");
+  }
 
   async function loadPapers() {
     try {
@@ -124,6 +138,38 @@ export function ExamPracticePage({ onOpenChallenge }) {
     setData({ questions: list, stats: body.stats ?? null });
     setIndex(0); setDraft(""); setGraded(null);
     setView("practice");
+  }
+
+  /** 收藏夹：只取收藏的题（服务端按 ids 精确过滤） */
+  async function startFavorites() {
+    setScope({ type: "favorites" });
+    setLoading(true); setError("");
+    try {
+      const body = await api.examFavorites();
+      setData({ questions: body.questions ?? [], stats: body.stats ?? null });
+      setIndex(0); setDraft(""); setGraded(null);
+      setView("practice");
+    } catch (failure) { setError(failure.message); }
+    finally { setLoading(false); }
+  }
+
+  /** 收藏 / 取消收藏当前题（就地更新，不整页刷新） */
+  async function toggleFavorite(question) {
+    if (!question) return;
+    try {
+      const result = await api.toggleExamFavorite(question.id, !question.favorited);
+      setData((prev) => ({
+        ...prev,
+        questions: prev.questions.map((item) => item.id === question.id ? { ...item, favorited: result.favorited } : item),
+        stats: prev.stats ? { ...prev.stats, favorites: result.total } : prev.stats,
+      }));
+    } catch (failure) { setError(failure.message); }
+  }
+
+  /** 知识点串联：跳到知识库图谱并定位到该题的知识点 */
+  function openKnowledgePoint(kpId) {
+    if (!kpId || !onOpenKnowledgePoint) return;
+    onOpenKnowledgePoint(kpId);
   }
 
   async function submit() {
@@ -203,8 +249,8 @@ export function ExamPracticePage({ onOpenChallenge }) {
       <nav className="ep-quick" aria-label="快捷入口">
         <button type="button" onClick={() => setView("history")}><span className="ep-quick-icon is-blue"><Keyboard size={22} /></span>做题记录</button>
         <button type="button" onClick={() => { loadPapers(); setView("papers-read"); }}><span className="ep-quick-icon is-pink"><Bookmark size={22} /></span>真题原卷</button>
-        <button type="button" onClick={startWrong}><span className="ep-quick-icon is-violet"><CheckCircle size={22} /></span>错题强化</button>
-        <a className="ep-quick-link" href="#knowledge-graph" onClick={(event) => event.preventDefault()}><span className="ep-quick-icon is-amber">A</span>知识点串联</a>
+        <button type="button" onClick={startFavorites}><span className="ep-quick-icon is-violet"><Star size={22} weight={stats?.favorites ? "fill" : "regular"} /></span>试题收藏{stats?.favorites ? ` · ${stats.favorites}` : ""}</button>
+        <button type="button" onClick={startKnowledgePoints}><span className="ep-quick-icon is-amber">A</span>知识点串联</button>
       </nav>
 
       <section className="ep-tip">
@@ -362,7 +408,12 @@ export function ExamPracticePage({ onOpenChallenge }) {
   /* ---------------- 答题 ---------------- */
   const scopeTitle = scope?.type === "paper" ? scope.title
     : scope?.type === "topic" ? scope.title
-      : scope?.type === "wrong" ? "错题强化" : "全部真题";
+      : scope?.type === "wrong" ? "错题强化"
+        : scope?.type === "favorites" ? "试题收藏" : "全部真题";
+
+  const emptyText = scope?.type === "wrong" ? "目前没有错题，保持住。"
+    : scope?.type === "favorites" ? "还没有收藏的题目。做题时点右上角「收藏」，之后就能在这里集中复习。"
+      : "当前条件下没有可练的真题。";
 
   return <div className="ep" data-testid="exam-practice">
     <div className="ep-practice-head">
@@ -373,7 +424,7 @@ export function ExamPracticePage({ onOpenChallenge }) {
 
     {loading ? <p className="section-panel" role="status">正在加载题目…</p>
       : questions.length === 0 ? <section className="section-panel ep-empty">
-        <p>{scope?.type === "wrong" ? "目前没有错题，保持住。" : "当前条件下没有可练的真题。"}</p>
+        <p>{emptyText}</p>
         <button type="button" className="ghost-button" onClick={backHome}>返回首页</button>
       </section>
         : <div className="ep-practice-grid">
@@ -408,8 +459,17 @@ export function ExamPracticePage({ onOpenChallenge }) {
               <div className="ep-meta">
                 <span className="ep-chip">{TYPE_LABELS[current.type] ?? current.type}</span>
                 <span className="ep-chip">{current.chapterTitle}</span>
-                {current.knowledgePointTitle ? <span className="ep-chip is-point">{current.knowledgePointTitle}</span> : null}
+                {current.knowledgePointTitle
+                  ? <button type="button" className="ep-chip is-point is-link" title="在知识图谱中查看这个知识点"
+                    onClick={() => openKnowledgePoint(current.knowledgePointId)}>{current.knowledgePointTitle} ↗</button>
+                  : null}
                 <span className="ep-origin">{current.origin}</span>
+                <button type="button" className="ep-star" aria-pressed={Boolean(current.favorited)}
+                  title={current.favorited ? "取消收藏" : "收藏这道题"}
+                  onClick={() => toggleFavorite(current)}>
+                  <Star size={16} weight={current.favorited ? "fill" : "regular"} />
+                  {current.favorited ? "已收藏" : "收藏"}
+                </button>
               </div>
               <h2 className="ep-stem">{current.stem}</h2>
 

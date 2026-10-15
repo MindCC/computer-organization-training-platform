@@ -3,8 +3,9 @@ import './learningWorkspace.css';
 
 const KnowledgeGraph = lazy(() => import('../KnowledgeGraph.jsx').then(module => ({ default: module.KnowledgeGraph })));
 
-export function LearningWorkspace({ progress, onOpenChallenge, onOpenStudyTarget }) {
-  const [focusId, setFocusId] = useState(null);
+export function LearningWorkspace({ progress, onOpenChallenge, onOpenStudyTarget, initialFocusId = null }) {
+  // 支持从别处（考研真题的「知识点串联」）带着目标知识点进来并直接定位
+  const [focusId, setFocusId] = useState(initialFocusId ?? null);
   return (
     <section className="learning-workspace" aria-label="课程知识图谱">
       <header className="learning-workspace-head">

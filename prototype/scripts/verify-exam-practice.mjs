@@ -147,14 +147,68 @@ try {
   }
 
   /* ---------- 错题强化 ---------- */
+  // 注意：快捷入口现在是「做题记录 / 真题原卷 / 试题收藏 / 知识点串联」，
+  // 错题强化改从做题记录页进入，所以这里不能再按下标点第 3 块。
   await view.locator(".ep-back").first().click();
   await page.waitForTimeout(1200);
-  await view.locator(".ep-quick button").nth(2).click();
+  await view.locator(".ep-quick button").filter({ hasText: "做题记录" }).click();
+  await page.waitForTimeout(1800);
+  const historyText = (await view.textContent()) ?? "";
+  check("做题记录页可用", /已练\s*\d+\s*题/.test(historyText), (historyText.match(/已练\s*\d+\s*题[^。]*/) ?? [""])[0].trim());
+
+  /* ---------- 收藏 ---------- */
+  // 从首页进入「开始练题」，收藏当前题，再回收藏夹确认能复习。
+  // 先重置为「未收藏」：脚本要可重复运行，不能依赖上一次留下的状态。
+  await view.locator(".ep-back").first().click();
+  await page.waitForTimeout(1200);
+  await view.getByRole("button", { name: "开始练题" }).click();
   await page.waitForTimeout(2200);
-  const wrongText = (await view.textContent()) ?? "";
-  const wrongEmpty = /目前没有错题/.test(wrongText);
-  const wrongHasStem = await view.locator(".ep-stem").count() > 0;
-  check("错题强化可用（有错题则出题，无错题则提示）", wrongEmpty || wrongHasStem, wrongEmpty ? "当前无错题" : "进入错题练习");
+  const star = view.locator(".ep-star");
+  check("答题页有收藏按钮", await star.count() === 1);
+  if ((await star.textContent() ?? "").includes("已收藏")) {
+    await star.click();
+    await page.waitForTimeout(1200);
+  }
+  const starBefore = (await star.textContent()) ?? "";
+  check("收藏按钮初始为未收藏（脚本已重置状态）", /收藏/.test(starBefore) && !/已收藏/.test(starBefore), starBefore.trim());
+  await star.click();
+  await page.waitForTimeout(1500);
+  const starAfter = (await star.textContent()) ?? "";
+  check("点收藏后变为已收藏", /已收藏/.test(starAfter) && (await star.getAttribute("aria-pressed")) === "true", starAfter.trim());
+
+  await view.locator(".ep-back").first().click();
+  await page.waitForTimeout(1500);
+  const favTile = view.locator(".ep-quick button").filter({ hasText: "试题收藏" });
+  const favTileText = (await favTile.textContent()) ?? "";
+  check("首页收藏入口显示数量", /试题收藏/.test(favTileText) && /\d/.test(favTileText), favTileText.trim());
+  await favTile.click();
+  await page.waitForTimeout(2000);
+  const favScope = (await view.locator(".ep-scope").textContent().catch(() => "")) ?? "";
+  const favStem = (await view.locator(".ep-stem").textContent().catch(() => "")) ?? "";
+  check("收藏夹能打开并列出收藏的题", favScope.includes("试题收藏") && favStem.length > 8, `${favScope.trim()} | ${favStem.slice(0, 22)}`);
+
+  /* ---------- 知识点串联（跳到知识库图谱） ---------- */
+  const kpChip = view.locator("button.ep-chip.is-point");
+  const hasKpChip = await kpChip.count() > 0;
+  check("知识点胶囊可点（用于跳转图谱）", hasKpChip);
+  if (hasKpChip) {
+    const kpText = ((await kpChip.first().textContent()) ?? "").replace("↗", "").trim();
+    await kpChip.first().click();
+    await page.waitForTimeout(3000);
+    const landed = await page.evaluate(() => {
+      const ws = document.querySelector(".learning-workspace");
+      // 图谱用 SVG 渲染，选中节点是带了 aria-pressed/aria-selected 的 <g>
+      const selected = [...document.querySelectorAll("[aria-pressed='true'], [aria-selected='true']")]
+        .map((el) => (el.textContent ?? "").trim())
+        .filter(Boolean);
+      return { hasGraph: Boolean(ws), header: document.querySelector(".learning-workspace h2")?.textContent?.trim() ?? "", selected };
+    });
+    check("跳到知识库并打开课程知识图谱", landed.hasGraph, landed.header);
+    check("目标知识点来自真题", kpText.length > 1, kpText);
+    // 关键：不只是"跳到了图谱页"，而是真的定位/高亮到了那道题的知识点
+    check("图谱中已选中该知识点", landed.selected.some((text) => text.includes(kpText)),
+      `期望「${kpText}」，实际选中：${landed.selected.join(" / ") || "(无)"}`);
+  }
 
   check("全过程无脚本异常", errors.length === 0, errors.slice(0, 2).join(" | "));
   await browser.close();

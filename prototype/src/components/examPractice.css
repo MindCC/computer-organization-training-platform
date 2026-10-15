@@ -109,7 +109,14 @@
 .ep-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 14px; }
 .ep-chip { padding: 4px 11px; border-radius: 999px; background: #e8f1ff; color: #2f5fa8; font-size: 12px; }
 .ep-chip.is-point { background: #f1ecff; color: #5b3fa8; }
+/* 知识点可点：点了就在知识图谱里定位（「知识点串联」的落点） */
+button.ep-chip { border: 1px solid transparent; cursor: pointer; font: inherit; font-size: 12px; }
+button.ep-chip:hover { border-color: #c9b6f0; background: #e9e0fd; }
 .ep-origin { color: #93a3b8; font-size: 12px; }
+/* 收藏按钮 */
+.ep-star { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 5px 12px; border: 1px solid #dbe4ef; border-radius: 999px; background: #fff; color: #64748b; font: 600 12.5px system-ui, sans-serif; cursor: pointer; }
+.ep-star:hover { border-color: #f5c451; color: #b45309; background: #fffdf5; }
+.ep-star[aria-pressed="true"] { border-color: #f5c451; background: #fff7e6; color: #b45309; }
 .ep-stem { font: 600 17px/1.9 system-ui, sans-serif; color: #14213d; margin: 0 0 18px; }
 .ep-options { display: grid; gap: 10px; margin-bottom: 18px; }
 .ep-options button { padding: 13px 16px; border: 1px solid #dbe4ef; border-radius: 12px; background: #fff; text-align: left; font: 14.5px/1.6 system-ui, sans-serif; color: #27364d; cursor: pointer; }

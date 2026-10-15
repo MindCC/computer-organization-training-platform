@@ -62,10 +62,12 @@ function formatKbDate(createdAt) {
  * 知识库（LLMWiki 式）：上传文件 → 系统解析正文 → 分块 → 全文索引 → 自动分析，
  * 支持全文检索与摘要/要点/关键词查看。组件自管数据（App 传入的旧笔记 props 一律忽略）。
  */
-export function NotesPage({userId, role, progress = {}, onOpenChallenge, onOpenStudyTarget}) {
+export function NotesPage({userId, role, initialFocusId = null, progress = {}, onOpenChallenge, onOpenStudyTarget}) {
   // 历年真题卷只有教师需要：提取出的题目要进教师题库
   const isTeacher = role === 'teacher';
   const [mode, setMode] = useState(() => {
+    // 带着知识点进来（考研真题 →「知识点串联」）时直接打开图谱，否则沿用上次的记忆
+    if (initialFocusId) return 'graph';
     try { return window.sessionStorage.getItem(`zcyl:knowledge-mode:${userId}`) === 'graph' ? 'graph' : 'files'; } catch { return 'files'; }
   });
   useEffect(() => {
@@ -289,7 +291,7 @@ export function NotesPage({userId, role, progress = {}, onOpenChallenge, onOpenS
       <div className="kb-vault-main">
         <header className="kb-workspace-tabs"><button type="button" className="kb-sidebar-toggle" aria-label={sidebarOpen ? "收起文件侧栏" : "展开文件侧栏"} aria-expanded={sidebarOpen} aria-controls="kb-file-sidebar" onClick={() => setSidebarOpen(value => !value)}><SidebarSimple size={19} /></button><div className="kb-active-tab"><FileText size={16} /><span>{mode === 'graph' ? '课程知识图谱' : mode === 'mindmap' ? '思维画板' : mode === "upload" ? "导入资料" : mode === "search" ? "搜索知识库" : activeDocument?.title ?? "知识库"}</span></div><span className="kb-workspace-hint">个人学习空间</span></header>
         <div className="kb-workspace-content">
-      {mode === 'graph' ? <LearningWorkspace progress={progress} onOpenChallenge={onOpenChallenge} onOpenStudyTarget={onOpenStudyTarget} /> : null}
+      {mode === 'graph' ? <LearningWorkspace progress={progress} onOpenChallenge={onOpenChallenge} onOpenStudyTarget={onOpenStudyTarget} initialFocusId={initialFocusId} /> : null}
       {mode === 'mindmap' ? <MindMapBoard userId={userId} initialText={mindMapSeed} /> : null}
 
       {isTeacher ? <ExamPaperShelf /> : null}

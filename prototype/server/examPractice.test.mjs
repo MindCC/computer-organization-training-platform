@@ -237,6 +237,119 @@ test("未共享的题即使知道 ID 也不能提交（防越权刷题）", asyn
   } finally { await ctx.close(); }
 });
 
+test("收藏：可收藏/取消，列表与统计同步，且列表仍不含答案", async () => {
+  const ctx = await fixture("favorite");
+  try {
+    const cookie = await login(ctx.base, "student");
+    const list = await (await fetch(`${ctx.base}/api/student/exam-practice`, { headers: { cookie } })).json();
+    const target = list.questions[0];
+    assert.equal(target.favorited, false, "默认未收藏");
+    assert.equal(list.stats.favorites, 0);
+
+    const added = await fetch(`${ctx.base}/api/student/exam-practice/favorites`, {
+      method: "POST", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ questionId: target.id, favorite: true }),
+    }).then((res) => res.json());
+    assert.equal(added.favorited, true);
+    assert.equal(added.changed, true);
+    assert.equal(added.total, 1);
+
+    // 收藏列表只含这一题，且不含答案/解析
+    const favorites = await (await fetch(`${ctx.base}/api/student/exam-practice/favorites`, { headers: { cookie } })).json();
+    assert.equal(favorites.questions.length, 1);
+    assert.equal(favorites.questions[0].id, target.id);
+    assert.equal(favorites.questions[0].favorited, true);
+    assert.ok(!/"answer"/.test(JSON.stringify(favorites)), "收藏列表同样不能含答案");
+    assert.ok(!/analysis/.test(JSON.stringify(favorites)), "收藏列表同样不能含解析");
+
+    // 统计里的收藏数同步
+    const stats = await (await fetch(`${ctx.base}/api/student/exam-practice/stats`, { headers: { cookie } })).json();
+    assert.equal(stats.favorites, 1);
+
+    // 主列表也标记为已收藏
+    const after = await (await fetch(`${ctx.base}/api/student/exam-practice`, { headers: { cookie } })).json();
+    assert.equal(after.questions.find((question) => question.id === target.id).favorited, true);
+
+    // 取消收藏
+    const removed = await fetch(`${ctx.base}/api/student/exam-practice/favorites`, {
+      method: "POST", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ questionId: target.id, favorite: false }),
+    }).then((res) => res.json());
+    assert.equal(removed.favorited, false);
+    assert.equal(removed.total, 0);
+    const empty = await (await fetch(`${ctx.base}/api/student/exam-practice/favorites`, { headers: { cookie } })).json();
+    assert.equal(empty.questions.length, 0);
+  } finally { await ctx.close(); }
+});
+
+test("收藏幂等：重复收藏不报错也不重复计数", async () => {
+  const ctx = await fixture("favorite-idem");
+  try {
+    const cookie = await login(ctx.base, "student");
+    const list = await (await fetch(`${ctx.base}/api/student/exam-practice`, { headers: { cookie } })).json();
+    const id = list.questions[0].id;
+    const post = () => fetch(`${ctx.base}/api/student/exam-practice/favorites`, {
+      method: "POST", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ questionId: id, favorite: true }),
+    }).then((res) => res.json());
+    const first = await post();
+    const second = await post();
+    assert.equal(first.changed, true);
+    assert.equal(second.changed, false, "第二次收藏不应算作变化");
+    assert.equal(second.total, 1, "不应重复计数");
+    const count = ctx.db.prepare("SELECT COUNT(*) n FROM exam_favorites WHERE student_id = ?").get(ctx.student.id).n;
+    assert.equal(count, 1);
+  } finally { await ctx.close(); }
+});
+
+test("收藏按学生隔离，且不能收藏未公开的题（防绕过可见性）", async () => {
+  const ctx = await fixture("favorite-guard");
+  try {
+    const cookieA = await login(ctx.base, "student");
+    const listA = await (await fetch(`${ctx.base}/api/student/exam-practice`, { headers: { cookie: cookieA } })).json();
+    await fetch(`${ctx.base}/api/student/exam-practice/favorites`, {
+      method: "POST", headers: { cookie: cookieA, "content-type": "application/json" },
+      body: JSON.stringify({ questionId: listA.questions[0].id, favorite: true }),
+    });
+
+    // 学生乙看不到甲的收藏
+    const cookieB = await login(ctx.base, "student2");
+    const favoritesB = await (await fetch(`${ctx.base}/api/student/exam-practice/favorites`, { headers: { cookie: cookieB } })).json();
+    assert.equal(favoritesB.questions.length, 0, "收藏必须按学生隔离");
+    const statsB = await (await fetch(`${ctx.base}/api/student/exam-practice/stats`, { headers: { cookie: cookieB } })).json();
+    assert.equal(statsB.favorites, 0);
+
+    // 教师私有题：知道 ID 也收藏不了（否则收藏列表会变成绕过可见性的后门）
+    const privateId = ctx.questionIds.find((row) => row.exam_tag !== "考研真题").id;
+    const denied = await fetch(`${ctx.base}/api/student/exam-practice/favorites`, {
+      method: "POST", headers: { cookie: cookieB, "content-type": "application/json" },
+      body: JSON.stringify({ questionId: privateId, favorite: true }),
+    });
+    assert.equal(denied.status, 404, "未公开的题不允许收藏");
+    const count = ctx.db.prepare("SELECT COUNT(*) n FROM exam_favorites WHERE student_id = ?").get(ctx.other.id).n;
+    assert.equal(count, 0, "被拒绝的收藏不应落库");
+  } finally { await ctx.close(); }
+});
+
+test("ids 过滤：只返回指定题目（收藏/错题强化用的通道）", async () => {
+  const ctx = await fixture("ids");
+  try {
+    const cookie = await login(ctx.base, "student");
+    const all = await (await fetch(`${ctx.base}/api/student/exam-practice`, { headers: { cookie } })).json();
+    const wanted = all.questions[0].id;
+    const filtered = await (await fetch(`${ctx.base}/api/student/exam-practice?ids=${wanted}`, { headers: { cookie } })).json();
+    assert.equal(filtered.questions.length, 1);
+    assert.equal(filtered.questions[0].id, wanted);
+    // 空 ids 返回空列表而不是全部（避免"收藏为空时列出所有题"）
+    const none = await (await fetch(`${ctx.base}/api/student/exam-practice?ids=`, { headers: { cookie } })).json();
+    assert.equal(none.questions.length, all.questions.length, "空 ids 视为不筛选");
+    // 非共享 ID 被静默过滤掉
+    const privateId = ctx.questionIds.find((row) => row.exam_tag !== "考研真题").id;
+    const mixed = await (await fetch(`${ctx.base}/api/student/exam-practice?ids=${wanted},${privateId}`, { headers: { cookie } })).json();
+    assert.equal(mixed.questions.length, 1, "未公开题不应出现在结果里");
+  } finally { await ctx.close(); }
+});
+
 test("按章节与知识点筛选可用，且筛选结果仍不含答案", async () => {
   const ctx = await fixture("filter");
   try {

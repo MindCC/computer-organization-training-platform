@@ -216,6 +216,12 @@ export const api = {
     return apiRequest(`/api/student/exam-practice${query ? `?${query}` : ""}`);
   },
   submitExamAnswer: (payload) => apiRequest("/api/student/exam-practice/answers", { method: "POST", body: JSON.stringify(payload) }),
+  /** 学生收藏的真题（含题面，不含答案） */
+  examFavorites: () => apiRequest("/api/student/exam-practice/favorites"),
+  /** 收藏 / 取消收藏一题 */
+  toggleExamFavorite: (questionId, favorite) => apiRequest("/api/student/exam-practice/favorites", {
+    method: "POST", body: JSON.stringify({ questionId, favorite }),
+  }),
   /** 历年真题原卷（学生只读浏览） */
   examPapers: () => apiRequest("/api/student/knowledge/exam-papers"),
   examPaper: (documentId) => apiRequest(`/api/student/knowledge/exam-papers/${documentId}`),

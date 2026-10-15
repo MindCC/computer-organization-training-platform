@@ -518,6 +518,8 @@ export function App() {
   const pendingDestinationRef = useRef(null);
   const [demoId, setDemoId] = useState(() => new URLSearchParams(window.location.search).get("demo"));
   const [activeView, setActiveView] = useState(demoId ? "demo" : "home");
+  // 知识点串联：从「考研真题」跳到知识库时携带的目标知识点
+  const [knowledgeFocusId, setKnowledgeFocusId] = useState(null);
   const [teacherWorkspace, setTeacherWorkspace] = useState('tasks');
   const [studyTarget, setStudyTarget] = useState(null);
   const [teacherTaskContext,setTeacherTaskContext]=useState(null);
@@ -886,7 +888,10 @@ export function App() {
     clearViewSession();
   }
 
-  function changeView(view) {
+  function changeView(view, options = {}) {
+    // 2026-10-15 知识点串联：允许带着一个知识点跳到知识库图谱并定位它
+    if (view === 'notes' && options.focusKnowledgePointId) setKnowledgeFocusId(options.focusKnowledgePointId);
+    else if (view !== 'notes') setKnowledgeFocusId(null);
     if(view!=='lab')setTeacherTaskContext(null);
     const destinationLabel = navGroups.flatMap(group => group.items).find(item => item.id === view)?.label;
     if(view === 'teacher-assignments' || view === 'question-bank') {
@@ -1177,8 +1182,8 @@ export function App() {
               </Suspense>
             </ErrorBoundary>
           ) : null}
-          {activeView === "notes" ? <NotesPage key={auth.user?.id} userId={auth.user?.id} role={auth.user?.role} progress={progress} onOpenChallenge={navigateToChallenge} onOpenStudyTarget={openStudyTarget} /> : null}
-          {activeView === "exam-practice" ? <ExamPracticePage onOpenChallenge={navigateToChallenge} /> : null}
+          {activeView === "notes" ? <NotesPage key={auth.user?.id} userId={auth.user?.id} role={auth.user?.role} initialFocusId={knowledgeFocusId} progress={progress} onOpenChallenge={navigateToChallenge} onOpenStudyTarget={openStudyTarget} /> : null}
+          {activeView === "exam-practice" ? <ExamPracticePage onOpenChallenge={navigateToChallenge} onOpenKnowledgePoint={(kpId) => changeView('notes', { focusKnowledgePointId: kpId })} /> : null}
           {activeView === "assignments" ? <StudentAssignments key={`${auth.user?.id}:${JSON.stringify(studyTarget)}`} userId={auth.user?.id} practiceOnly={auth.user?.role === 'teacher'} destination={studyTarget} progress={progress} navigateToChallenge={navigateToChallenge} onOpenMistakes={() => changeView("mistakes")} onOpenLearning={() => changeView('notes')} /> : null}
           {/* 互动演示只渲染演示 hub：AI讲演有自己的入口与视图，不能同屏叠加。 */}
           {activeView === "courseware" ? <CoursewareView key={auth.user?.id??'guest'} navigateToChallenge={navigateToChallenge} auth={auth} teacherClasses={teacherClasses} selectedTeacherClassId={selectedTeacherClassId} onSelectTeacherClass={setSelectedTeacherClassId} /> : null}

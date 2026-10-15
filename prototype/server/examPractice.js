@@ -76,6 +76,14 @@ export function createExamPracticeService({ db }) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const existingByClientStmt = db.prepare("SELECT * FROM exam_practice_attempts WHERE student_id = ? AND client_submission_id = ?");
+  const favoritesStmt = db.prepare("SELECT question_id FROM exam_favorites WHERE student_id = ?");
+  const addFavoriteStmt = db.prepare("INSERT OR IGNORE INTO exam_favorites (student_id, question_id) VALUES (?, ?)");
+  const removeFavoriteStmt = db.prepare("DELETE FROM exam_favorites WHERE student_id = ? AND question_id = ?");
+
+  /** 该学生已收藏的题目 ID 集合。 */
+  function favoriteSetOf(studentId) {
+    return new Set(favoritesStmt.all(studentId).map((row) => row.question_id));
+  }
 
   /** 学生当前状态：每题的最新作答 + 统计（章节 / 知识点）。 */
   function stateOf(studentId) {
@@ -146,6 +154,7 @@ export function createExamPracticeService({ db }) {
       wrong,
       accuracy: latest.size ? Number((correct / latest.size).toFixed(3)) : 0,
       streakDays: days.size,
+      favorites: favoriteSetOf(studentId).size,
       byChapter: [...byChapter.values()],
       byKnowledgePoint: [...byKnowledgePoint.values()],
       papers,
@@ -153,11 +162,20 @@ export function createExamPracticeService({ db }) {
   }
 
   return {
-    /** 列题：可选按章节/知识点/关键词过滤；永远不含答案。 */
-    list({ studentId, chapterId, knowledgePointId, keyword } = {}) {
+    /** 列题：可选按章节/知识点/关键词/指定题目 ID 过滤；永远不含答案。 */
+    list({ studentId, chapterId, knowledgePointId, keyword, ids } = {}) {
       const answered = stateOf(studentId);
+      const favoriteIds = favoriteSetOf(studentId);
       const chapterIds = new Set(COURSE_CHAPTERS.map((chapter) => chapter.id));
       let rows = sharedQuestionsStmt.all();
+      // 指定题目集合（收藏 / 错题强化）：上限 200，避免超长 IN 查询
+      const idFilter = Array.isArray(ids)
+        ? new Set(ids.map(Number).filter((value) => Number.isInteger(value) && value > 0).slice(0, 200))
+        : null;
+      if (idFilter) {
+        if (idFilter.size === 0) return { questions: [], stats: statOf(studentId) };
+        rows = rows.filter((row) => idFilter.has(row.id));
+      }
       if (chapterId && chapterIds.has(chapterId)) rows = rows.filter((row) => row.chapter_id === chapterId);
       if (knowledgePointId) rows = rows.filter((row) => row.knowledge_point_id === knowledgePointId);
       if (keyword) {
@@ -167,7 +185,10 @@ export function createExamPracticeService({ db }) {
       return {
         questions: rows.map((row) => {
           const attempt = answered.get(row.id);
-          return toStudentQuestion(row, attempt ? { correct: Boolean(attempt.correct), earned: attempt.earned, max: attempt.max_score } : null);
+          return {
+            ...toStudentQuestion(row, attempt ? { correct: Boolean(attempt.correct), earned: attempt.earned, max: attempt.max_score } : null),
+            favorited: favoriteIds.has(row.id),
+          };
         }),
         stats: statOf(studentId),
       };
@@ -224,6 +245,27 @@ export function createExamPracticeService({ db }) {
     stats({ studentId } = {}) {
       return statOf(studentId);
     },
+
+    /**
+     * 收藏 / 取消收藏。只允许收藏对当前学生可见的共享真题，
+     * 否则知道 ID 就能把教师私有题"收藏"进来，等于绕过可见性。
+     */
+    toggleFavorite({ studentId, questionId, favorite } = {}) {
+      const id = Number(questionId);
+      if (!Number.isInteger(id) || id <= 0) fail("题目 ID 无效");
+      if (!questionByIdStmt.get(id)) fail("题目不存在或未公开", 404);
+
+      const currently = favoriteSetOf(studentId).has(id);
+      const next = typeof favorite === "boolean" ? favorite : !currently;
+      if (next) addFavoriteStmt.run(studentId, id);
+      else removeFavoriteStmt.run(studentId, id);
+      return { questionId: id, favorited: next, changed: next !== currently, total: favoriteSetOf(studentId).size };
+    },
+
+    /** 学生收藏的题（含题面，仍不含答案）。 */
+    favorites({ studentId } = {}) {
+      return this.list({ studentId, ids: [...favoriteSetOf(studentId)] });
+    },
   };
 }
 
@@ -261,11 +303,16 @@ export function createExamPracticeRouter({ db, requireRole, role = "student" }) 
   const send = (handler) => (req, res, next) => { try { handler(req, res); } catch (error) { next(error); } };
 
   router.get(`/${role}/exam-practice`, guard, send((req, res) => {
+    // ids 支持逗号分隔（收藏/错题强化用它只取指定题目）
+    const rawIds = typeof req.query.ids === "string" && req.query.ids
+      ? req.query.ids.split(",").map((value) => Number(value.trim())).filter((value) => Number.isInteger(value) && value > 0)
+      : null;
     res.json(service.list({
       studentId: req.user.id,
       chapterId: req.query.chapterId,
       knowledgePointId: req.query.knowledgePointId,
       keyword: req.query.keyword,
+      ids: rawIds,
     }));
   }));
 
@@ -276,6 +323,17 @@ export function createExamPracticeRouter({ db, requireRole, role = "student" }) 
 
   router.get(`/${role}/exam-practice/stats`, guard, send((req, res) => {
     res.json(service.stats({ studentId: req.user.id }));
+  }));
+
+  /** 收藏列表 */
+  router.get(`/${role}/exam-practice/favorites`, guard, send((req, res) => {
+    res.json(service.favorites({ studentId: req.user.id }));
+  }));
+
+  /** 收藏 / 取消收藏 */
+  router.post(`/${role}/exam-practice/favorites`, guard, send((req, res) => {
+    const { questionId, favorite } = req.body ?? {};
+    res.json(service.toggleFavorite({ studentId: req.user.id, questionId, favorite }));
   }));
 
   return router;

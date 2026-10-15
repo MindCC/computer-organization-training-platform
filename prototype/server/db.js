@@ -493,6 +493,17 @@ export function migrate(db) {
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_exam_practice_client ON exam_practice_attempts(student_id, client_submission_id) WHERE client_submission_id IS NOT NULL");
   // 记录题目来自哪份卷子，用于「真题套卷」按卷显示进度
   ensureColumn(db, 'exam_practice_attempts', 'document_id', "INTEGER");
+  // 试题收藏（2026-10-15，按刷题软件的高频功能补）：学生自己收藏要反复看的题。
+  // 只存引用，答案仍来自 question_bank 那一行，不存在副本漂移。
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS exam_favorites (
+      student_id INTEGER NOT NULL,
+      question_id INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (student_id, question_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_exam_favorites_student ON exam_favorites(student_id, created_at DESC);
+  `);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_submission_client ON demo_attempts(student_id, client_submission_id) WHERE client_submission_id IS NOT NULL');
   db.exec(`
     CREATE TABLE IF NOT EXISTS chapter_practice_attempts (
