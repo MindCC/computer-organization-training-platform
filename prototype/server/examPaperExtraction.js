@@ -34,30 +34,30 @@ const KNOWLEDGE_TERMS = Object.freeze({
   "concept-locality": ["局部性", "时间局部", "空间局部"],
   "concept-ram-rom": ["RAM", "ROM", "随机存取", "只读存储器"],
   "concept-sram-dram": ["SRAM", "DRAM", "刷新", "破坏性读出", "易失"],
-  "concept-memory-organization": ["片选", "地址译码", "位扩展", "字扩展", "存储容量"],
+  "concept-memory-organization": ["片选", "地址译码", "位扩展", "字扩展", "存储容量", "地址范围", "地址空间", "地址线", "占满", "连续低地址", "连续高地址", "多模块交叉", "交叉编址", "地址引脚"],
   "concept-memory-read-write": ["MAR", "MDR", "存取周期", "读周期", "建立时间"],
   "concept-storage-register": ["寄存器", "写使能", "触发器"],
   "concept-cache-mapping": ["Cache", "cache", "地址映像", "映射", "直接映射", "全相联", "组相联", "标记", "行号", "组号", "块内地址"],
   "concept-cache-policies": ["替换", "LRU", "FIFO", "写回", "写直达", "命中率", "缺失率", "命中"],
-  "concept-virtual-memory": ["虚拟存储", "虚拟内存", "页式", "页面", "页面大小", "页表", "虚页", "实页"],
+  "concept-virtual-memory": ["虚拟存储", "虚拟内存", "页式", "页面", "页面大小", "页表", "虚页", "实页", "虚拟存储管理", "页框", "存在位", "虚页号", "页内地址", "虚拟地址空间"],
   "concept-segmented-memory": ["段式", "段表", "段号"],
   "concept-segmented-paged-memory": ["段页式", "段页"],
-  "concept-tlb-translation": ["TLB", "快表", "地址转换", "逻辑地址", "物理地址", "有效地址"],
-  "concept-instruction-format": ["指令格式", "指令字长", "地址码", "一地址", "二地址", "三地址", "零地址"],
+  "concept-tlb-translation": ["TLB", "快表", "地址转换", "逻辑地址", "物理地址", "有效地址", "虚实地址转换", "页框号"],
+  "concept-instruction-format": ["指令格式", "指令字长", "地址码", "一地址", "二地址", "三地址", "零地址", "指令集", "ISA", "指令集体系结构", "指令类型", "指令字格式"],
   "concept-opcode-encoding": ["操作码", "扩展操作码", "变长操作码", "定长操作码", "译码"],
   "concept-instruction-addressing": ["指令寻址", "顺序寻址", "跳转", "PC"],
-  "concept-immediate-register-addressing": ["立即寻址", "寄存器寻址", "立即数"],
   "concept-direct-indirect-addressing": ["直接寻址", "间接寻址"],
   "concept-base-index-addressing": ["基址", "变址", "基址寄存器", "变址寄存器", "数组"],
   "concept-relative-addressing": ["相对寻址", "位移量", "偏移", "转移指令"],
   "concept-stack-addressing": ["堆栈", "栈", "入栈", "出栈", "零地址"],
+  "concept-immediate-register-addressing": ["立即寻址", "寄存器寻址", "立即数", "寻址方式", "寻址方式字段", "操作数的寻址方式"],
   "concept-instruction-types": ["指令类型", "数据传送", "算术运算指令", "操作数"],
   "concept-risc-cisc": ["RISC", "CISC", "Load/Store", "精简指令", "复杂指令"],
   "concept-cpu-registers": ["通用寄存器", "PSW", "状态字", "累加器"],
   "concept-instruction-cycle": ["指令周期", "取指", "译码", "执行阶段", "间址"],
   "concept-cpu-timing": ["机器周期", "时钟周期", "节拍", "主频", "时钟频率"],
-  "concept-cpu-datapath": ["数据通路", "总线通路", "单总线"],
-  "concept-hardwired-control": ["硬布线", "组合逻辑控制器", "微命令"],
+  "concept-cpu-datapath": ["数据通路", "总线通路", "单总线", "操作元件", "状态元件", "组合逻辑元件", "时序逻辑元件", "多路选择器", "MUX"],
+  "concept-hardwired-control": ["硬布线", "组合逻辑控制器", "微命令", "控制部件", "控制信号"],
   "concept-microprogrammed-control": ["微程序", "微指令", "控制存储器", "微地址"],
   "concept-branch-control": ["条件转移", "分支", "PC 选择", "标志位"],
   "concept-pipeline": ["流水线", "流水", "加速比", "吞吐率", "段数", "流水段"],
@@ -73,7 +73,18 @@ const KNOWLEDGE_TERMS = Object.freeze({
   "concept-unsigned-number": ["无符号数", "真值"],
   "concept-signed-representations": ["原码", "反码", "移码", "机器数", "符号位"],
   "concept-twos-complement": ["补码", "求补", "模"],
+  "concept-sram-dram": ["行缓冲", "内存条", "行缓冲区"],
+  "concept-bus-bandwidth": ["总线宽度", "总线带宽", "总线时钟", "存储总线", "总线传输", "突发传送"],
+  "concept-programmed-io": ["查询方式", "程序查询", "条件传送"],
+  "concept-interrupt-mechanism": ["中断请求", "中断响应", "异常", "中断结束信号", "开中断", "中断控制器"],
+  "concept-interrupt-service": ["中断服务程序", "中断处理", "中断方式", "保存现场"],
+  "concept-dma-transfer": ["DMA", "周期挪用", "总线请求", "DMA 控制器", "DMA 方式", "DMA 传送", "数据缓冲区", "缓冲区"],
+  "concept-io-mode-selection": ["字符型设备", "高速设备", "SSD", "网络适配器", "适用", "键盘", "针式打印机"],
+  "concept-peripheral-classes": ["磁盘", "磁道", "扇区", "盘片", "寻道", "柱面"],
 });
+
+/** 题干里几乎必现、没有区分度的词：命中它们不代表归属该知识点。 */
+const TERM_STOPWORDS = new Set(["CPU", "计算机"]);
 
 /** 去重后的检索词（标题分词 + 关键词表），供分类与知识点猜测共用。 */
 function searchTermsOf(point) {
@@ -81,7 +92,7 @@ function searchTermsOf(point) {
     .flatMap((term) => String(term).split(/[、，,／/与和\s]+/))
     .map((term) => term.trim());
   const fromTable = KNOWLEDGE_TERMS[point.id] ?? [];
-  return [...new Set([...fromTitle, ...fromTable])].filter((term) => term.length >= 2);
+  return [...new Set([...fromTitle, ...fromTable])].filter((term) => term.length >= 2 && !TERM_STOPWORDS.has(term));
 }
 
 /** 全角字母转半角，统一选项标识。 */
@@ -105,57 +116,70 @@ function isChoiceStem(stem) {
 }
 
 /**
+ * 流式题目解析器：题块可以跨越多次 feed（知识库分块边界），
+ * 未闭合的题块会延续到下一段文本，避免「题干在上一个分块、答案在下一个分块」时丢答案。
+ */
+function createQuestionParser() {
+  const blocks = [];
+  let current = null;
+  return {
+    feed(text, chunkMeta = null) {
+      for (const rawLine of String(text ?? "").split(/\r?\n/)) {
+        const line = rawLine.trimEnd();
+        if (!line.trim()) continue;
+        if (SECTION_TITLE.test(line)) continue;
+
+        const stemMatch = line.match(STEM_START);
+        // 题号后面必须还有内容，否则可能是页码之类
+        if (stemMatch && cleanStem(line.slice(stemMatch[0].length)).length >= 2) {
+          if (current) blocks.push(current);
+          current = { number: Number(stemMatch[1]), stem: cleanStem(line.slice(stemMatch[0].length)), options: [], answer: "", analysis: "", pageNo: null, chunkMeta };
+          continue;
+        }
+        if (!current) continue;
+
+        const optionMatch = line.match(OPTION_START);
+        if (optionMatch) {
+          current.options.push({ letter: normalizeLetter(optionMatch[1]), text: optionMatch[2].trim() });
+          continue;
+        }
+        const answerMatch = line.match(ANSWER_LINE);
+        if (answerMatch) {
+          current.answer = (current.answer ? current.answer + " " : "") + answerMatch[1].trim();
+          continue;
+        }
+        const analysisMatch = line.match(ANALYSIS_LINE);
+        if (analysisMatch) {
+          current.analysis = (current.analysis ? current.analysis + " " : "") + analysisMatch[1].trim();
+          continue;
+        }
+        // 续行：有选项则并入最后一个选项，否则并入题干
+        if (current.options.length) {
+          const last = current.options[current.options.length - 1];
+          last.text = `${last.text} ${line.trim()}`.trim();
+        } else if (current.answer && !current.analysis) {
+          // 答案之后的正文多半是解析
+          current.analysis = `${current.analysis} ${line.trim()}`.trim();
+        } else {
+          current.stem = `${current.stem} ${line.trim()}`.trim();
+        }
+      }
+    },
+    flush() {
+      if (current) { blocks.push(current); current = null; }
+      return blocks.splice(0, blocks.length);
+    },
+  };
+}
+
+/**
  * 把一段文本切成候选题目。
  * @returns {Array<{number, stem, options, answer, analysis, type, needsReview, issues}>}
  */
 export function parseQuestionsFromText(text) {
-  const lines = String(text ?? "").split(/\r?\n/);
-  const blocks = [];
-  let current = null;
-
-  for (const rawLine of lines) {
-    const line = rawLine.trimEnd();
-    if (!line.trim()) continue;
-    if (SECTION_TITLE.test(line)) continue;
-
-    const stemMatch = line.match(STEM_START);
-    // 题号后面必须还有内容，否则可能是页码之类
-    if (stemMatch && cleanStem(line.slice(stemMatch[0].length)).length >= 2) {
-      if (current) blocks.push(current);
-      current = { number: Number(stemMatch[1]), stem: cleanStem(line.slice(stemMatch[0].length)), options: [], answer: "", analysis: "", pageNo: null };
-      continue;
-    }
-    if (!current) continue;
-
-    const optionMatch = line.match(OPTION_START);
-    if (optionMatch) {
-      current.options.push({ letter: normalizeLetter(optionMatch[1]), text: optionMatch[2].trim() });
-      continue;
-    }
-    const answerMatch = line.match(ANSWER_LINE);
-    if (answerMatch) {
-      current.answer = (current.answer ? current.answer + " " : "") + answerMatch[1].trim();
-      continue;
-    }
-    const analysisMatch = line.match(ANALYSIS_LINE);
-    if (analysisMatch) {
-      current.analysis = (current.analysis ? current.analysis + " " : "") + analysisMatch[1].trim();
-      continue;
-    }
-    // 续行：有选项则并入最后一个选项，否则并入题干
-    if (current.options.length) {
-      const last = current.options[current.options.length - 1];
-      last.text = `${last.text} ${line.trim()}`.trim();
-    } else if (current.answer && !current.analysis) {
-      // 答案之后的正文多半是解析
-      current.analysis = `${current.analysis} ${line.trim()}`.trim();
-    } else {
-      current.stem = `${current.stem} ${line.trim()}`.trim();
-    }
-  }
-  if (current) blocks.push(current);
-
-  return blocks.map(finalizeBlock);
+  const parser = createQuestionParser();
+  parser.feed(text);
+  return parser.flush().map(finalizeBlock);
 }
 
 function finalizeBlock(block) {
@@ -212,16 +236,24 @@ export function classifyChapter(text) {
   const hits = [];
   for (const chapter of COURSE_CHAPTERS) {
     let count = 0;
+    let score = 0;
     const matched = [];
     for (const point of knowledgePointsByChapter(chapter.id)) {
+      let hit = null;
+      let longest = 0;
       for (const term of searchTermsOf(point)) {
-        if (source.includes(term)) { count += 1; matched.push(term); break; }
+        if (source.includes(term)) {
+          if (!hit) hit = term;
+          if (term.length > longest) longest = term.length;
+        }
       }
+      if (hit) { count += 1; matched.push(hit); score += longest; }
     }
-    if (count > 0) hits.push({ chapterId: chapter.id, count, matched: matched.slice(0, 4) });
+    if (count > 0) hits.push({ chapterId: chapter.id, count, score, matched: matched.slice(0, 4) });
   }
 
-  hits.sort((a, b) => b.count - a.count || String(a.chapterId).localeCompare(String(b.chapterId)));
+  // 命中知识点数优先；并列时命中最长检索词更具体的一方（「中断结束信号」应胜过「硬件」）。
+  hits.sort((a, b) => b.count - a.count || b.score - a.score || String(a.chapterId).localeCompare(String(b.chapterId)));
   if (hits.length === 0) return { chapterId: null, confidence: 0, hits: [] };
   const top = hits[0];
   const second = hits[1]?.count ?? 0;
@@ -253,26 +285,32 @@ export function guessKnowledgePoint(chapterId, text) {
  */
 export function extractPaperQuestions(chunks, meta = {}) {
   const candidates = [];
+  // 单一流式解析器贯穿所有分块：题块跨分块时答案与解析不再丢失，
+  // 溯源记录题目「开始」的分块（跨块题的页码以开始页为准）。
+  const parser = createQuestionParser();
   for (const chunk of chunks ?? []) {
-    for (const parsed of parseQuestionsFromText(chunk.content)) {
-      const classification = classifyChapter(`${parsed.stem} ${parsed.options.join(" ")}`);
-      const knowledgePointId = guessKnowledgePoint(classification.chapterId, `${parsed.stem} ${parsed.options.join(" ")}`);
-      const candidate = {
-        ...parsed,
-        chapterId: classification.chapterId,
-        chapterConfidence: classification.confidence,
-        chapterHits: classification.hits.slice(0, 3),
-        knowledgePointId,
-        documentId: meta.documentId ?? null,
-        documentTitle: meta.title ?? "",
-        paperYear: meta.paperYear ?? null,
-        chunkIndex: chunk.index,
-        pageNo: chunk.pageNo ?? null,
-      };
-      // 出处随候选一起生成：入库时直接使用，教师也能在复核列表里看到溯源信息
-      candidate.origin = originTextFor(candidate);
-      candidates.push(candidate);
-    }
+    parser.feed(chunk.content, { index: chunk.index, pageNo: chunk.pageNo ?? null });
+  }
+  for (const block of parser.flush()) {
+    const chunkMeta = block.chunkMeta;
+    const parsed = finalizeBlock(block);
+    const classification = classifyChapter(`${parsed.stem} ${parsed.options.join(" ")}`);
+    const knowledgePointId = guessKnowledgePoint(classification.chapterId, `${parsed.stem} ${parsed.options.join(" ")}`);
+    const candidate = {
+      ...parsed,
+      chapterId: classification.chapterId,
+      chapterConfidence: classification.confidence,
+      chapterHits: classification.hits.slice(0, 3),
+      knowledgePointId,
+      documentId: meta.documentId ?? null,
+      documentTitle: meta.title ?? "",
+      paperYear: meta.paperYear ?? null,
+      chunkIndex: chunkMeta?.index ?? null,
+      pageNo: chunkMeta?.pageNo ?? null,
+    };
+    // 出处随候选一起生成：入库时直接使用，教师也能在复核列表里看到溯源信息
+    candidate.origin = originTextFor(candidate);
+    candidates.push(candidate);
   }
   return candidates;
 }

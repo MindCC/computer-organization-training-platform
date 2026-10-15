@@ -135,6 +135,24 @@ test("整卷提取：候选带页码、块序号、章节与知识点，可直�
   assert.ok(page1.length >= 1, "应保留页码用于溯源");
 });
 
+test("跨分块题块不丢答案：题干在上一块、选项与答案在下一块时仍完整提取", () => {
+  const chunks = [
+    { index: 0, pageNo: 1, content: "12. 跨块题：下列说法正确的是（ ）。\nA. 甲\nB. 乙" },
+    { index: 1, pageNo: 2, content: "C. 丙\nD. 丁\n答案：B\n解析：跨块解析。\n13. 下一题：补码的英文是（ ）。\nA. One\nB. Two\nC. Three\nD. Four\n答案：B\n解析：第二题解析。" },
+  ];
+  const candidates = extractPaperQuestions(chunks, { documentId: 9, title: "跨块卷" });
+  assert.equal(candidates.length, 2, `应提取 2 题，实际 ${candidates.length}`);
+  const [first, second] = candidates;
+  assert.equal(first.number, 12);
+  assert.equal(first.needsReview, false, `跨块题不应丢答案：${first.issues.join("；")}`);
+  assert.equal(first.answer, "乙");
+  assert.equal(first.analysis, "跨块解析。");
+  assert.equal(first.pageNo, 1, "溯源记录题目开始的分块页码");
+  assert.equal(second.number, 13);
+  assert.equal(second.needsReview, false);
+  assert.equal(second.pageNo, 2);
+});
+
 test("出处文本包含年份、题号与页码，格式稳定", () => {
   const origin = originTextFor({ paperYear: 2023, number: 3, pageNo: 2, documentTitle: "2023 年真题卷" });
   assert.equal(origin, "历年真题·2023 年卷·第 3 题·第 2 页");
