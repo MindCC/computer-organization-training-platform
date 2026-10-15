@@ -205,6 +205,17 @@ export function ExamPracticePage({ onOpenChallenge, onOpenKnowledgePoint }) {
     points: knowledgePointsByChapter(chapter.id),
   })).filter((group) => group.points.length), []);
 
+  /** 每个章节/知识点已有的真题数：专项练习要让学生看得出哪里「有题可练」。 */
+  const availability = useMemo(() => {
+    const byChapter = new Map();
+    const byPoint = new Map();
+    for (const question of questions) {
+      byChapter.set(question.chapterId, (byChapter.get(question.chapterId) ?? 0) + 1);
+      if (question.knowledgePointId) byPoint.set(question.knowledgePointId, (byPoint.get(question.knowledgePointId) ?? 0) + 1);
+    }
+    return { byChapter, byPoint };
+  }, [questions]);
+
   const statOfPoint = (pointId) => (stats?.byKnowledgePoint ?? []).find((row) => row.knowledgePointId === pointId);
   const statOfChapter = (chapterId) => (stats?.byChapter ?? []).find((row) => row.chapterId === chapterId);
 
@@ -266,7 +277,7 @@ export function ExamPracticePage({ onOpenChallenge, onOpenKnowledgePoint }) {
           <div><strong>真题套卷</strong><small>历年汇总、按卷练习</small></div>
           <span className="ep-entry-mark"><FileText size={26} /></span>
         </button>
-        <button type="button" className="ep-entry is-topic" onClick={() => setView("topics")}>
+        <button type="button" className="ep-entry is-topic" onClick={() => load({}, "topics")}>
           <div><strong>专项练习</strong><small>按章节知识点强化</small></div>
           <span className="ep-entry-mark"><Target size={26} /></span>
         </button>
@@ -339,35 +350,40 @@ export function ExamPracticePage({ onOpenChallenge, onOpenKnowledgePoint }) {
 
   /* ---------------- 专项练习 ---------------- */
   if (view === "topics") {
+    const totalAvailable = stats?.totalAvailable ?? questions.length;
     return <div className="ep" data-testid="exam-practice">
       <button type="button" className="ep-back" onClick={backHome}><ArrowLeft size={16} />返回</button>
       <h1 className="ep-title">专项练习</h1>
-      <p className="ep-subtitle">按章节展开，选一个知识点强化。进度只统计你已练过的题。</p>
+      <p className="ep-subtitle">按章节展开，选一个知识点强化。每个知识点标注已有真题数，灰色表示该知识点暂时没有题目。共 {totalAvailable} 题。</p>
       <div className="ep-topics">
         {topicGroups.map((group) => {
           const open = openGroups.has(group.chapterId);
           const chapterStat = statOfChapter(group.chapterId);
+          const total = availability.byChapter.get(group.chapterId) ?? 0;
           const doneCount = chapterStat?.answered ?? 0;
           const rightCount = chapterStat?.correct ?? 0;
-          return <section key={group.chapterId} className="section-panel ep-group">
+          const groupMeta = total === 0 ? "暂无题目" : doneCount ? `共 ${total} 题 · 已练 ${doneCount} · 正确 ${rightCount}` : `共 ${total} 题 · 未练`;
+          return <section key={group.chapterId} className={`section-panel ep-group${total === 0 ? " is-empty" : ""}`}>
             <button type="button" className="ep-group-toggle" onClick={() => toggleGroup(group.chapterId)} aria-expanded={open}>
               <span className="ep-group-name">{group.title}</span>
-              <span className="ep-group-meta">{doneCount ? `${doneCount} 题已练 · 正确 ${rightCount}` : "尚未练习"}</span>
+              <span className="ep-group-meta" data-testid="ep-group-meta">{groupMeta}</span>
               <CaretDown size={16} className={open ? "is-open" : ""} />
             </button>
             {open ? <ul className="ep-rows">
               {group.points.map((point) => {
                 const stat = statOfPoint(point.id);
+                const total2 = availability.byPoint.get(point.id) ?? 0;
                 const done = stat?.answered ?? 0;
                 const accuracy = done ? Math.round((stat.correct / done) * 100) : 0;
+                const empty = total2 === 0;
                 return <li key={`${group.chapterId}:${point.id}`}>
-                  <button type="button" onClick={() => startTopic(point, group.chapterId)}>
+                  <button type="button" disabled={empty} className={empty ? "is-empty" : ""} onClick={() => startTopic(point, group.chapterId)}>
                     <span className="ep-row-main">
                       <strong>{point.title}</strong>
                       {done ? <span className="ep-row-bar is-thin"><i style={{ width: `${accuracy}%` }} /></span> : null}
-                      <small>{done ? `已练 ${done} 题 · 正确率 ${accuracy}%` : "未练过 · 点击开始"}</small>
+                      <small>{empty ? "该知识点暂无真题" : done ? `共 ${total2} 题 · 已练 ${done} · 正确率 ${accuracy}%` : `共 ${total2} 题 · 未练过 · 点击开始`}</small>
                     </span>
-                    <span className={`ep-row-tag ${done ? "is-doing" : ""}`}>{done ? "继续" : "待练习"}</span>
+                    <span className={`ep-row-tag ${done ? "is-doing" : ""}${empty ? " is-empty" : ""}`}>{empty ? "无题" : done ? "继续" : "待练习"}</span>
                     <ArrowRight size={16} className="ep-row-arrow" />
                   </button>
                 </li>;

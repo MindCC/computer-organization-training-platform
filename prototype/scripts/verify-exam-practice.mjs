@@ -85,16 +85,24 @@ try {
   check("专项练习按章节分组", groupCount >= 5, `${groupCount} 个章节组`);
   const groupTitle = (await topicGroups.first().locator(".ep-group-name").textContent()) ?? "";
   check("分组标题是章节名", /第.章/.test(groupTitle), groupTitle);
+  // 每个章节组要标出已有真题数，学生看得出哪里「有题可练」
+  const groupMeta = (await topicGroups.first().locator('[data-testid="ep-group-meta"]').textContent()) ?? "";
+  check("章节组显示已有题目数量", /共 \d+ 题/.test(groupMeta), groupMeta);
+  const allMeta = await topicGroups.locator('[data-testid="ep-group-meta"]').allTextContents();
+  check("无题章节组显示「暂无题目」", allMeta.some((text) => /暂无题目/.test(text)), allMeta.filter((text) => /暂无题目/.test(text)).join(" | "));
   // 展开第一组，应出现知识点行
   await topicGroups.first().locator(".ep-group-toggle").click();
   await page.waitForTimeout(700);
   const pointRows = await topicGroups.first().locator(".ep-rows li").count();
   check("展开后列出该章知识点", pointRows > 0, `${pointRows} 个`);
-  const pointTag = (await topicGroups.first().locator(".ep-row-tag").first().textContent()) ?? "";
-  check("知识点显示「待练习」或「继续」状态", /待练习|继续/.test(pointTag), pointTag);
+  const rowTexts = await topicGroups.first().locator(".ep-rows li").allTextContents();
+  check("知识点行显示已有题目数量", rowTexts.some((text) => /共 \d+ 题/.test(text)), rowTexts.find((text) => /共 \d+ 题/.test(text))?.slice(0, 40) ?? "");
+  check("无题知识点标记「无题」且不可点", rowTexts.some((text) => /无题/.test(text)) && (await topicGroups.first().locator(".ep-rows li button.is-empty").count()) > 0,
+    `${await topicGroups.first().locator(".ep-rows li button.is-empty").count()} 行不可点`);
 
-  // 进入某个知识点的练习
-  await topicGroups.first().locator(".ep-rows li button").first().click();
+  // 进入第一个「有题」知识点的练习
+  const practicable = topicGroups.first().locator(".ep-rows li button:not(.is-empty)").first();
+  await practicable.click();
   await page.waitForTimeout(2200);
   const stem = (await view.locator(".ep-stem").textContent().catch(() => "")) ?? "";
   if (stem) {

@@ -65,6 +65,7 @@ const allowedVerifiers = new Set([
   "scripts/verify-completion.mjs",
   "scripts/verify-mistakes.mjs",
   "scripts/verify-mistake-photo.mjs",
+  "scripts/verify-exam-practice.mjs",
   "scripts/verify-overview-exploration.mjs",
   // 定向回归脚本：3D 中间键平移、总览自由探索、教师看板本轮修复
   "scripts/verify-middle-pan.mjs",
@@ -171,6 +172,14 @@ try {
       },
     });
     if (await waitForExit(demoSeed) !== 0) throw new Error("Demo classroom seed failed");
+  }
+
+  // 考研真题刷题页回归：在隔离库中走真实导入管线铺 2022/2023 真题卷
+  if (verifier === 'scripts/verify-exam-practice.mjs') {
+    const examSeed = run(process.execPath, ["scripts/import-408-papers.mjs"], {
+      env: { DATABASE_PATH: databasePath },
+    });
+    if (await waitForExit(examSeed) !== 0) throw new Error("408 exam paper seed failed");
   }
 
   // 拍照错题 UI 回归：在隔离库中铺一名学生和两条已归档的拍照错题

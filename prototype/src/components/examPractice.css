@@ -84,6 +84,12 @@
 .ep-row-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--ep-blue), var(--ep-violet)); }
 .ep-row-tag { flex: 0 0 auto; padding: 4px 11px; border-radius: 8px; background: #eef3fa; color: #7b8ba3; font-size: 12px; }
 .ep-row-tag.is-doing { background: #e8f1ff; color: #2f5fa8; }
+.ep-row-tag.is-empty { background: #f1f4f8; color: #a4b1c2; }
+/* 专项练习空态：没有题目的章节/知识点置灰且不可点，避免「看不出有没有题」 */
+.ep-group.is-empty .ep-group-name, .ep-group.is-empty .ep-group-meta { color: #a4b1c2; }
+.ep-rows > li > button.is-empty, .ep-rows > li > button.is-empty:hover { cursor: not-allowed; background: #f7f9fc; border-color: #eef2f7; opacity: .68; }
+.ep-rows > li > button.is-empty .ep-row-main strong { color: #93a2b6; }
+.ep-rows > li > button.is-empty .ep-row-arrow { color: #c3ceda; }
 .ep-row-arrow { flex: 0 0 auto; color: #a9b8cc; }
 .ep-empty { display: grid; gap: 10px; justify-items: start; }
 
