@@ -32,7 +32,7 @@ const owner = process.env.TEACHER_USERNAME
   ? db.prepare("SELECT * FROM users WHERE username = ? AND role = 'teacher'").get(process.env.TEACHER_USERNAME)
   : db.prepare("SELECT * FROM users WHERE role = 'teacher' AND (json_extract(profile_json, '$.demoAccount') IS NULL OR json_extract(profile_json, '$.demoAccount') = 0) ORDER BY id LIMIT 1").get();
 if (!owner) throw new Error("找不到教师账号，请先 seed:teacher 或用 TEACHER_USERNAME 指定");
-console.log(`导入归属：${owner.displayName}（${owner.username}）`);
+console.log(`导入归属：${owner.display_name ?? owner.displayName ?? owner.username}（${owner.username}）`);
 
 const repository = createKnowledgeRepository(db);
 const bank = createQuestionBankService({ db, env: process.env });
