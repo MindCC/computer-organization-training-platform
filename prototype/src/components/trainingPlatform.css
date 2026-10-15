@@ -7,5 +7,13 @@
 .training-chapters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}.training-chapter{min-width:0;background:#fff;border:1px solid #dce7ed;border-radius:16px;padding:20px}.training-chapter>header{display:flex;align-items:center;justify-content:space-between;gap:12px}.training-chapter h3{font-size:18px;margin:0}.training-chapter>header>span{color:#638078;font-size:13px;white-space:nowrap}.training-chapter>p{font-size:14px;line-height:1.7;color:#637b89;margin:12px 0 16px}
 .training-experiments{display:grid;gap:10px}.training-experiment{width:100%;min-width:0;display:flex;align-items:center;gap:12px;border:1px solid #e3ecef;background:#f8fbfc;border-radius:12px;padding:12px;text-align:left;color:inherit;cursor:pointer}.training-experiment:hover{border-color:#248d7e;background:#f0f9f5}.training-experiment:focus-visible{outline:3px solid #248d7e;outline-offset:2px}.training-experiment .experiment-thumbnail{width:72px;height:52px;object-fit:cover;flex-shrink:0;border-radius:8px}.training-experiment>span{min-width:0;flex:1;display:grid;gap:6px}.training-experiment strong{font-size:14px;line-height:1.5;overflow-wrap:anywhere}.training-experiment small{font-size:12px;color:#637b89}.training-experiment>svg{flex-shrink:0}.training-completed{color:#16846e}
 @media(max-width:760px){.training-chapters{grid-template-columns:1fr}.training-hardware{grid-template-columns:1fr;gap:18px;padding:20px}.training-hardware-image{max-width:360px}.training-heading h1{font-size:27px}.training-section-heading{align-items:flex-start}.training-section-heading>span{white-space:nowrap}.training-experiment .experiment-thumbnail{width:56px;height:44px}}
+.training-section-actions{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.training-collapse-all{white-space:nowrap}
+.training-chapter-toggle{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:0;margin:0;font:inherit;font-weight:inherit;color:inherit;cursor:pointer;text-align:left}
+.training-chapter-toggle svg{flex-shrink:0;color:#5b7a86}
+.training-chapter-toggle:hover,.training-chapter-toggle:hover svg{color:#248d7e}
+.training-chapter-toggle:focus-visible{outline:3px solid #248d7e;outline-offset:2px;border-radius:6px}
+.training-chapter-body[hidden]{display:none}
+.training-chapter.is-collapsed{padding-bottom:14px}
 .training-experiment .experiment-thumbnail>svg{height:100%;padding:4px;flex:1;min-height:0}.training-experiment .experiment-thumbnail-caption{display:none}.training-hardware-image .experiment-thumbnail>svg{flex:1;height:auto;min-height:0}
 .training-experiment>span.experiment-thumbnail{flex:none}

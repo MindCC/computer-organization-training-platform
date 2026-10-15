@@ -54,6 +54,24 @@ try {
   await expect(page.getByRole('heading', { name: '实训平台', exact: true })).toBeVisible();
   await expect(page.locator('.training-chapter')).toHaveCount(8);
   await expect(page.locator('.training-experiment')).toHaveCount(CHALLENGES.length);
+  // 章节实验列表展开/收起：默认全部展开；单章收起后刷新仍保持（sessionStorage）；支持全部收起/展开
+  await expect(page.locator('.training-chapter-body:visible')).toHaveCount(8);
+  const firstChapter=page.locator('.training-chapter').first(),firstToggle=firstChapter.getByRole('button').first();
+  await expect(firstToggle).toHaveAttribute('aria-expanded','true');
+  await firstToggle.click();
+  await expect(firstToggle).toHaveAttribute('aria-expanded','false');
+  await expect(firstChapter.locator('.training-chapter-body')).toBeHidden();
+  await expect(page.locator('.training-chapter-body:visible')).toHaveCount(7);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await expect(page.locator('.training-platform')).toBeVisible();
+  await expect(page.locator('.training-chapter-body:visible')).toHaveCount(7);
+  await page.locator('.training-chapter').first().getByRole('button').first().click();
+  await expect(page.locator('.training-chapter-body:visible')).toHaveCount(8);
+  await page.getByRole('button',{name:'全部收起',exact:true}).click();
+  await expect(page.locator('.training-chapter-body:visible')).toHaveCount(0);
+  await expect(page.locator('.training-chapter')).toHaveCount(8);
+  await page.getByRole('button',{name:'全部展开',exact:true}).click();
+  await expect(page.locator('.training-chapter-body:visible')).toHaveCount(8);
   for (const width of [1366, 768, 390, 320]) await assertLayout(width);
   await page.screenshot({ path: 'qa-artifacts/training-mobile.png', fullPage: true });
   await page.setViewportSize({ width: 1366, height: 900 });

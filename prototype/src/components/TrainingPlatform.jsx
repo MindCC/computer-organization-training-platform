@@ -1,12 +1,42 @@
-import { ArrowRight, Cpu, Circuitry, CheckCircle } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, Cpu, Circuitry, CheckCircle, CaretDown, CaretRight } from '@phosphor-icons/react';
 import { ExperimentThumbnail } from './ExperimentThumbnail.jsx';
 import './trainingPlatform.css';
+
+// 章节实验列表的展开/收起状态记在本标签页的 sessionStorage（与 viewSession 同一约定），
+// 刷新后保持；换标签页或关闭即失效，不会影响机房下一位使用者。
+const COLLAPSED_STORAGE_KEY = 'zcyl:training-collapsed-chapters';
+
+function readCollapsedChapters() {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(COLLAPSED_STORAGE_KEY);
+    const parsed = JSON.parse(raw ?? '[]');
+    return new Set(Array.isArray(parsed) ? parsed.filter(id => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
 
 export function TrainingPlatform({ routeGroups, navigateToChallenge, onOpenHardware }) {
   const chapters = routeGroups.map(group => ({ ...group, items: group.items.filter(item => !item.id.startsWith('game-')) }));
   const experiments = chapters.flatMap(group => group.items);
   const completed = experiments.filter(item => item.status === 'completed').length;
   const hardware = routeGroups.flatMap(group => group.items).filter(item => item.id.startsWith('game-'));
+  const [collapsedChapters, setCollapsedChapters] = useState(readCollapsedChapters);
+  useEffect(() => {
+    try {
+      globalThis.sessionStorage?.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify([...collapsedChapters]));
+    } catch {
+      // 隐私模式或配额不足时静默降级为“不记忆”
+    }
+  }, [collapsedChapters]);
+  const toggleChapter = (chapterId) => setCollapsedChapters(prev => {
+    const next = new Set(prev);
+    if (next.has(chapterId)) next.delete(chapterId); else next.add(chapterId);
+    return next;
+  });
+  const allCollapsed = chapters.length > 0 && chapters.every(chapter => collapsedChapters.has(chapter.id));
+  const toggleAllChapters = () => setCollapsedChapters(allCollapsed ? new Set() : new Set(chapters.map(chapter => chapter.id)));
   return <div className="training-platform">
     <header className="training-heading">
       <span className="eyebrow">计算机组成原理 · 动手实践</span>
@@ -24,17 +54,36 @@ export function TrainingPlatform({ routeGroups, navigateToChallenge, onOpenHardw
       </div>
     </section>
     <section aria-labelledby="training-experiments-title">
-      <header className="training-section-heading"><h2 id="training-experiments-title"><Circuitry size={22} /> 章节实验</h2><span>已完成 {completed} / {experiments.length}</span></header>
+      <header className="training-section-heading">
+        <h2 id="training-experiments-title"><Circuitry size={22} /> 章节实验</h2>
+        <div className="training-section-actions">
+          <button type="button" className="ghost-button training-collapse-all" aria-expanded={!allCollapsed} onClick={toggleAllChapters}>{allCollapsed ? '全部展开' : '全部收起'}</button>
+          <span>已完成 {completed} / {experiments.length}</span>
+        </div>
+      </header>
       <div className="training-chapters">
-        {chapters.map(chapter => <article className="training-chapter" key={chapter.id}>
-          <header><h3>{chapter.title}</h3><span>{chapter.items.filter(item => item.status === 'completed').length} / {chapter.items.length}</span></header>
-          <p>{chapter.description}</p>
-          <div className="training-experiments">{chapter.items.map(item => <button type="button" className="training-experiment" key={item.id} onClick={() => navigateToChallenge(item.id)}>
-            <ExperimentThumbnail challengeId={item.id} />
-            <span><strong>{item.title}</strong><small>{item.estimatedLabel} · {item.statusLabel}{item.scored ? ` · ${item.scoreLabel}` : ''}</small></span>
-            {item.status === 'completed' ? <CheckCircle size={20} className="training-completed" /> : <ArrowRight size={18} />}
-          </button>)}</div>
-        </article>)}
+        {chapters.map(chapter => {
+          const isCollapsed = collapsedChapters.has(chapter.id);
+          const bodyId = `training-chapter-body-${chapter.id}`;
+          return <article className={`training-chapter${isCollapsed ? ' is-collapsed' : ''}`} key={chapter.id}>
+            <header>
+              <h3>
+                <button type="button" className="training-chapter-toggle" aria-expanded={!isCollapsed} aria-controls={bodyId} onClick={() => toggleChapter(chapter.id)}>
+                  {isCollapsed ? <CaretRight size={16} /> : <CaretDown size={16} />}{chapter.title}
+                </button>
+              </h3>
+              <span>{chapter.items.filter(item => item.status === 'completed').length} / {chapter.items.length}</span>
+            </header>
+            <div className="training-chapter-body" id={bodyId} hidden={isCollapsed}>
+              <p>{chapter.description}</p>
+              <div className="training-experiments">{chapter.items.map(item => <button type="button" className="training-experiment" key={item.id} onClick={() => navigateToChallenge(item.id)}>
+                <ExperimentThumbnail challengeId={item.id} />
+                <span><strong>{item.title}</strong><small>{item.estimatedLabel} · {item.statusLabel}{item.scored ? ` · ${item.scoreLabel}` : ''}</small></span>
+                {item.status === 'completed' ? <CheckCircle size={20} className="training-completed" /> : <ArrowRight size={18} />}
+              </button>)}</div>
+            </div>
+          </article>;
+        })}
       </div>
     </section>
   </div>;
