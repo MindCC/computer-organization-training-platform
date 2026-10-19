@@ -48,7 +48,10 @@ REMOTE="${REMOTE:-}"
 if [[ -z "$REMOTE" ]]; then
   while IFS= read -r candidate; do
     url="$(repo_git remote get-url "$candidate")"
-    if [[ "$url" =~ ^https://gitee\.com/cplus1/composition-principle-platform(\.git)?$ ||
+    # 兼容 https://user:token@gitee.com/... 的带凭证地址：比对前先去掉 userinfo。
+    normalized="${url#https://}"
+    normalized="${normalized#*@}"
+    if [[ "$normalized" =~ ^gitee\.com/cplus1/composition-principle-platform(\.git)?$ ||
           "$url" =~ ^git@gitee\.com:cplus1/composition-principle-platform(\.git)?$ ]]; then
       REMOTE="$candidate"
       break
