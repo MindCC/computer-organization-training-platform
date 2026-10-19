@@ -68,7 +68,10 @@
   .stage-title h2 { font-size: 17px; }
   .stage-title .st-sub { color: var(--dim); font-size: 12.5px; }
   .zone { display: grid; gap: 10px; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 12px 14px; transition: border-color 300ms ease, box-shadow 300ms ease; }
-  .zone-title { font-size: 13px; font-weight: 700; color: var(--cyan-soft); letter-spacing: 0.08em; }
+  .zone-title { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--cyan-soft); letter-spacing: 0.08em; }
+  .zone-badge { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: #0369a1; color: #ffffff; font-size: 12px; font-weight: 800; letter-spacing: 0; }
+  .zone-step-hint { margin-left: auto; font-size: 11px; font-weight: 400; letter-spacing: 0.02em; color: var(--dim); }
+  .step-target { margin-top: 9px; padding: 7px 10px; border: 1px dashed #7dd3fc; border-radius: 9px; background: #f0f9ff; font-size: 13px; color: #0c4a6e; }
   .zone.zone-current { border-color: #7dd3fc; box-shadow: 0 0 18px rgba(2, 132, 199, 0.2); }
   .zone.pulse { animation: zonePulse 1.2s ease; }
   @keyframes zonePulse {
@@ -122,7 +125,8 @@
   .stepper-row .stepper-val small { display: block; font-size: 11px; color: var(--dim); font-weight: 400; }
 
   .toggle-row { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-  .toggle-row button { border: 1px solid #cbd5e1; border-radius: 999px; padding: 6px 14px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; }
+  .toggle-row button { border: 1px solid #cbd5e1; border-radius: 999px; padding: 8px 16px; background: #f8fafc; color: var(--muted); font-size: 13.5px; font-weight: 700; cursor: pointer; transition: all 150ms ease; }
+  .toggle-row button:hover { border-color: #7dd3fc; color: var(--text); }
   .toggle-row button.active { color: #ffffff; background: #0369a1; }
 
   .inline-steps { display: flex; justify-content: center; gap: 10px; padding: 2px 0; flex-wrap: wrap; }
@@ -177,7 +181,8 @@
   .expand-table { display: grid; gap: 4px; font-size: 12.5px; }
   .expand-tr { display: grid; grid-template-columns: 110px 1fr 1.4fr 110px; gap: 8px; align-items: center; padding: 6px 10px; border: 1px solid #94a3b8; border-radius: 8px; background: #f8fafc; color: var(--muted); font-variant-numeric: tabular-nums; }
   .expand-tr.head { color: var(--dim); font-size: 11px; letter-spacing: 0.06em; background: transparent; border-style: dashed; }
-  .expand-tr.active { border-color: #0369a1; background: #e0f2fe; color: #ffffff; box-shadow: 0 0 12px #bae6fd; }
+  .expand-tr.active { border-color: #0369a1; background: #e0f2fe; color: #0f172a; font-weight: 700; box-shadow: 0 0 12px rgba(2, 132, 199, 0.25); }
+  .expand-tr.active span:first-child { color: #0c4a6e; }
   @media (max-width: 1180px) {
     .expand-spec-row { grid-template-columns: 1fr; }
     .expand-tr { grid-template-columns: 80px 1fr 1fr; }
@@ -455,7 +460,7 @@ function renderPresets() {
   } else if (state.mode === "mainmem") {
     sideNote.innerHTML = "同屏操作点（都在右侧舞台内）：<br>① 顶部：拨地址位数看容量<br>② 中部：选地址，跑读周期<br>③ 底部：点三种扩展方式<br><br>读周期五步：MAR→译码→选行→读出→MDR。";
   } else if (state.mode === "expand") {
-    sideNote.innerHTML = "教学动线：<br>① 顶部：三种目标规格各点一遍，记片数公式<br>② 中部：看接线图三种颜色各管什么<br>③ 拨 12 位地址 → 译码灯、芯片点亮、分配表高亮<br>④ 考点：片数计算、片选地址、译码器输出。";
+    sideNote.innerHTML = "教学动线（对应舞台 ①②③ 号区）：<br>① 规格与片数公式：三种目标规格各点一遍，记片数公式<br>② 接线与片选演示：看接线图四种颜色各管什么，再拨 ± 地址看译码灯、芯片点亮<br>③ 分配表：对照片选地址与地址范围<br><br>考点：片数计算、片选地址、译码器输出。";
   } else if (state.mode === "cache") {
     sideNote.innerHTML = "教学动线：<br>① 顶部选「映像方式」<br>② 控制台选一条序列自动播放<br>③ 观察命中率<br>④ 换映像方式重跑同一序列对比<br><br>「冲突抖动序列」在三种映像下表现完全不同，务必各试一遍。";
   } else if (state.mode === "vm") {
@@ -622,10 +627,10 @@ const EXPAND_TYPES = {
 
 function buildExpandScenario() {
   const steps = [
-    { zone: 0, text: `单片芯片容量有限，<b>位扩展凑宽度、字扩展凑深度、字位扩展两者都要</b>。片数公式一眼可推：<b>片数 = 字数比 × 位数比</b>。先在上面的规格卡里把三种目标各点一遍。`, formula: `片数 =（目标字数/芯片字数）×（目标位数/芯片位数）` },
-    { zone: 0, text: `例：1K×4 → 4K×8。字数比 = 4K/1K = 4，位数比 = 8/4 = 2，<b>片数 = 4 × 2 = 8 片</b>。位数比永远 ≥1 时才需要位扩展，字数比 >1 时才需要译码器。`, formula: `(4K/1K) × (8/4) = 4 × 2 = 8 片` },
-    { zone: 1, text: `看接线图：<b>片内地址 A0~A9（青色）并联到每一片</b>；高位 A10/A11（琥珀色）进 2-4 译码器，输出 Y0~Y3（绿色）分别作 4 个片选；数据线（紫色）按位扩展分工汇入数据总线。`, formula: `片内并联 · 高位译码 · 数据分路` },
-    { zone: 1, text: `<b>片选演示</b>：拨一个 12 位地址，看它被拆成「片选 2 位 + 片内 10 位」，译码器哪一路输出有效、哪一组芯片被点亮、数据总线 D0~D7 由谁驱动。地址分配表同步高亮。`, formula: `地址 = 片选 A11A10 | 片内 A9~A0` },
+    { zone: 0, target: "① 规格与片数公式 —— 点中间三个规格按钮", text: `单片芯片容量有限，<b>位扩展凑宽度、字扩展凑深度、字位扩展两者都要</b>。片数公式一眼可推：<b>片数 = 字数比 × 位数比</b>。现在把三个规格按钮各点一遍，看片数怎么变。`, formula: `片数 =（目标字数/芯片字数）×（目标位数/芯片位数）` },
+    { zone: 0, target: "① 规格与片数公式 —— 看右侧片数卡", text: `例：1K×4 → 4K×8。字数比 = 4K/1K = 4，位数比 = 8/4 = 2，<b>片数 = 4 × 2 = 8 片</b>。位数比 >1 才需要位扩展，字数比 >1 才需要译码器。`, formula: `(4K/1K) × (8/4) = 4 × 2 = 8 片` },
+    { zone: 1, target: "② 接线示意图 —— 看四种颜色的线", text: `看接线图：<b>片内地址 A0~A9（青色）并联到每一片</b>；高位 A10/A11（琥珀色）进 2-4 译码器，输出 Y0~Y3（绿色）分别作 4 个片选；数据线（紫色）按位扩展分工汇入数据总线。`, formula: `片内并联 · 高位译码 · 数据分路` },
+    { zone: 1, target: "② 接线示意图 —— 拨中间的 ± 地址", text: `<b>片选演示</b>：用 − / + 拨一个 12 位地址，看它被拆成「片选 2 位 + 片内 10 位」，译码器哪一路输出有效、哪一组芯片被点亮、数据总线 D0~D7 由谁驱动。下方③号分配表同步高亮。`, formula: `地址 = 片选 A11A10 | 片内 A9~A0` },
   ];
   return { kind: "expand", zoneBased: true, steps };
 }
@@ -654,7 +659,7 @@ function renderExpandStage() {
   stage.innerHTML = `
     <div class="stage-title"><h2>存储器扩展：位扩展 · 字扩展 · 字位扩展</h2><span class="st-sub">芯片规格 1K×4（片内地址 10 位 · 数据 4 位）</span></div>
     <div class="zone logic-zone" data-zone="0">
-      <div class="zone-title">规格与片数公式</div>
+      <div class="zone-title"><span class="zone-badge">①</span>规格与片数公式<span class="zone-step-hint">第 1~2 步</span></div>
       <div class="expand-spec-row">
         <div class="expand-chip-spec">
           <span class="eyebrow-text">单片规格</span>
@@ -667,7 +672,7 @@ function renderExpandStage() {
       </div>
     </div>
     <div class="zone logic-zone" data-zone="1">
-      <div class="zone-title">接线示意图 与 片选演示</div>
+      <div class="zone-title"><span class="zone-badge">②</span>接线示意图 与 片选演示<span class="zone-step-hint">第 3~4 步</span></div>
       <div class="expand-type-desc" id="expandTypeDesc"></div>
       <svg id="expSvg" viewBox="0 0 760 330" role="img" aria-label="扩展接线示意图"></svg>
       <div class="expand-demo-bar">
@@ -681,7 +686,7 @@ function renderExpandStage() {
       </div>
     </div>
     <div class="zone logic-zone" data-zone="2">
-      <div class="zone-title">地址空间 / 数据线分配表</div>
+      <div class="zone-title"><span class="zone-badge">③</span>地址空间 / 数据线分配表<span class="zone-step-hint">第 4 步对照</span></div>
       <div class="expand-table" id="expandTable"></div>
     </div>
     <div class="formula-strip" id="formulaStrip"></div>`;
@@ -723,7 +728,7 @@ function renderExpandAll() {
   renderExpandTable(demo);
 }
 
-/* 接线示意图：片内地址（青）并联 · 片选地址（琥珀）译码 · CS（绿） · 数据（紫） */
+/* 接线示意图（浅色主题）：片内地址（青）并联 · 片选地址（琥珀）译码 · CS（绿） · 数据（紫） */
 function renderExpandDiagram(demo) {
   const t = demo.type;
   const chips = t.chips;
@@ -731,55 +736,64 @@ function renderExpandDiagram(demo) {
   const perRow = expandState.target === "both" ? 2 : expandState.target === "bit" ? 2 : 1;
   const rows = Math.ceil(chips.length / perRow);
   const rowH = 62;
-  const topPad = hasDecoder ? 64 : 24;
+  const topPad = hasDecoder ? 96 : 44;
   const H = Math.max(300, topPad + rows * rowH + 56);
-  const addrX = 12, addrW = 96, chipX = 330, chipW = 132, dataX = 620, dataW = 118;
-  const decX = 190, decW = 108;
+  const addrX = 12, addrW = 104, chipX = 330, chipW = 132, dataX = 620, dataW = 118;
+  const decX = 184, decW = 118;
+  const C = { inner: "#0891b2", sel: "#d97706", cs: "#059669", data: "#7c3aed" };
 
   let svg = "";
-  // 图例
-  svg += `<g font-size="11">
-    <rect x="12" y="6" width="12" height="4" fill="#22d3ee"/><text x="28" y="12" fill="#8ea3c8">片内地址 A0~A9 并联</text>
-    <rect x="170" y="6" width="12" height="4" fill="#fbbf24"/><text x="186" y="12" fill="#8ea3c8">片选地址 A10/A11</text>
-    <rect x="300" y="6" width="12" height="4" fill="#34d399"/><text x="316" y="12" fill="#8ea3c8">译码输出 Y0~Y3 → CS</text>
-    <rect x="452" y="6" width="12" height="4" fill="#a78bfa"/><text x="468" y="12" fill="#8ea3c8">数据线 → 数据总线</text>
-  </g>`;
+  // 图例（白底深字；位扩展没有译码器，只保留适用的两项）
+  const legendItems = [
+    `<rect x="12" y="8" width="16" height="5" rx="2.5" fill="${C.inner}"/><text x="34" y="15" fill="#475569" font-weight="600">片内地址 A0~A9 并联</text>`,
+    ...(hasDecoder ? [
+      `<rect x="196" y="8" width="16" height="5" rx="2.5" fill="${C.sel}"/><text x="218" y="15" fill="#475569" font-weight="600">片选地址 A10/A11</text>`,
+      `<rect x="368" y="8" width="16" height="5" rx="2.5" fill="${C.cs}"/><text x="390" y="15" fill="#475569" font-weight="600">译码输出 Y0~Y3 → CS</text>`,
+    ] : []),
+    `<rect x="${hasDecoder ? 576 : 196}" y="8" width="16" height="5" rx="2.5" fill="${C.data}"/><text x="${hasDecoder ? 598 : 218}" y="15" fill="#475569" font-weight="600">数据线 → 数据总线</text>`,
+  ];
+  svg += `<g font-size="12">${legendItems.join("")}</g>`;
 
   const busMidY = topPad + (rows * rowH) / 2;
-  // 地址总线箱
+  // 地址总线箱（浅底，按用途分两组位号，不再逐位竖排）
+  const selY = busMidY - 26, innerLabelY = busMidY + (hasDecoder ? 18 : 0), innerSubY = innerLabelY + 15;
   svg += `<g>
-    <rect x="${addrX}" y="${busMidY - 46}" width="${addrW}" height="92" rx="10" fill="rgba(13,30,66,0.85)" stroke="rgba(125,211,252,0.5)"/>
-    <text x="${addrX + addrW / 2}" y="${busMidY - 28}" text-anchor="middle" fill="#dbeafe" font-size="12" font-weight="700">地址总线</text>
-    ${Array.from({ length: t.addrBits }, (_, i) => `<text x="${addrX + 10}" y="${busMidY - 14 + i * 8}" fill="${i < t.addrBits - 10 ? "#fbbf24" : "#67e8f9"}" font-size="8">A${t.addrBits - 1 - i}</text>`).join("")}
+    <rect x="${addrX}" y="${busMidY - 56}" width="${addrW}" height="112" rx="10" fill="#f0f9ff" stroke="#7dd3fc"/>
+    <text x="${addrX + addrW / 2}" y="${busMidY - 36}" text-anchor="middle" fill="#0c4a6e" font-size="12.5" font-weight="800">地址总线</text>
+    ${hasDecoder ? `<text x="${addrX + addrW / 2}" y="${selY}" text-anchor="middle" fill="${C.sel}" font-size="13" font-weight="800">A11 A10</text>
+    <text x="${addrX + addrW / 2}" y="${selY + 14}" text-anchor="middle" fill="#a16207" font-size="9.5">片选 2 位 → 译码</text>` : ""}
+    <text x="${addrX + addrW / 2}" y="${innerLabelY}" text-anchor="middle" fill="${C.inner}" font-size="13" font-weight="800">A9 ~ A0</text>
+    <text x="${addrX + addrW / 2}" y="${innerSubY}" text-anchor="middle" fill="#0e7490" font-size="9.5">片内 10 位 → 并联</text>
   </g>`;
 
   // 译码器
   if (hasDecoder) {
-    const decY = topPad - 44;
+    const decY = topPad - 58;
     svg += `<g>
-      <rect x="${decX}" y="${decY}" width="${decW}" height="40" rx="8" fill="rgba(251,191,36,0.12)" stroke="rgba(251,191,36,0.7)"/>
-      <text x="${decX + decW / 2}" y="${decY + 18}" text-anchor="middle" fill="#fde68a" font-size="12" font-weight="700">2-4 译码器</text>
-      <text x="${decX + decW / 2}" y="${decY + 32}" text-anchor="middle" fill="#8ea3c8" font-size="9">A10,A11 → Y0~Y3</text>
+      <rect x="${decX}" y="${decY}" width="${decW}" height="42" rx="8" fill="#fffbeb" stroke="${C.sel}" stroke-width="1.6"/>
+      <text x="${decX + decW / 2}" y="${decY + 18}" text-anchor="middle" fill="#92400e" font-size="12.5" font-weight="800">2-4 译码器</text>
+      <text x="${decX + decW / 2}" y="${decY + 33}" text-anchor="middle" fill="#a16207" font-size="9.5">A11A10 → Y0~Y3</text>
     </g>
-    <path d="M ${addrX + addrW} ${busMidY - 30} L ${decX} ${decY + 14}" stroke="#fbbf24" stroke-width="2.4" fill="none"/>`;
+    <path d="M ${addrX + addrW} ${selY - 4} L ${decX} ${decY + 21}" stroke="${C.sel}" stroke-width="2.4" fill="none"/>`;
     // 译码器到各芯片/组的 CS 线
     for (let r = 0; r < rows; r++) {
       const y = topPad + r * rowH + 18;
       const active = demo.sel === r;
-      svg += `<path d="M ${decX + decW} ${decY + 30} L ${chipX - 8} ${y}" stroke="#34d399" stroke-width="${active ? 3.4 : 1.4}" fill="none" opacity="${active ? 1 : 0.4}"/>
-        <text x="${decX + decW + 8}" y="${decY + 42 + r * 10}" fill="${active ? "#a7f3d0" : "#5d7099"}" font-size="9" font-weight="${active ? 800 : 400}">Y${r}${active ? "=0 有效" : ""}</text>`;
+      svg += `<path d="M ${decX + decW} ${decY + 32} L ${chipX - 8} ${y}" stroke="${C.cs}" stroke-width="${active ? 3.4 : 1.4}" fill="none" opacity="${active ? 1 : 0.35}"/>
+        <text x="${decX + decW + 8}" y="${decY + 46 + r * 12}" fill="${active ? "#065f46" : "#64748b"}" font-size="10.5" font-weight="${active ? 800 : 400}">Y${r}${active ? " = 0 有效" : ""}</text>`;
     }
   }
 
   // 片内地址干线（青）：地址箱 → 芯片列，每行一个小分支
-  svg += `<path d="M ${addrX + addrW} ${busMidY + 6} L ${chipX - 8} ${busMidY + 6}" stroke="#22d3ee" stroke-width="2.4" fill="none"/>`;
+  const trunkY = busMidY + innerLabelY - busMidY >= 0 ? innerSubY + 8 : busMidY;
+  svg += `<path d="M ${addrX + addrW} ${trunkY} L ${chipX - 8} ${trunkY}" stroke="${C.inner}" stroke-width="2.4" fill="none"/>`;
   for (let r = 0; r < rows; r++) {
     const y = topPad + r * rowH + 30;
-    svg += `<path d="M ${(addrX + addrW + chipX - 8) / 2} ${busMidY + 6} L ${(addrX + addrW + chipX - 8) / 2} ${y} L ${chipX - 8} ${y}" stroke="#22d3ee" stroke-width="1.6" fill="none" opacity="0.75"/>`;
+    svg += `<path d="M ${(addrX + addrW + chipX - 8) / 2} ${trunkY} L ${(addrX + addrW + chipX - 8) / 2} ${y} L ${chipX - 8} ${y}" stroke="${C.inner}" stroke-width="1.6" fill="none" opacity="0.7"/>`;
   }
-  svg += `<text x="${(addrX + addrW + chipX - 8) / 2 - 30}" y="${busMidY + 20}" fill="#67e8f9" font-size="10">A0~A9 并联</text>`;
+  svg += `<text x="${(addrX + addrW + chipX - 8) / 2 - 34}" y="${trunkY - 7}" fill="${C.inner}" font-size="10.5" font-weight="600">A0~A9 并联</text>`;
 
-  // 芯片
+  // 芯片（浅底：选中浅蓝高亮，未选中淡化）
   chips.forEach((chip, i) => {
     const r = Math.floor(i / perRow);
     const c = i % perRow;
@@ -788,27 +802,27 @@ function renderExpandDiagram(demo) {
     const active = demo.activeIds.includes(chip.id);
     svg += `<g class="exp-chip" data-chip="${chip.id}">
       <rect x="${x}" y="${y}" width="${chipW}" height="46" rx="9"
-        fill="${active ? "rgba(34,211,238,0.16)" : "rgba(13,30,66,0.8)"}"
-        stroke="${active ? "#22d3ee" : "rgba(56,132,255,0.4)"}" stroke-width="${active ? 2.6 : 1.2}"/>
-      <text x="${x + chipW / 2}" y="${y + 18}" text-anchor="middle" fill="${active ? "#a5ecff" : "#bfe0ff"}" font-size="12" font-weight="800">${chip.name}</text>
-      <text x="${x + chipW / 2}" y="${y + 33}" text-anchor="middle" fill="${active ? "#67e8f9" : "#5d7099"}" font-size="9">${chip.range ?? "全地址"} · ${chip.lanesText}</text>
-      ${hasDecoder ? `<rect x="${x - 7}" y="${y + 13}" width="10" height="10" rx="2" fill="${active ? "#34d399" : "rgba(52,73,107,0.9)"}"/>` : ""}
+        fill="${active ? "#e0f2fe" : "#f8fafc"}"
+        stroke="${active ? "#0891b2" : "#cbd5e1"}" stroke-width="${active ? 2.6 : 1.2}" opacity="${active ? 1 : 0.78}"/>
+      <text x="${x + chipW / 2}" y="${y + 18}" text-anchor="middle" fill="${active ? "#0c4a6e" : "#334155"}" font-size="12.5" font-weight="800">${chip.name}</text>
+      <text x="${x + chipW / 2}" y="${y + 33}" text-anchor="middle" fill="${active ? "#0e7490" : "#64748b"}" font-size="9.5">${chip.range ?? "全地址"} · ${chip.lanesText}</text>
+      ${hasDecoder ? `<rect x="${x - 7}" y="${y + 13}" width="10" height="10" rx="2" fill="${active ? C.cs : "#e2e8f0"}" stroke="${active ? C.cs : "#94a3b8"}" stroke-width="0.8"/>` : ""}
     </g>`;
     // 数据线 → 数据总线
     const laneY0 = topPad + chip.lanes[0] * 26 + 10;
     const laneY1 = topPad + chip.lanes[1] * 26 + 10;
-    svg += `<path d="M ${x + chipW} ${y + 23} L ${dataX} ${(laneY0 + laneY1) / 2}" stroke="#a78bfa" stroke-width="${active ? 3 : 1.3}" fill="none" opacity="${active ? 0.95 : 0.3}"/>`;
+    svg += `<path d="M ${x + chipW} ${y + 23} L ${dataX} ${(laneY0 + laneY1) / 2}" stroke="${C.data}" stroke-width="${active ? 3 : 1.3}" fill="none" opacity="${active ? 0.9 : 0.28}"/>`;
   });
 
-  // 数据总线
+  // 数据总线（浅底）
   svg += `<g>
-    <rect x="${dataX}" y="${topPad - 6}" width="${dataW}" height="${26 * 8 + 12}" rx="10" fill="rgba(13,30,66,0.85)" stroke="rgba(167,139,250,0.5)"/>
-    <text x="${dataX + dataW / 2}" y="${topPad + 8}" text-anchor="middle" fill="#e9e2ff" font-size="11" font-weight="700">数据总线</text>
+    <rect x="${dataX}" y="${topPad - 6}" width="${dataW}" height="${26 * 8 + 12}" rx="10" fill="#f5f3ff" stroke="#c4b5fd"/>
+    <text x="${dataX + dataW / 2}" y="${topPad + 8}" text-anchor="middle" fill="#6d28d9" font-size="11" font-weight="800">数据总线</text>
     ${Array.from({ length: 8 }, (_, d) => {
       const laneActive = chips.some((chip) => demo.activeIds.includes(chip.id) && d >= chip.lanes[0] && d <= chip.lanes[1]);
       const usable = chips.some((chip) => d >= chip.lanes[0] && d <= chip.lanes[1]);
       return `<text x="${dataX + dataW / 2}" y="${topPad + 26 + d * 26}" text-anchor="middle" font-size="11" font-weight="${laneActive ? 800 : 400}"
-        fill="${laneActive ? "#d9c9ff" : usable ? "#8ea3c8" : "#4a5a7d"}">D${d}${laneActive ? " ●" : usable ? "" : "（空）"}</text>`;
+        fill="${laneActive ? "#6d28d9" : usable ? "#8b7fc7" : "#94a3b8"}">D${d}${laneActive ? " ●" : usable ? "" : "（空）"}</text>`;
     }).join("")}
   </g>`;
 
@@ -1692,7 +1706,15 @@ function goToStep(index) {
     // 练习模式自管理
   } else if (scenario.zoneBased) {
     stage.querySelectorAll(".logic-zone").forEach((zoneEl, i) => {
-      zoneEl.classList.toggle("zone-current", i === step.zone);
+      const current = i === step.zone;
+      zoneEl.classList.toggle("zone-current", current);
+      if (current) {
+        // 重新触发呼吸高亮，并把当前操作区带入视野
+        zoneEl.classList.remove("pulse");
+        void zoneEl.offsetWidth;
+        zoneEl.classList.add("pulse");
+        zoneEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     });
     // 步进到「时间比例尺」区域时自动重播生长动画
     if (scenario.kind === "hierarchy" && step.zone === 1) playRace();
@@ -1700,7 +1722,7 @@ function goToStep(index) {
 
   const formulaEl = document.getElementById("formulaStrip");
   if (formulaEl && step.formula) formulaEl.textContent = step.formula;
-  if (step.text) stepTextEl.innerHTML = step.text;
+  stepTextEl.innerHTML = (step.text ?? "") + (step.target ? `<div class="step-target">👉 ${step.target}</div>` : "");
   stepCountEl.textContent = `第 ${state.stepIndex + 1} / ${scenario.steps.length} 步`;
 
   prevBtn.disabled = state.stepIndex === 0;
