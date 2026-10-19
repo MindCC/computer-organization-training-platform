@@ -56,6 +56,31 @@ export function SettingsModal({
   const [backupPassword, setBackupPassword] = useState("");
   const [backupMessage, setBackupMessage] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
+  const root = useRef(null);
+
+  /* 2026-10-19 实测：弹窗没有 Escape、没有初始聚焦、没有滚动锁（仅 aria-modal）。
+     与 FeedbackPanel 对齐：打开时锁定 body 滚动并聚焦首个按钮，关闭时还原焦点。 */
+  useEffect(() => {
+    const previous = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    root.current?.querySelector("button")?.focus();
+    return () => {
+      document.body.style.overflow = overflow;
+      if (previous?.isConnected) previous.focus();
+    };
+  }, []);
+
+  function keyboard(event) {
+    if (event.key === "Escape") { event.stopPropagation(); setShowSettings(false); return; }
+    if (event.key !== "Tab") return;
+    const nodes = [...root.current.querySelectorAll("button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href]")].filter((node) => node.getClientRects().length);
+    if (!nodes.length) return;
+    const first = nodes[0];
+    const last = nodes.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  }
 
   useEffect(() => {
     if (!isTeacher || isDemoTeacher) return;
@@ -115,7 +140,7 @@ export function SettingsModal({
   }
 
   return (
-    <div className="settings-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowSettings(false); }}>
+    <div className="settings-overlay" ref={root} onKeyDown={keyboard} onClick={(e) => { if (e.target === e.currentTarget) setShowSettings(false); }}>
       <div className={`settings-panel ${section === 'account' ? 'personal-settings-panel' : ''}`} role="dialog" aria-modal="true" aria-labelledby="settings-heading">
         <div className="settings-panel-header">
           <h2 id="settings-heading">{isTeacher && section === 'classroom' ? '课堂管理设置' : '个人设置'}</h2>

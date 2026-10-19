@@ -320,6 +320,7 @@ footer{max-width:1340px;margin:0 auto;padding:10px 24px 30px;color:var(--muted);
     $("quiz-options").innerHTML = state.question.options.map(function (option) {
       return '<button type="button" data-answer="' + option + '">' + option + "</button>";
     }).join("");
+    window.__platformLink?.recordQuestionShown(state.question, $("quiz-prompt"));
     Array.prototype.forEach.call($("quiz-options").querySelectorAll("button"), function (button) {
       button.onclick = function () {
         if (state.quizLocked) return;
@@ -333,11 +334,7 @@ footer{max-width:1340px;margin:0 auto;padding:10px 24px 30px;color:var(--muted);
         $("quiz-next").disabled = false;
         $("quiz-status").textContent = "已答 " + state.answered + " 题 · 正确 " + state.correct + " 题";
         if (window.__platformLink && typeof window.__platformLink.recordQuizAnswer === "function") {
-          window.__platformLink.recordQuizAnswer(ok, {
-            stem: state.question.prompt,
-            referenceAnswer: state.question.answer,
-            explanation: state.question.explain
-          }, button.dataset.answer);
+          window.__platformLink.recordQuizAnswer(ok, state.question, button.dataset.answer);
         }
       };
     });

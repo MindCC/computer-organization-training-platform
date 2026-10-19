@@ -40,6 +40,10 @@ export function collectPreviewFiles() {
     { from: join(PUBLIC_DIR, "courseware.html"), to: "courseware.html" },
     { from: join(PUBLIC_DIR, "demos", "platform-link.js"), to: "demos/platform-link.js" },
     { from: join(PUBLIC_DIR, "demos", "adder-alu-core.js"), to: "demos/adder-alu-core.js" },
+    { from: join(PUBLIC_DIR, "demos", "address-mapping-core.js"), to: "demos/address-mapping-core.js" },
+    { from: join(PUBLIC_DIR, "demos", "exam-core.js"), to: "demos/exam-core.js" },
+    { from: join(PUBLIC_DIR, "demos", "exam-lab.js"), to: "demos/exam-lab.js" },
+    { from: join(PUBLIC_DIR, "demos", "exam-lab.css"), to: "demos/exam-lab.css" },
     { from: join(PUBLIC_DIR, "demos", "demo-theme.css"), to: "demos/demo-theme.css" },
     ...BRAND_ASSETS,
   ];

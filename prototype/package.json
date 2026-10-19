@@ -7,6 +7,8 @@
     "node": ">=22"
   },
   "scripts": {
+    "preqa:exam-demos": "npm run build -- --manifest",
+    "qa:exam-demos": "node scripts/verify-exam-demos.mjs",
     "preqa:study-engagement": "npm run build -- --manifest",
     "qa:study-engagement": "node scripts/verify-study-engagement.mjs",
     "preqa:study-recommendations": "npm run build -- --manifest",

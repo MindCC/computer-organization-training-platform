@@ -44,12 +44,28 @@ const demoRegistry = new Map([
     block('addr','主存地址',0,65,'input'), block('tag','标记 tag',150,0), block('index','行号 / 组号',150,65), block('offset','块内地址',150,130),
     block('line','Cache 行',300,32), block('block','主存块',300,98,'teachingMemory'),
   ], [['addr','tag'],['addr','index'],['addr','offset'],['tag','line'],['index','line'],['offset','block']], '地址位域 = 标记 ｜ 行号或组号 ｜ 块内地址')],
+  ['memory-expansion', diagram('memory-expansion','ch4','位扩展并联芯片加宽数据线，字扩展用译码器选择芯片的片选信号', [
+    block('addr','地址线',0,65,'input'), block('decoder','地址译码',140,10), block('cs','片选 CS',280,10,'output'),
+    block('chips','存储芯片组',280,120,'teachingMemory'), block('data','数据线',430,65,'output'),
+  ], [['addr','decoder'],['decoder','cs'],['cs','chips'],['chips','data'],['addr','chips']], '位扩展并联数据线，字扩展译码片选')],
+  ['virtual-memory', diagram('virtual-memory','ch4','虚拟地址的页号先查 TLB，未命中的页表项访存后才能得到物理页号，缺页则先调入', [
+    block('va','虚拟地址',0,65,'input'), block('tlb','TLB',130,10), block('page','页表',130,120),
+    block('pa','物理地址',290,65,'output'), block('miss','缺页处理',420,120,'output'),
+  ], [['va','tlb'],['va','page'],['tlb','pa'],['page','pa'],['page','miss']], '物理地址 = 物理页号 + 页内偏移')],
   ['addressing', diagram('addressing','ch5','指令的操作码、地址码与有效地址计算', [
     block('ir','OP / 地址码',0,65,'instructionRom'), block('base','基址 100',135,10), block('offset','位移 12',135,120), block('ea','EA '+(100+12),270,65,'output'),
   ], [['ir','offset'],['base','ea'],['offset','ea']], '基址 + 位移 = 有效地址')],
   ['cpu', diagram('cpu','ch6','CPU 取指、译码、寄存器、执行与写回数据通路', [
     block('pc','PC',0,65), block('ir','IR',115,65,'instructionRom'), block('reg','寄存器',230,65), block('alu','ALU',345,65,'aluWord'), block('wb','写回',460,65,'output'),
   ], [['pc','ir'],['ir','reg'],['reg','alu'],['alu','wb']], '取指 → 译码 → 执行 → 写回')],
+  ['cpu-execution', diagram('cpu-execution','ch6','按拍推进取指、译码、执行与写回，PC 每拍前进 4 字节并更新 Z / V 标志', [
+    block('pc','PC',0,65), block('ir','IR',115,65,'instructionRom'), block('ctrl','控制信号',230,10),
+    block('reg','寄存器堆',230,120), block('alu','ALU',350,65,'aluWord'), block('flags','Z / V',470,65,'output'),
+  ], [['pc','ir'],['ir','ctrl'],['ctrl','reg'],['ctrl','alu'],['reg','alu'],['alu','flags']], '逐拍执行：每拍只完成一步')],
+  ['cpu-pipeline', diagram('cpu-pipeline','ch6','五级流水 IF / ID / EX / MEM / WB，转发解决数据冒险，load-use 仍需停顿', [
+    block('if','IF 取指',0,65), block('id','ID 译码',125,65), block('ex','EX 执行',250,65,'aluWord'),
+    block('mem','MEM 访存',375,65,'teachingMemory'), block('wb','WB 写回',500,65,'output'),
+  ], [['if','id'],['id','ex'],['ex','mem'],['mem','wb'],['wb','id']], '理想情况每拍完成一条指令')],
   ['bus', diagram('bus','ch7','CPU 与主存之间的地址、数据、控制三总线', [
     block('cpu','CPU',0,65), block('address','地址',135,0), block('data','数据',135,65), block('control','控制',135,130), block('memory','主存',270,65,'teachingMemory'),
   ], [['cpu','address'],['cpu','data'],['cpu','control'],['address','memory'],['data','memory'],['control','memory']], '地址 · 数据 · 控制')],

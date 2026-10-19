@@ -36,12 +36,14 @@ export function CoursewareView({ initialChapterId } = {}) {
     function fitPlayer() {
       if (document.fullscreenElement === player) return;
       const bounds = page.getBoundingClientRect();
-      // 2026-10-06 用户反馈：要截图那种长宽 —— 满宽 + 撑到屏幕底（扁盒子），
-      // 但小屏上不能矮成一条（1366×768 实测只剩 422px），所以给 620px 下限，宁可页面滚动一点。
-      const available = window.innerHeight - (bounds.top + window.scrollY)
+      // 2026-10-19 实测：1366×768 下"满宽 + 620px 下限"让播放器底部出屏 194px。
+      // 回到 2026-10-05 的约定：保持 16:9、宽高一起按可用空间缩放、整个播放器留在屏内；
+      // 高度仍尽量撑到屏幕底（扁盒子），但硬下限 320px 只在空间不足时兜底，不再顶出屏幕。
+      const availH = window.innerHeight - (bounds.top + window.scrollY)
         - back.getBoundingClientRect().height - head.getBoundingClientRect().height - 30;
-      player.style.setProperty("--ai-lecture-width", `${Math.floor(page.clientWidth)}px`);
-      player.style.setProperty("--ai-lecture-height", `${Math.max(620, Math.floor(available))}px`);
+      const width = Math.min(page.clientWidth, 1200, Math.floor(Math.max(320, availH) * 16 / 9));
+      player.style.setProperty("--ai-lecture-width", `${width}px`);
+      player.style.setProperty("--ai-lecture-height", `${Math.floor(width * 9 / 16)}px`);
       fitQuestions();
     }
     const observer = new ResizeObserver(fitPlayer);

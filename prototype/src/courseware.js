@@ -244,6 +244,16 @@ const CHAPTER_CONTENT = {
         href: "/demos/address-mapping.html",
         note: "拖参数实时切片地址（标记/行号或组号/块内地址）、命中与冲突驱逐、三种映射命中率对比、随堂计算练习",
       },
+      {
+        title: "存储器字位扩展与译码",
+        href: "/demos/memory-expansion.html",
+        note: "408 考点：字/位/字位扩展、芯片片数与接线、片选译码、按字与字节编址、地址分配及计算练习",
+      },
+      {
+        title: "TLB 与页表地址转换",
+        href: "/demos/virtual-memory.html",
+        note: "408 考点：虚拟页号与偏移、快表命中、页表查询、缺页与装页、物理地址及平均访问时间",
+      },
     ],
   },
   ch5: {
@@ -365,6 +375,16 @@ const CHAPTER_CONTENT = {
         title: "CPU 的结构与设计",
         href: "/demos/cpu.html",
         note: "数据通路五阶段动画、多级时序嵌套、节拍控制信号矩阵、中断流程",
+      },
+      {
+        title: "CPU 指令逐拍执行",
+        href: "/demos/cpu-execution.html",
+        note: "408 考点：取指、译码、访存、执行与写回，PC/MAR/MDR/IR、控制信号、补码标志及条件转移",
+      },
+      {
+        title: "五级流水线与数据冒险",
+        href: "/demos/cpu-pipeline.html",
+        note: "408 考点：IF/ID/EX/MEM/WB 时空图、RAW、转发、load-use 停顿、总周期与 CPI 对比",
       },
     ],
   },

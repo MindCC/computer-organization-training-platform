@@ -81,6 +81,8 @@ try {
       await frame.locator('#a-bit').click();await frame.locator('#b-bit').click();
       await expect(frame.locator('#results .result').nth(0).locator('strong')).toHaveText('0');
       await expect(frame.locator('#results .result').nth(1).locator('strong')).toHaveText('1');
+    } else if(['memory-expansion','cpu-execution','cpu-pipeline','virtual-memory'].includes(demo.id)) {
+      await expect(frame.locator('#workspace')).not.toBeEmpty();
     } else {
       const step = frame.locator('#stage .inline-steps button').filter({hasText:/下一步|单步|步进/}).first();
       if(await step.isVisible())await step.click();

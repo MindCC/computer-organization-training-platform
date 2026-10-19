@@ -36,8 +36,9 @@
 
 .ai-lecture-row-empty { color: #9aa8b4; font-size: .82rem; margin: 2px 0; }
 
-/* 播放器长宽（用户反馈 2026-10-06）：满宽 + 高度撑到屏幕底（截图那种扁盒子），高度由 JS 给出并带 620px 下限。 */
-.ai-lecture-player { max-width: none; width: var(--ai-lecture-width, 100%); }
+/* 播放器长宽（2026-10-19 实测修订）：JS 按可用空间同算宽高、保持 16:9，整个播放器留在屏内；
+   不再用满宽 + 620px 硬下限（1366×768 实测出屏 194px）。居中显示。 */
+.ai-lecture-player { max-width: none; width: var(--ai-lecture-width, 100%); margin: 0 auto; }
 .ai-lecture-player iframe {
   aspect-ratio: auto;
   height: var(--ai-lecture-height, 620px);

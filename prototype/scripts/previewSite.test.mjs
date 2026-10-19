@@ -33,6 +33,7 @@ test("预览站是自包含的：全部演示及加法器算法依赖一起导�
   assert.ok(targets.includes("demos/demo-theme.css"));
   const demos = COURSEWARE.chapters.flatMap(chapter => chapter.demos ?? []);
   assert.equal(targets.filter(target => target.endsWith('.html') && target.startsWith('demos/')).length, demos.length);
-  assert.equal(targets.filter(target => target.startsWith('demos/')).length, demos.length + 3, '全部演示页、两项本地脚本与共用主题');
+  for(const asset of ['address-mapping-core.js','exam-core.js','exam-lab.js','exam-lab.css'])assert.ok(targets.includes('demos/'+asset));
+  assert.equal(targets.filter(target => target.startsWith('demos/')).length, demos.length + 7, '全部演示页及七项本地脚本/样式');
   assert.equal(targets.some((target) => target.includes("..")), false);
 });

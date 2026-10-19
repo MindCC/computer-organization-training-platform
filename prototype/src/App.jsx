@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+// 2026-10-19 实测：顶栏懒加载造成 61→117px 的布局跳变（CLS），改静态导入随首屏一起到位。
+import { PlatformNavigation } from "./components/PlatformNavigation.jsx";
 import {
   ArrowLeft,
   Bell,
@@ -74,7 +76,6 @@ import './components/feedback.css';
 import { setPersonalLearningRole } from './personalLearningApi.js';
 import { statusText, statusTone, formatMinutes, formatEndpointLabel } from "./components/labUtils.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
-import { QuestSettlement } from "./components/quest/QuestSettlement.jsx";
 import { buildQuestSettlement } from "./questExperience.js";
 import { useLabState } from "./hooks/useLabState.js";
 import { clearViewSession, readViewSession, resolveRestorableView, writeViewSession, TEACHER_WORKSPACES } from "./viewSession.js";
@@ -89,9 +90,9 @@ import labIllustration from "./assets/lab-circuit-illustration.webp";
 
 const NotesPage = lazy(() => import("./components/NotesPage.jsx")
   .then((module) => ({ default: module.NotesPage })));
+const QuestSettlement = lazy(() => import('./components/quest/QuestSettlement.jsx').then(module => ({default: module.QuestSettlement})));
 const ExamPracticePage = lazy(() => import("./components/ExamPracticePage.jsx")
   .then((module) => ({ default: module.ExamPracticePage })));
-const PlatformNavigation = lazy(() => import('./components/PlatformNavigation.jsx').then(module => ({default:module.PlatformNavigation})));
 const LoginPortal=lazy(()=>import('./components/auth/LoginPortal.jsx').then(module=>({default:module.LoginPortal})));
 const PlatformSupport = lazy(() => import('./components/PlatformSupport.jsx').then(module=>({default:module.PlatformSupport})));
 const FeedbackPanel = lazy(() => import('./components/FeedbackPanel.jsx').then(module => ({ default: module.FeedbackPanel })));
@@ -1079,7 +1080,7 @@ export function App() {
           <img className="brand-logo" src="/home/logo-small.webp" alt="芯游记" />
         </button>
 
-        <Suspense fallback={null}><PlatformNavigation groups={visibleNavGroups} isActive={isActiveNavItem} onNavigate={changeView} /></Suspense>
+        <PlatformNavigation groups={visibleNavGroups} isActive={isActiveNavItem} onNavigate={changeView} />
 
         <div className="topbar-actions">
           <button className="ghost-button feedback-entry" type="button" aria-label="反馈" aria-haspopup="dialog" onClick={() => { setSupportPanel(null); setShowUserPanel(false); setFeedbackOpen(true); }}><ChatCircleText size={20}/><span>反馈</span></button>
@@ -1240,7 +1241,10 @@ export function App() {
     const role=auth.user?.role;
     if(role!=='student'&&(role!=='teacher'||['teacher','question-bank'].includes(activeView)||(['records','mistakes'].includes(activeView)&&teacherReviewStudent!=='mine')))return null;
     const title=activeView==='lab'?lab.currentChallenge?.title:navGroups.flatMap(group=>group.items).find(item=>item.id===activeView)?.label;
-    return <ErrorBoundary><Suspense fallback={null}><StudyCompanion key={auth.user.id} userId={auth.user.id} readOnly={auth.user.profile?.demoAccount===true||auth.user.profile?.readOnly===true} page={`${activeView}:${activeView==='lab'?lab.currentChallenge?.id:demoId??''}`} pageTitle={title??'课程页面'} chapterId={activeView==='lab'?lab.currentChallenge?.chapterId:studyTarget?.chapterId}/></Suspense></ErrorBoundary>;
+    // 2026-10-19 实测：小芯 z-index 2101 高于设置/反馈/帮助弹窗（60），弹窗打开时仍可点可聚焦。
+    // 弹层打开期间用 hidden 隐藏但保持挂载，弹层关闭后原状态恢复。
+    const overlayOpen=showSettings||feedbackOpen||Boolean(supportPanel);
+    return <div hidden={overlayOpen}><ErrorBoundary><Suspense fallback={null}><StudyCompanion key={auth.user.id} userId={auth.user.id} readOnly={auth.user.profile?.demoAccount===true||auth.user.profile?.readOnly===true} page={`${activeView}:${activeView==='lab'?lab.currentChallenge?.id:demoId??''}`} pageTitle={title??'课程页面'} chapterId={activeView==='lab'?lab.currentChallenge?.chapterId:studyTarget?.chapterId}/></Suspense></ErrorBoundary></div>;
   }
 
   function renderPlatformState() {
@@ -1262,7 +1266,7 @@ export function App() {
   function renderQuestSettlement() {
     if (!questSettlement) return null;
     return (
-      <QuestSettlement
+      <Suspense fallback={null}><QuestSettlement
         settlement={classroomSession.viewModel.active && !classroomSession.viewModel.ended
           ? { ...questSettlement, nextTitle: classroomSession.viewModel.currentStage?.title ?? "课堂任务已完成" }
           : questSettlement}
@@ -1280,7 +1284,7 @@ export function App() {
             setActiveView("home");
           }
         }}
-      />
+      /></Suspense>
     );
   }
 

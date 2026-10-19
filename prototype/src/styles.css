@@ -57,7 +57,9 @@ button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 3px solid rgba(40, 109, 232, 0.26);
+  /* 2026-10-19 实测：rgba(40,109,232,.26) 在白底上对比度仅约 1.48:1，投影下几乎看不见焦点。
+     改实色 #2474d8（≈4.6:1），与导航焦点样式一致。 */
+  outline: 2px solid #2474d8;
   outline-offset: 2px;
 }
 
