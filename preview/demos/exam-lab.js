@@ -5,7 +5,7 @@
   const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const number=id=>$(id).value.trim()===''?NaN:Number($(id).value.trim());
   const options=(values,chosen)=>values.map(v=>{const [value,label]=Array.isArray(v)?v:[v,v];return `<option value="${value}" ${value===chosen?'selected':''}>${label}</option>`;}).join('');
-  const metric=(label,value)=>`<div class="metric"><small>${label}</small><strong>${value}</strong></div>`;
+  const metric=(label,value,hint)=>`<div class="metric"><small>${label}</small><strong>${value}</strong>${hint?`<small class="hint">${hint}</small>`:''}</div>`;
   function error(message){$('error').textContent=message||'';}
   function guard(fn){try{fn();error('');return true;}catch(e){error(e.message);return false;}}
   let timer=null;
@@ -14,7 +14,7 @@
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('pagehide',pause);
   function setupMemory(){
-    work.innerHTML=`<section class="panel"><h2>先选规格，再访问地址</h2><div class="preset-bar"><button data-preset="bit">位扩展</button><button data-preset="word">字扩展</button><button data-preset="both">字位同时扩展</button><button data-preset="byte">字节编址案例</button></div><div class="toolbar">
+    work.innerHTML=`<section class="panel"><h2>先选规格，再访问地址</h2><ol class="steps" aria-label="使用步骤"><li data-step="1"><strong>选场景</strong>：点下方预设或直接改规格，指标与芯片图会立即重算。</li><li data-step="2"><strong>访问地址</strong>：在下一面板输入地址点「访问地址」，观察哪一组芯片被选中。</li><li data-step="3"><strong>看译码</strong>：地址切分图展示高位组号与低位片内地址的分工。</li><li data-step="4"><strong>写与读</strong>：输入数据点「写入并读回」，看各片如何拼出完整存储字。</li></ol><div class="preset-bar"><button data-preset="bit">位扩展</button><button data-preset="word">字扩展</button><button data-preset="both">字位同时扩展</button><button data-preset="byte">字节编址案例</button></div><div class="toolbar">
       <label>芯片字数<select id="chipDepth">${options([[1024,'1K'],[4096,'4K'],[16384,'16K']],1024)}</select></label><label>芯片位宽<select id="chipWidth">${options([1,4,8],4)}</select></label>
       <label>目标字数<select id="depth">${options([[1024,'1K'],[4096,'4K'],[16384,'16K'],[65536,'64K']],4096)}</select></label><label>目标字长<select id="width">${options([8,16,32],16)}</select></label>
       <label>编址单位<select id="unit">${options([['word','按字编址'],['byte','按字节编址']],'word')}</select></label><label>起始地址<input id="base" value="0x8000" spellcheck="false"></label></div>
@@ -22,20 +22,22 @@
       <section class="panel"><h2>地址 → 片选译码 → 芯片组 → 数据线</h2><div class="toolbar"><label>访问地址（十进制或 0x）<input id="address" value="0x8C00" spellcheck="false"></label><button id="visit" class="primary">访问地址</button><button id="next-bank">切换到下一组</button><label>写入完整存储字（无符号）<input id="word-data" value="37" inputmode="numeric"></label><button id="write">写入并读回</button></div>
       <div id="address-fields" class="fields"></div><div id="readout" class="step-info" aria-live="polite"></div><p class="mono" id="mem-wires"></p><div id="chip-matrix" class="chip-matrix"></div></section>
       <section class="panel"><h2>每组地址范围</h2><div class="table-scroll"><table><thead><tr><th>片选组</th><th>起始地址</th><th>结束地址</th><th>数据线分工</th></tr></thead><tbody id="ranges"></tbody></table></div></section>
-      <details class="panel"><summary>解题方法与模型约定</summary><p>先用目标字数÷单片字数得到组数，再用目标位宽÷单片位宽得到每组片数；总片数为二者之积。同组芯片并联片内地址线，分别连接不同数据位。高位经全译码选择一组；没有字扩展时不需要组间译码器，仍有全局片选。起始地址须按整个目标地址空间对齐。</p><p>字节编址时，最低位先定位字节，余下地址才选择存储字；这里一次读写整个存储字，未模拟字节写使能。K=1024。改变规格会清空临时写入值。组数较大时图和表只列前 8 组及当前组，所有地址仍由完整模型计算。</p></details>`;
+      <details class="panel"><summary>解题方法与模型约定</summary><p>先用目标字数÷单片字数得到组数，再用目标位宽÷单片位宽得到每组片数；总片数为二者之积。同组芯片并联片内地址线，分别连接不同数据位。高位经全译码选择一组；没有字扩展时不需要组间译码器，仍有全局片选。起始地址须按整个目标地址空间对齐。地址切分图的三段颜色与下方芯片图、地址范围表一一对应。</p><p>字节编址时，最低位先定位字节，余下地址才选择存储字；这里一次读写整个存储字，未模拟字节写使能。K=1024。改变规格会清空临时写入值。组数较大时图和表只列前 8 组及当前组，所有地址仍由完整模型计算。</p></details>`;
     let memory={};
     const fields=['chipDepth','chipWidth','depth','width','base','unit'];
     function readConfig(){return {chipDepth:number('chipDepth'),chipWidth:number('chipWidth'),depth:number('depth'),width:number('width'),base:number('base'),unit:$('unit').value};}
     function render(){
       const c=readConfig(),a=number('address'),m=C.expansion(c,a);
       const stored=memory[m.word]??0;
-      $('mem-metrics').innerHTML=metric('字扩展组数',m.banks)+metric('每组片数',m.columns)+metric('芯片总数',m.chips)+metric('地址空间',m.span+(c.unit==='byte'?' 字节':' 字'));
+      $('mem-metrics').innerHTML=metric('字扩展组数',m.banks,'高位地址经译码器选中其中一组')+metric('每组片数',m.columns,'位扩展：各片分担不同数据位')+metric('芯片总数',m.chips,'组数 × 每组片数')+metric('地址空间',m.span+(c.unit==='byte'?' 字节':' 字'),c.unit==='byte'?`按字节编址：每字 ${c.width/8} 字节`:'按字编址：一个地址对应一个存储字');
       $('mem-formula').textContent=`片数 = (${c.depth} ÷ ${c.chipDepth}) × (${c.width} ÷ ${c.chipWidth}) = ${m.banks} × ${m.columns} = ${m.chips}；目标容量 ${c.depth*c.width/8} 字节。`;
-      $('address-fields').innerHTML=`<div class="field"><small>组号 · ${m.selectBits} 位</small><strong>${bin(m.bank,m.selectBits)}</strong></div><div class="field"><small>片内地址 · ${m.internalBits} 位</small><strong>${bin(m.internal,m.internalBits)}</strong></div><div class="field"><small>字节偏移 · ${m.byteBits} 位</small><strong>${bin(m.byteOffset,m.byteBits)}</strong></div>`;
+      const totalAddrBits=m.selectBits+m.internalBits+m.byteBits,lowBits=bin(a&(2**totalAddrBits-1),totalAddrBits);
+      const segBank=lowBits.slice(0,m.selectBits),segInternal=lowBits.slice(m.selectBits,m.selectBits+m.internalBits),segByte=lowBits.slice(m.selectBits+m.internalBits);
+      $('address-fields').innerHTML=`<div class="field"><small>组号 · ${m.selectBits} 位</small><strong>${bin(m.bank,m.selectBits)}</strong></div><div class="field"><small>片内地址 · ${m.internalBits} 位</small><strong>${bin(m.internal,m.internalBits)}</strong></div><div class="field"><small>字节偏移 · ${m.byteBits} 位</small><strong>${bin(m.byteOffset,m.byteBits)}</strong></div><div class="addr-slice"><div class="addr-bits">${m.selectBits?`<span class="seg seg-bank">${segBank}<small>组号 A${totalAddrBits-1}…A${m.internalBits+m.byteBits} → 译码器</small></span>`:''}<span class="seg seg-internal">${segInternal}<small>片内地址 A${m.internalBits+m.byteBits-1}…A${m.byteBits} → 并联各组芯片</small></span>${m.byteBits?`<span class="seg seg-byte">${segByte}<small>字节偏移 A${m.byteBits-1}…A0</small></span>`:''}</div><p class="addr-caption">地址 ${hex(a)} 的低 ${totalAddrBits} 位切分：${m.selectBits?`蓝色高位送译码器决定选中哪一组（本例 CS${m.bank}），`:''}绿色中段同时进入该组每片芯片的地址引脚${m.byteBits?'，紫色低位定位字内字节':''}${m.selectBits?'':'；本例没有字扩展，全部地址位都用于片内寻址'}。</p></div>`;
       $('readout').textContent=`${hex(a)} − 基址 ${hex(c.base)} → 第 ${m.bank} 组、片内地址 ${m.internal}，${m.columns} 片共同读出 ${hex(stored)}（${stored}）。${c.unit==='byte'?`字节偏移为 ${m.byteOffset}；读出的是包含该字节的完整 ${c.width} 位字。`:'每个地址对应一个完整存储字。'}`;
       $('mem-wires').textContent=`${m.selectBits?`组间片选 ${m.selectBits} 位 → ${m.banks} 组译码 → CS${m.bank}`:'全局片选 → 唯一芯片组'}；片内 ${m.internalBits} 根地址线并联；数据总线 D${c.width-1}…D0。`;
       const displayed=m.ranges.filter(r=>r.bank<8||r.bank===m.bank);
-      $('chip-matrix').innerHTML=displayed.map(r=>`<div class="chip-row ${r.bank===m.bank?'selected':''}"><div class="bank-label">CS${r.bank}<br>${r.bank===m.bank?'● 选中':'○ 未选中'}</div><div class="chips" style="--columns:${Math.min(m.columns,4)}">${Array.from({length:m.columns},(_,col)=>{const lo=col*c.chipWidth,hi=lo+c.chipWidth-1,data=Math.floor(stored/2**lo)%2**c.chipWidth;return `<div class="chip"><span>${c.chipDepth}×${c.chipWidth}</span><strong>D${hi}…D${lo}</strong><span>${r.bank===m.bank?bin(data,c.chipWidth):'高阻 · 未驱动'}</span></div>`;}).join('')}</div></div>`).join('');
+      $('chip-matrix').innerHTML=`<div class="matrix-legend"><span class="lg lg-on">选中：输出片内所存数据位</span><span class="lg lg-off">未选中：数据线呈高阻，不驱动总线</span></div>`+displayed.map(r=>`<div class="chip-row ${r.bank===m.bank?'selected':'idle'}"><div class="bank-label">CS${r.bank}<br>${r.bank===m.bank?'● 选中':'○ 未选中'}</div><div class="chips" style="--columns:${Math.min(m.columns,4)}">${Array.from({length:m.columns},(_,col)=>{const lo=col*c.chipWidth,hi=lo+c.chipWidth-1,data=Math.floor(stored/2**lo)%2**c.chipWidth;return `<div class="chip"><span>${c.chipDepth}×${c.chipWidth}</span><strong>D${hi}…D${lo}</strong><span>${r.bank===m.bank?bin(data,c.chipWidth):'高阻 · 未驱动'}</span></div>`;}).join('')}</div></div>`).join('');
       $('ranges').innerHTML=displayed.map(r=>`<tr class="${r.bank===m.bank?'selected':''}"><td>CS${r.bank}</td><td>${hex(r.start)}</td><td>${hex(r.end)}</td><td>${m.columns} 片分担 D${c.width-1}…D0</td></tr>`).join('');
     }
     function configure(){guard(()=>{const c=readConfig();C.expansion(c,c.base);memory={};$('address').value=hex(c.base);render();});}
