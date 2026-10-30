@@ -551,7 +551,8 @@ export function createApp(options = {}) {
   app.get("/api/teacher/classes/:id/students/:studentId", requireRole("teacher"), (req, res) => {
     const classId = Number(req.params.id);
     if (!teacherOwnsClass(db, req.user.id, classId)) return res.status(404).json({ error: "班级不存在" });
-    const detail = getTeacherStudentDetail(db, req.user.id, Number(req.params.studentId), classId);
+    // 只读浏览：属主与“被授权查看该班”的协作者（只读演示教师）都能读，口径与班级概览一致。
+    const detail = getTeacherStudentDetail(db, req.user.id, Number(req.params.studentId), classId, { allowSharedAccess: true });
     if (!detail || Number(detail.classId) !== classId) return res.status(404).json({ error: "学生不存在" });
     res.json({ student: {...detail,shopServiceRecords:serviceRecords(db,detail.id)} });
   });

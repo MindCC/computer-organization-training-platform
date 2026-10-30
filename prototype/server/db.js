@@ -1118,15 +1118,25 @@ export function getClassOverview(db, classId) {
   return { students, summary: classSummary, hardwareGameSummary: summarizeHardwareGameAttempts(gameAttempts) };
 }
 
-export function getTeacherStudentDetail(db, teacherId, studentId, classId = null) {
+/**
+ * 读取班级内某个学生的详情。
+ *
+ * `allowSharedAccess` 只给**只读浏览**用（GET 详情）：只读演示教师是通过
+ * class_teacher_access 看正式教师的真实班级的，班级列表和概览都放行，学生详情
+ * 也必须放行，否则点“详情”会误报“学生不存在”。写入路径（禁用/启用）保持属主限定。
+ */
+export function getTeacherStudentDetail(db, teacherId, studentId, classId = null, { allowSharedAccess = false } = {}) {
   const membership = db.prepare(`
     SELECT u.id, u.username, u.display_name AS displayName, c.id AS classId, c.name AS className
     FROM class_members cm
     JOIN classes c ON c.id = cm.class_id
     JOIN users u ON u.id = cm.student_id
-    WHERE cm.student_id = ? AND c.teacher_id = ? AND u.role = 'student' AND (? IS NULL OR c.id = ?)
+    LEFT JOIN class_teacher_access a ON a.class_id = c.id AND a.teacher_id = ?
+    WHERE cm.student_id = ? AND u.role = 'student'
+      AND (c.teacher_id = ? OR (? = 1 AND a.teacher_id IS NOT NULL))
+      AND (? IS NULL OR c.id = ?)
     LIMIT 1
-  `).get(studentId, teacherId, classId, classId);
+  `).get(teacherId, studentId, teacherId, allowSharedAccess ? 1 : 0, classId, classId);
   if (!membership) return null;
   const progress = getStudentProgress(db, studentId);
   const attempts = db.prepare(`
