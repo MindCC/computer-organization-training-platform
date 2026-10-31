@@ -184,6 +184,24 @@
   .quiz-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
   .quiz-actions .ghost-action { background: #f8fafc; }
 
+
+  /* ── 浮点乘除：输入与六步流水线 ── */
+  .pipe.pipe-six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .fmd-inputs { display: grid; grid-template-columns: minmax(110px, 1fr) 92px minmax(110px, 1fr) auto; gap: 10px; align-items: end; }
+  .fmd-field { display: grid; gap: 5px; color: var(--muted); font-size: 12px; font-weight: 700; }
+  .fmd-field input, .fmd-field select { width: 100%; min-width: 0; border: 1px solid #94a3b8; border-radius: 9px; padding: 9px 10px; background: #ffffff; color: #0f172a; font: 700 15px "Consolas", monospace; }
+  .fmd-field input:focus, .fmd-field select:focus { outline: 2px solid #0369a1; outline-offset: 1px; border-color: #0369a1; }
+  .fmd-apply { border: 1px solid #0369a1; border-radius: 9px; padding: 10px 16px; background: #0369a1; color: #ffffff; font-size: 13px; font-weight: 800; cursor: pointer; }
+  .fmd-error { border: 1px solid #dc2626; border-radius: 10px; padding: 10px 12px; background: #fee2e2; color: #991b1b; font-size: 13px; line-height: 1.6; }
+  .fmd-round { font-family: "Consolas", monospace; font-size: 14px; line-height: 1.8; color: #0f172a; }
+  @media (max-width: 1180px) {
+    .pipe.pipe-six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .fmd-inputs { grid-template-columns: 1fr 82px; }
+    .fmd-apply { grid-column: span 2; }
+  }
+
   @media (max-width: 1180px) {
     main { grid-template-columns: 1fr; }
     .narrator { position: static; }
@@ -219,12 +237,13 @@
   <header>
     <span class="kicker">第二章 · 计算机中数的表示与运算方法</span>
     <h1>定点乘除与浮点运算</h1>
-    <p class="subtitle">定点乘法（加 + 移位） · 布斯一位乘法 · 恢复余数除法 · 浮点对阶与规格化</p>
+    <p class="subtitle">定点乘法（加 + 移位） · 布斯一位乘法 · 恢复余数除法 · 浮点四则运算与规格化</p>
     <nav class="mode-tabs" id="modeTabs">
       <button data-mode="multiply" class="active">定点乘法</button>
       <button data-mode="booth">布斯乘法</button>
       <button data-mode="divide">定点除法</button>
       <button data-mode="float">浮点加减</button>
+      <button data-mode="floatmuldiv">浮点乘除</button>
       <button data-mode="quiz">课堂练习</button>
     </nav>
   </header>
@@ -255,14 +274,14 @@
         <input type="range" id="speedRange" min="0.5" max="2.5" step="0.25" value="1">
         <span id="speedLabel">1×</span>
       </div>
-      <div class="kbd-hints">空格 播放/暂停 · ← / → 步进 · 1 ~ 5 切换模式 · R 重置</div>
+      <div class="kbd-hints">空格 播放/暂停 · ← / → 步进 · 1 ~ 6 切换模式 · R 重置</div>
       <div class="insight">
         <button id="insightToggle">💡 运算器为什么只会「加」和「移」？</button>
         <div class="insight-body" id="insightBody" hidden>
           因为硬件里最便宜、最快的两件事就是<b>加法</b>和<b>移位</b>。<br>
           <b>乘法</b>不过是「按乘数的每一位决定加不加被乘数，然后整体右移」——n 位乘数就做 n 拍；<b>布斯乘法</b>把相邻两位编码成 +M / −M / 不加，连符号位一起算，省掉单独处理符号的电路。<br>
           <b>除法</b>是乘法的逆过程：左移、试减、够减就上商 1，不够减就恢复余数上商 0。<br>
-          <b>浮点</b>更麻烦：阶码不同的两个数不能直接相加减，必须先把小阶的尾数右移<b>对阶</b>，再按定点算尾数，最后<b>规格化</b>和<b>舍入</b>。
+          <b>浮点加减</b>要先<b>对阶</b>；<b>浮点乘除</b>无需对阶，但要分别处理尾数与阶码：乘法尾数相乘、阶码相加，除法尾数相除、阶码相减，随后都要<b>规格化</b>和<b>就近舍入</b>。
         </div>
       </div>
     </aside>
@@ -555,12 +574,125 @@ const FLOAT_PRESETS = [
   { label: "1.5 + (−1.5)", sub: "尾数全抵消 → 结果为零", a: "001111000000", b: "101111000000" },
 ];
 
+
+/* ═══════════════════════ 五-A、浮点乘除（独立尾数 / 阶码通道） ═══════════════════════ */
+/** 正有理数就近舍入；恰好 0.5 ULP 时取偶数，避免同方向系统误差。 */
+function roundRatioNearestEven(numerator, denominator) {
+  const kept = Math.floor(numerator / denominator);
+  const remainder = numerator - kept * denominator;
+  const twice = 2 * remainder;
+  const roundedUp = twice > denominator || (twice === denominator && kept % 2 === 1);
+  return { kept, remainder, twice, roundedUp, value: kept + (roundedUp ? 1 : 0) };
+}
+
+function formatFloatNumber(value) {
+  if (Number.isNaN(value)) return "NaN";
+  if (!Number.isFinite(value)) return value < 0 ? "−∞" : "+∞";
+  if (value === 0) return "0";
+  return String(Number(value.toFixed(12)));
+}
+
+/** 把十进制输入量化到本页 12 位格式；后续演示只使用量化后的操作数。 */
+function encodeFloatNumber(value) {
+  if (!Number.isFinite(value)) throw new Error("请输入有限十进制数。");
+  if (value === 0) return "0".repeat(1 + FMT.expBits + FMT.fracBits);
+  const sign = value < 0 ? 1 : 0;
+  const magnitude = Math.abs(value);
+  let unbiased = Math.floor(Math.log2(magnitude));
+  const scaled = magnitude / Math.pow(2, unbiased) * 128;
+  const lower = Math.floor(scaled);
+  const fraction = scaled - lower;
+  let mant = lower + (fraction > 0.5 || (fraction === 0.5 && lower % 2 === 1) ? 1 : 0);
+  if (mant === 256) { mant = 128; unbiased += 1; }
+  const exp = unbiased + FMT.bias;
+  if (exp <= 0 || exp >= (1 << FMT.expBits) - 1) {
+    throw new Error("输入超出本教学格式的规格化数范围（阶码 E 必须为 1～14）。");
+  }
+  return encodeFloat(sign, exp, bitString(mant - 128, FMT.fracBits));
+}
+
+/**
+ * 乘法：M = MA × MB，E = EA + EB − bias。
+ * 除法：M = MA ÷ MB，E = EA − EB + bias。
+ * 尾数始终用整数或有理数计算，最后统一做一次就近舍入（中点取偶）。
+ */
+function buildFloatMulDiv(op, aBits, bBits) {
+  if (op !== "mul" && op !== "div") throw new Error("未知浮点运算。");
+  const a = decodeFloat(aBits), b = decodeFloat(bBits);
+  const sign = a.sign ^ b.sign;
+  const base = { op, a, b, sign, symbol: op === "mul" ? "×" : "÷" };
+  if (op === "div" && b.zero) return { ...base, divByZero: true, bits: "", value: NaN, exact: NaN };
+  if (a.zero || (op === "mul" && b.zero)) {
+    return {
+      ...base, zero: true, divByZero: false, rawExponent: 0, rawNumerator: 0, rawDenominator: 1,
+      rawSignificand: 0, normalizedNumerator: 0, normalizedDenominator: 1, normalizedSignificand: 0,
+      preRoundE: 0, E: 0, rightShifts: 0, leftShifts: 0, mant: 0, truncatedMant: 0,
+      mantExact: 0, roundFraction: 0, roundTwice: 0, roundDenominator: 1, roundedUp: false,
+      roundCarry: false, overflow: false, underflow: false, frac: "0".repeat(FMT.fracBits),
+      bits: "0".repeat(1 + FMT.expBits + FMT.fracBits), value: 0, exact: 0,
+    };
+  }
+
+  let rawNumerator, rawDenominator, rawExponent;
+  if (op === "mul") {
+    rawNumerator = a.mant * b.mant;
+    rawDenominator = 128 * 128;
+    rawExponent = a.exp + b.exp - FMT.bias;
+  } else {
+    rawNumerator = a.mant;
+    rawDenominator = b.mant;
+    rawExponent = a.exp - b.exp + FMT.bias;
+  }
+  const rawSignificand = rawNumerator / rawDenominator;
+  let normalizedNumerator = rawNumerator, normalizedDenominator = rawDenominator;
+  let E = rawExponent, rightShifts = 0, leftShifts = 0;
+  while (normalizedNumerator >= 2 * normalizedDenominator) {
+    normalizedDenominator *= 2; E += 1; rightShifts += 1;
+  }
+  while (normalizedNumerator < normalizedDenominator) {
+    normalizedNumerator *= 2; E -= 1; leftShifts += 1;
+  }
+  const preRoundE = E;
+  const normalizedSignificand = normalizedNumerator / normalizedDenominator;
+  const scaledNumerator = normalizedNumerator * 128;
+  const rounded = roundRatioNearestEven(scaledNumerator, normalizedDenominator);
+  let mant = rounded.value;
+  let roundCarry = false;
+  if (mant === 256) { mant = 128; E += 1; roundCarry = true; }
+
+  const overflow = E >= (1 << FMT.expBits) - 1;
+  const underflow = E <= 0;
+  const zero = underflow;
+  const frac = bitString(mant - 128, FMT.fracBits);
+  const bits = overflow ? "" : zero ? "0".repeat(1 + FMT.expBits + FMT.fracBits) : encodeFloat(sign, E, frac);
+  const value = overflow ? (sign ? -Infinity : Infinity) : zero ? 0 : (sign ? -1 : 1) * (mant / 128) * Math.pow(2, E - FMT.bias);
+  const exact = op === "mul" ? a.value * b.value : a.value / b.value;
+  return {
+    ...base, zero, divByZero: false, rawExponent, rawNumerator, rawDenominator, rawSignificand,
+    normalizedNumerator, normalizedDenominator, normalizedSignificand, preRoundE, E,
+    rightShifts, leftShifts, mant, truncatedMant: rounded.kept,
+    mantExact: scaledNumerator / normalizedDenominator, roundFraction: rounded.remainder / normalizedDenominator,
+    roundTwice: rounded.twice, roundDenominator: normalizedDenominator, roundedUp: rounded.roundedUp,
+    roundCarry, overflow, underflow, frac, bits, value, exact,
+  };
+}
+
+const FLOAT_MD_PRESETS = [
+  { label: "1.5 × 2.5", sub: "尾数相乘、阶码相加，结果精确", op: "mul", a: 1.5, b: 2.5 },
+  { label: "5.0 ÷ 2.0", sub: "尾数相除、阶码相减，结果精确", op: "div", a: 5, b: 2 },
+  { label: "1.5 ÷ 1.25", sub: "无限二进制商，就近舍入", op: "div", a: 1.5, b: 1.25 },
+  { label: "1.0078125 × 1.5", sub: "恰为 0.5 ULP，中点取偶", op: "mul", a: 1.0078125, b: 1.5 },
+  { label: "−1.25 ÷ 1.75", sub: "符号异或，商需要左规", op: "div", a: -1.25, b: 1.75 },
+  { label: "1.75 × 1.75", sub: "尾数积 ≥ 2，需要右规", op: "mul", a: 1.75, b: 1.75 },
+];
+
 /* ═══════════════════════ 六、全局状态 ═══════════════════════ */
 const state = { mode: "multiply", stepIndex: 0, playing: false, speed: 1, timer: null };
 const mulState = { m: 3, q: 5, n: 4, trace: [], idx: 0, playing: false, preset: 0 };
 const boothState = { m: -3, q: 2, n: 4, trace: [], idx: 0, playing: false, preset: 1 };
 const divState = { dividend: 15, divisor: 3, n: 4, trace: [], idx: 0, playing: false, preset: 0 };
 const floatState = { preset: 0, aBits: FLOAT_PRESETS[0].a, bBits: FLOAT_PRESETS[0].b, idx: 0, playing: false, result: null };
+const floatMDState = { preset: 0, op: "mul", aValue: 1.5, bValue: 2.5, aBits: "", bBits: "", idx: 0, playing: false, result: null, error: "" };
 const quizState = { total: 0, correct: 0, streak: 0, best: 0, current: null, answered: false, selected: -1 };
 
 const MUL_PRESETS = [
@@ -1069,6 +1201,163 @@ function floatAuto() {
   tick();
 }
 
+
+/* ── 浮点乘除舞台：六步共用同一计算结果 ── */
+function floatMDFormula(r, idx) {
+  if (!r) return "请选择预设或输入操作数";
+  if (idx === 0) return `A = ${r.a.bits}₂（${formatFloatNumber(r.a.value)}），B = ${r.b.bits}₂（${formatFloatNumber(r.b.value)}）`;
+  if (idx === 1) return r.zero ? "含机器零 → 尾数结果为 0" : `${r.a.mant / 128} ${r.symbol} ${r.b.mant / 128} = ${r.rawSignificand}`;
+  if (idx === 2) return r.zero ? "机器零的阶码与尾数均置 0" : r.op === "mul"
+    ? `Eᵣₐw = ${r.a.exp} + ${r.b.exp} − ${FMT.bias} = ${r.rawExponent}`
+    : `Eᵣₐw = ${r.a.exp} − ${r.b.exp} + ${FMT.bias} = ${r.rawExponent}`;
+  if (idx === 3) return r.zero ? "无需规格化" : `右规 ${r.rightShifts} 位 / 左规 ${r.leftShifts} 位 → M = ${r.normalizedSignificand}，E = ${r.preRoundE}`;
+  if (idx === 4) return r.zero ? "机器零无需舍入" : `M × 128 = ${r.mantExact}，丢弃 ${r.roundFraction} ULP → 保留尾数 ${r.mant}`;
+  return r.overflow ? `E = ${r.E} → 阶码上溢` : `结果 = ${r.bits}₂ = ${formatFloatNumber(r.value)}`;
+}
+
+function floatMDRoundText(r) {
+  if (r.roundFraction === 0) return `保留部分为 ${r.truncatedMant}，丢弃部分为 <b>0 ULP</b>，所以无需进位。`;
+  if (r.roundTwice === r.roundDenominator) {
+    return `丢弃部分恰为 <b>0.5 ULP</b>；保留部分 ${r.truncatedMant} 是${r.truncatedMant % 2 ? "奇数，故末位 +1，变成偶数" : "偶数，故直接舍去"}（中点取偶）。`;
+  }
+  return `丢弃部分为 ${r.roundFraction.toFixed(8)} ULP，${r.roundTwice < r.roundDenominator ? "小于" : "大于"} <b>0.5 ULP</b>，所以${r.roundedUp ? "末位 +1" : "直接舍去"}。`;
+}
+
+function floatMDOperandCard(name, operand) {
+  if (!operand.zero) return floatOperandCard(name, operand);
+  return `<div class="fp-card"><div class="fp-head"><strong>操作数 ${name}</strong><span>${operand.bits}₂</span></div><div class="fp-note">这是<b>机器零</b>：阶码与尾数字段均为 0，真值为 <b>0</b>。</div></div>`;
+}
+
+function renderFloatMDStage() {
+  const s = floatMDState, r = s.result, idx = s.idx;
+  if (!r) return;
+  state.stepIndex = idx;
+  const chip = (label, sub, i) => `<div class="pipe-chip ${i === idx ? "active" : i < idx ? "done" : ""}">${label}<small>${sub}</small></div>`;
+  const current = (i) => i === idx ? " zone-current" : "";
+  const rawOperation = r.zero ? "含机器零，尾数结果直接为 0。" : r.op === "mul"
+    ? `整数尾数：<code>${bitString(r.a.mant, 8)} × ${bitString(r.b.mant, 8)} = ${bitString(r.rawNumerator, 16)}</code><br>十进制校验：${r.a.mant} × ${r.b.mant} = <b>${r.rawNumerator}</b>；规格化尾数积 = ${r.a.mant / 128} × ${r.b.mant / 128} = <b>${r.rawSignificand}</b>。`
+    : `整数尾数：<code>${bitString(r.a.mant, 8)} ÷ ${bitString(r.b.mant, 8)}</code><br>十进制校验：${r.a.mant} ÷ ${r.b.mant} = <b>${r.rawSignificand}</b>；规格化尾数商 = ${r.a.mant / 128} ÷ ${r.b.mant / 128} = <b>${r.rawSignificand}</b>。`;
+  const exponentOperation = r.zero ? "机器零不沿用普通阶码公式，最终各字段全 0。" : r.op === "mul"
+    ? `阶码相加时，两个移码操作数都含偏置，因此要<b>减去一次偏置</b>：<br>Eᵣₐw = E<sub>A</sub> + E<sub>B</sub> − bias = ${r.a.exp} + ${r.b.exp} − ${FMT.bias} = <b>${r.rawExponent}</b>。`
+    : `阶码相减会多减一次偏置，因此要<b>加回一次偏置</b>：<br>Eᵣₐw = E<sub>A</sub> − E<sub>B</sub> + bias = ${r.a.exp} − ${r.b.exp} + ${FMT.bias} = <b>${r.rawExponent}</b>。`;
+  const resultBody = r.overflow
+    ? `<div class="fmd-error">规格化、舍入后的阶码 E = ${r.E}，超出有限规格化数范围，发生<b>阶码上溢</b>；本格式没有可还原的有限 12 位结果。</div>`
+    : `<div class="fp-card" id="fmdResult" data-result-bits="${r.bits}" data-result-value="${r.value}">
+        <div class="fp-head"><strong>还原后的浮点结果</strong><span id="fmdResultBits">${r.bits}₂</span></div>
+        <div class="fp-fields"><span class="fp-f s">${r.bits[0]}</span><span class="fp-f e">${r.bits.slice(1, 5)}</span><span class="fp-f m">${r.bits.slice(5)}</span></div>
+        <div class="fp-note">S = ${r.bits[0]}，E = ${r.zero ? 0 : r.E}，尾数字段 = ${r.bits.slice(5)}；真值 = <b id="fmdResultValue">${formatFloatNumber(r.value)}</b>。</div>
+        <div class="fp-note">精确数学结果 = <b>${formatFloatNumber(r.exact)}</b>${r.value === r.exact ? "　✅ 本次可精确表示" : `　·　舍入误差 = ${formatFloatNumber(Math.abs(r.value - r.exact))}`}</div>
+      </div>`;
+
+  stage.innerHTML = `
+    <div class="stage-title"><h2>浮点乘除运算</h2><span class="st-sub">12 位：S 1 + E 4（偏置 7）+ 尾数 7（隐含 1） · 就近舍入</span></div>
+    <div class="zone">
+      <div class="zone-title">操作数输入（十进制输入先量化到 12 位，再参与运算）</div>
+      <div class="fmd-inputs">
+        <label class="fmd-field">操作数 A<input id="fmdA" type="number" step="any" value="${r.a.value}" aria-label="浮点乘除操作数 A"></label>
+        <label class="fmd-field">运算<select id="fmdOp" aria-label="浮点乘除运算"><option value="mul" ${r.op === "mul" ? "selected" : ""}>乘法 ×</option><option value="div" ${r.op === "div" ? "selected" : ""}>除法 ÷</option></select></label>
+        <label class="fmd-field">操作数 B<input id="fmdB" type="number" step="any" value="${r.b.value}" aria-label="浮点乘除操作数 B"></label>
+        <button class="fmd-apply" id="fmdApply" type="button">重新计算</button>
+      </div>
+      ${s.error ? `<div class="fmd-error" role="alert">${s.error}</div>` : ""}
+    </div>
+    <div class="zone${current(0)}">
+      <div class="zone-title">运算流水线（无需对阶）</div>
+      <div class="pipe pipe-six">
+        ${chip("① 拆解", "S / E / M", 0)}${chip("② 尾数运算", r.op === "mul" ? "相乘" : "相除", 1)}
+        ${chip("③ 阶码运算", r.op === "mul" ? "相加减偏置" : "相减加偏置", 2)}${chip("④ 规格化", "右规 / 左规", 3)}
+        ${chip("⑤ 舍入", "就近 · 中点取偶", 4)}${chip("⑥ 还原", "S / E / 尾数", 5)}
+      </div>
+      <div class="inline-steps">
+        <button id="fmdPrev" ${idx === 0 ? "disabled" : ""}>← 上一步</button>
+        <button id="fmdNext" class="primary" ${idx >= 5 ? "disabled" : ""}>下一步 →</button>
+        <button id="fmdPlay">${s.playing ? "⏸ 暂停" : "▶ 跑完整流程"}</button>
+        <button id="fmdReset">↺ 重置</button>
+      </div>
+      <div class="formula-strip" id="formulaStrip">${floatMDFormula(r, idx)}</div>
+    </div>
+    <div class="zone${current(0)}" data-fmd-step="0">
+      <div class="zone-title">① 操作数拆解：符号、阶码、尾数分别读出</div>
+      ${floatMDOperandCard("A", r.a)}${floatMDOperandCard("B", r.b)}
+      <div class="info-bar">结果符号 S = S<sub>A</sub> ⊕ S<sub>B</sub> = ${r.a.sign} ⊕ ${r.b.sign} = <b>${r.sign}</b>。乘除<b>不需要对阶</b>，但尾数和阶码两条通道都不能漏。</div>
+    </div>
+    <div class="zone${current(1)}" data-fmd-step="1"><div class="zone-title">② 尾数${r.op === "mul" ? "相乘" : "相除"}</div><div class="info-bar">${rawOperation}</div></div>
+    <div class="zone${current(2)}" data-fmd-step="2">
+      <div class="zone-title">③ 阶码${r.op === "mul" ? "相加" : "相减"}</div>
+      <div class="info-bar">${exponentOperation}<br><b>常见坑：</b>${r.op === "mul" ? "只做 EA + EB 而忘记减一次偏置" : "只做 EA − EB 而忘记加回偏置"}，或算完尾数就忘记处理阶码，都会让结果数量级出错。</div>
+    </div>
+    <div class="zone${current(3)}" data-fmd-step="3">
+      <div class="zone-title">④ 规格化：让尾数回到 [1, 2)</div>
+      <div class="info-bar">${r.zero ? "结果为机器零，无需规格化。" : r.rightShifts ? `原始尾数 ${r.rawSignificand} ≥ 2，<b>右规 ${r.rightShifts} 位</b>，同时阶码 +${r.rightShifts}。` : r.leftShifts ? `原始尾数 ${r.rawSignificand} &lt; 1，<b>左规 ${r.leftShifts} 位</b>，同时阶码 −${r.leftShifts}。` : `原始尾数 ${r.rawSignificand} 已在 [1, 2)，<b>无需移位</b>。`}<br>规格化后 M = <b>${r.normalizedSignificand}</b>，阶码 E = <b>${r.zero ? 0 : r.preRoundE}</b>。<b>常见坑：</b>尾数未化成 1.xxxxxxx 就直接截取，会丢失有效位或得到错误阶码。</div>
+    </div>
+    <div class="zone${current(4)}" data-fmd-step="4">
+      <div class="zone-title">⑤ 就近舍入（round to nearest, ties to even）</div>
+      <div class="info-bar">${r.zero ? "机器零无需舍入。" : `把规格化尾数缩放为 <code>M × 128 = ${r.mantExact}</code>，要保留整数 ${r.truncatedMant} 附近的 8 位尾数。<br>${floatMDRoundText(r)}${r.roundCarry ? "<br>舍入进位使尾数达到 2，再<b>右规一位</b>：尾数回到 1.0，阶码 +1。" : ""}<br>规则：&lt; 0.5 ULP 舍去，&gt; 0.5 ULP 进位，= 0.5 ULP 时让保留末位成为偶数。`}</div>
+    </div>
+    <div class="zone${current(5)}" data-fmd-step="5"><div class="zone-title">⑥ 还原浮点结果</div>${resultBody}</div>`;
+
+  document.getElementById("fmdPrev").addEventListener("click", () => floatMDGo(s.idx - 1));
+  document.getElementById("fmdNext").addEventListener("click", () => floatMDGo(s.idx + 1));
+  document.getElementById("fmdPlay").addEventListener("click", floatMDAuto);
+  document.getElementById("fmdReset").addEventListener("click", floatMDReset);
+  document.getElementById("fmdApply").addEventListener("click", floatMDApply);
+  ["fmdA", "fmdB"].forEach((id) => document.getElementById(id).addEventListener("keydown", (event) => {
+    if (event.key === "Enter") floatMDApply();
+  }));
+  syncNarrator({ note: FLOAT_MD_NARRATION[idx](r), formula: floatMDFormula(r, idx) });
+}
+
+const FLOAT_MD_NARRATION = [
+  (r) => `第一步：拆解操作数，分别读出 S、E、M。结果符号由符号位异或得到 <b>${r.sign}</b>；浮点乘除不需要对阶。`,
+  (r) => `第二步：尾数${r.op === "mul" ? "相乘" : "相除"}，得到 <b>${r.rawSignificand}</b>。先只算尾数，阶码在下一步单独处理。`,
+  (r) => r.op === "mul" ? `第三步：阶码相加并减一次偏置：${r.a.exp} + ${r.b.exp} − ${FMT.bias} = <b>${r.rawExponent}</b>。` : `第三步：阶码相减并加回偏置：${r.a.exp} − ${r.b.exp} + ${FMT.bias} = <b>${r.rawExponent}</b>。`,
+  (r) => r.zero ? "第四步：机器零无需规格化。" : `第四步：${r.rightShifts ? `右规 ${r.rightShifts} 位` : r.leftShifts ? `左规 ${r.leftShifts} 位` : "尾数已经规格化"}，得到 M = <b>${r.normalizedSignificand}</b>，E = <b>${r.preRoundE}</b>。`,
+  (r) => r.zero ? "第五步：机器零无需舍入。" : `第五步：按就近舍入处理 ${r.mantExact}，${r.roundedUp ? "末位进 1" : "舍去低位"}，保留尾数 <b>${r.mant}</b>。`,
+  (r) => r.overflow ? `第六步：E = ${r.E}，发生阶码上溢，没有有限 12 位结果。` : `第六步：重新拼回 S、E 和 7 位尾数字段，得到 <b>${r.bits}₂ = ${formatFloatNumber(r.value)}</b>。`,
+];
+
+function floatMDCalculate(op, aValue, bValue, preset = -1) {
+  stopAllPlaying();
+  try {
+    const aBits = encodeFloatNumber(aValue), bBits = encodeFloatNumber(bValue);
+    const result = buildFloatMulDiv(op, aBits, bBits);
+    if (result.divByZero) throw new Error("除数不能为 0；请修改操作数 B。");
+    Object.assign(floatMDState, { op, aValue, bValue, aBits, bBits, result, preset, idx: 0, error: "" });
+  } catch (error) {
+    floatMDState.error = error.message;
+  }
+  renderFloatMDStage();
+}
+function floatMDLoad(preset) {
+  const index = Math.max(0, Math.min(preset, FLOAT_MD_PRESETS.length - 1));
+  const item = FLOAT_MD_PRESETS[index];
+  floatMDCalculate(item.op, item.a, item.b, index);
+}
+function floatMDApply() {
+  const a = Number(document.getElementById("fmdA").value);
+  const b = Number(document.getElementById("fmdB").value);
+  const op = document.getElementById("fmdOp").value;
+  floatMDCalculate(op, a, b, -1);
+  renderPresets();
+}
+function floatMDReset() { floatMDCalculate(floatMDState.op, floatMDState.aValue, floatMDState.bValue, floatMDState.preset); }
+function floatMDGo(index) {
+  floatMDState.idx = Math.max(0, Math.min(index, 5));
+  renderFloatMDStage();
+}
+function floatMDAuto() {
+  if (floatMDState.playing) { floatMDState.playing = false; renderFloatMDStage(); return; }
+  floatMDState.playing = true;
+  const tick = () => {
+    if (!floatMDState.playing) return;
+    if (floatMDState.idx >= 5) { floatMDState.playing = false; renderFloatMDStage(); return; }
+    floatMDGo(floatMDState.idx + 1);
+    state.timer = setTimeout(tick, 1200 / state.speed);
+  };
+  renderFloatMDStage();
+  tick();
+}
+
 /* ═══════════════════════ 八、练习模式 ═══════════════════════ */
 const QUIZ_CONCEPTS = [
   { q: "定点原码一位乘法中，n 位乘数一共需要做多少次移位？", choices: ["n − 1 次", "n 次", "2n 次", "不需要移位"], answer: 1, why: "每处理乘数的一位就整体右移一次，n 位乘数共 n 次移位；加法次数取决于乘数中 1 的个数，最多 n 次。" },
@@ -1090,7 +1379,7 @@ function buildChoices(correct, pool) {
 }
 
 function generateQuestion(forceType = null) {
-  const types = ["mulstep", "boothpair", "divstep", "floatorder", "floatnorm", "concept"];
+  const types = ["mulstep", "boothpair", "divstep", "floatorder", "floatnorm", "floatmul", "floatdiv", "concept"];
   const type = forceType ?? types[randomInt(0, types.length - 1)];
 
   if (type === "mulstep") {
@@ -1184,6 +1473,41 @@ function generateQuestion(forceType = null) {
     };
   }
 
+
+  if (type === "floatmul" || type === "floatdiv") {
+    const op = type === "floatmul" ? "mul" : "div";
+    let aBits, bBits, r;
+    do {
+      const makeBits = () => {
+        const exp = randomInt(5, 8), mant = randomInt(128, 255), sign = randomInt(0, 1);
+        return encodeFloat(sign, exp, bitString(mant - 128, FMT.fracBits));
+      };
+      aBits = makeBits(); bBits = makeBits();
+      r = buildFloatMulDiv(op, aBits, bBits);
+    } while (r.overflow || r.underflow || r.zero || r.divByZero);
+    const asChoice = (sign, exp, mant) => {
+      const bits = encodeFloat(sign, exp, bitString(mant - 128, FMT.fracBits));
+      return `${bits}₂ = ${formatFloatNumber(decodeFloat(bits).value)}`;
+    };
+    const correct = asChoice(r.sign, r.E, r.mant);
+    const pool = [
+      asChoice(r.sign, r.E + 1, r.mant),
+      asChoice(r.sign, r.E - 1, r.mant),
+      asChoice(r.sign, r.E, r.truncatedMant),
+      asChoice(r.sign ^ 1, r.E, r.mant),
+    ];
+    const choiceSet = buildChoices(correct, pool);
+    const exponentText = op === "mul"
+      ? `${r.a.exp} + ${r.b.exp} − ${FMT.bias} = ${r.rawExponent}`
+      : `${r.a.exp} − ${r.b.exp} + ${FMT.bias} = ${r.rawExponent}`;
+    return {
+      type, mode: "choice", operation: op, aBits, bBits,
+      prompt: `按本页 12 位浮点格式计算 <code>${formatFloatNumber(r.a.value)} ${r.symbol} ${formatFloatNumber(r.b.value)}</code>，规格化并就近舍入后的位串与真值是？`,
+      choices: choiceSet.choices, answer: choiceSet.answer,
+      explain: `A = ${r.a.bits}₂，B = ${r.b.bits}₂。尾数${op === "mul" ? "相乘" : "相除"}得 ${r.rawSignificand}；阶码：${exponentText}；${r.rightShifts ? `右规 ${r.rightShifts} 位` : r.leftShifts ? `左规 ${r.leftShifts} 位` : "无需规格化"}；缩放尾数 ${r.mantExact} 按就近舍入（0.5 ULP 中点取偶）得到 ${r.mant}。最终 <b>${correct}</b>。`,
+    };
+  }
+
   const concept = QUIZ_CONCEPTS[randomInt(0, QUIZ_CONCEPTS.length - 1)];
   return { type: "concept", mode: "choice", prompt: concept.q, choices: concept.choices, answer: concept.answer, explain: concept.why };
 }
@@ -1197,7 +1521,7 @@ function startQuizRound() {
 }
 function updateQuizNarrator() {
   stepCountEl.textContent = `答对 ${quizState.correct} / ${quizState.total} · 连对 ${quizState.streak}`;
-  stepTextEl.innerHTML = `题型随机：<b>乘法中间状态 / 布斯编码 / 除法结果 / 对阶 / 规格化 / 概念</b>。<br>A / B / C / D 键作答，Enter 提交。`;
+  stepTextEl.innerHTML = `题型随机：<b>定点乘除 / 布斯编码 / 浮点加减 / 浮点乘法 / 浮点除法 / 规格化 / 概念</b>。<br>A / B / C / D 键作答，Enter 提交。`;
 }
 function renderQuizQuestion() {
   const q = quizState.current;
@@ -1252,7 +1576,7 @@ function submitQuizAnswer() {
 }
 function renderQuizStage() {
   stage.innerHTML = `
-    <div class="stage-title"><h2>课堂练习 · 随机出题</h2><span class="st-sub">乘法 / 布斯 / 除法 / 对阶 / 规格化 / 概念</span></div>
+    <div class="stage-title"><h2>课堂练习 · 随机出题</h2><span class="st-sub">定点乘除 / 布斯 / 浮点加减 / 浮点乘除 / 规格化 / 概念</span></div>
     <div class="zone"><div class="quiz-head">
       <span>得分 <strong id="quizScore">0 / 0</strong></span>
       <span class="quiz-streak" id="quizStreak"></span>
@@ -1288,6 +1612,7 @@ function currentTraceLength() {
   if (state.mode === "booth") return boothState.trace.length;
   if (state.mode === "divide") return divState.trace.length;
   if (state.mode === "float") return 5;
+  if (state.mode === "floatmuldiv") return 6;
   return 1;
 }
 
@@ -1314,10 +1639,15 @@ function renderPresets() {
     activeIndex = floatState.preset;
     hint = "1 + 4 + 7 位";
     note = "<b>浮点加减五步</b>：分解操作数 → <b>对阶</b>（小阶向大阶看齐）→ 尾数运算 → <b>规格化</b>（右规/左规）→ 舍入与溢出判断。<br>教学格式：1 位符号 + 4 位阶码（移码，偏置 7）+ 7 位尾数（隐含 1，范围 [1,2)）。";
+  } else if (mode === "floatmuldiv") {
+    items = FLOAT_MD_PRESETS.map((item) => ({ label: item.label, sub: item.sub, run: () => floatMDLoad(FLOAT_MD_PRESETS.indexOf(item)) }));
+    activeIndex = floatMDState.preset;
+    hint = "12 位 · 乘 / 除";
+    note = "<b>浮点乘除六步</b>：拆解 → 尾数相乘/相除 → 阶码相加/相减 → 规格化 → 就近舍入 → 还原。<br>乘法阶码相加后<b>减一次偏置</b>，除法阶码相减后<b>加回偏置</b>；尾数必须回到 [1,2)，不能漏掉规格化。<br>也可在舞台修改 A、B 与运算，所有位串和结果都实时计算。";
   } else {
     items = [];
     hint = "随机出题";
-    note = "共 <b>6 种题型</b>：乘法中间状态、布斯编码决策、除法结果与恢复次数、对阶方案、规格化位数、概念判断。<br>题目答案全部由本页的运算器算法实时计算，不会出错。";
+    note = "共 <b>8 种题型</b>：定点乘法中间状态、布斯编码决策、定点除法、浮点对阶、规格化、<b>浮点乘法</b>、<b>浮点除法</b>、概念判断。<br>题目答案全部由本页的运算器算法实时计算，不会出错。";
   }
   presetListEl.innerHTML = items.map((item, i) => `<button class="preset-btn ${i === activeIndex ? "active" : ""}" data-preset="${i}">${item.label}<small>${item.sub}</small></button>`).join("") || `<div class="side-note">本模式无需选择场景，题目会自动生成。</div>`;
   presetListEl.querySelectorAll(".preset-btn").forEach((btn) => {
@@ -1336,6 +1666,7 @@ function stopAllPlaying() {
   boothState.playing = false;
   divState.playing = false;
   floatState.playing = false;
+  floatMDState.playing = false;
   clearTimeout(state.timer);
 }
 function setBanner(html, kind) {
@@ -1351,6 +1682,7 @@ function renderScene() {
   else if (state.mode === "booth") { renderBoothStage(); state.stepIndex = boothState.idx; }
   else if (state.mode === "divide") { renderDivideStage(); state.stepIndex = divState.idx; }
   else if (state.mode === "float") { renderFloatStage(); state.stepIndex = floatState.idx; }
+  else if (state.mode === "floatmuldiv") { renderFloatMDStage(); state.stepIndex = floatMDState.idx; }
   else { renderQuizStage(); startQuizRound(); }
   renderPresets();
   if (state.mode !== "quiz") syncNarrator(currentStep());
@@ -1368,6 +1700,7 @@ function stepBy(delta) {
   else if (state.mode === "booth") boothGo(boothState.idx + delta);
   else if (state.mode === "divide") divGo(divState.idx + delta);
   else if (state.mode === "float") floatGo(floatState.idx + delta);
+  else if (state.mode === "floatmuldiv") floatMDGo(floatMDState.idx + delta);
 }
 
 const playBtnEl = document.getElementById("playBtn");
@@ -1377,6 +1710,7 @@ function toggleAuto() {
   else if (state.mode === "booth") boothAuto();
   else if (state.mode === "divide") divAuto();
   else if (state.mode === "float") floatAuto();
+  else if (state.mode === "floatmuldiv") floatMDAuto();
   setPlayUI(false);
 }
 playBtnEl.addEventListener("click", toggleAuto);
@@ -1388,6 +1722,7 @@ document.getElementById("resetBtn").addEventListener("click", () => {
   else if (state.mode === "booth") boothLoad(boothState.m, boothState.q, boothState.preset);
   else if (state.mode === "divide") divLoad(divState.dividend, divState.divisor, divState.preset);
   else if (state.mode === "float") floatLoad(floatState.preset);
+  else if (state.mode === "floatmuldiv") floatMDReset();
   else startQuizRound();
 });
 
@@ -1421,7 +1756,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "2") document.querySelector('[data-mode="booth"]').click();
   if (event.key === "3") document.querySelector('[data-mode="divide"]').click();
   if (event.key === "4") document.querySelector('[data-mode="float"]').click();
-  if (event.key === "5") document.querySelector('[data-mode="quiz"]').click();
+  if (event.key === "5") document.querySelector("[data-mode=\"floatmuldiv\"]").click();
+  if (event.key === "6") document.querySelector("[data-mode=\"quiz\"]").click();
   if (state.mode === "quiz" && /^[a-dA-D]$/.test(event.key) && !quizState.answered) {
     const idx = "abcd".indexOf(event.key.toLowerCase());
     document.querySelector(`.quiz-choice[data-idx="${idx}"]`)?.click();
@@ -1439,6 +1775,7 @@ mulLoad(MUL_PRESETS[0].m, MUL_PRESETS[0].q, 0);
 boothLoad(BOOTH_PRESETS[0].m, BOOTH_PRESETS[0].q, 0);
 divLoad(DIV_PRESETS[0].dividend, DIV_PRESETS[0].divisor, 0);
 floatLoad(0);
+floatMDLoad(0);
 state.mode = "multiply";
 renderScene();
 
@@ -1448,27 +1785,29 @@ window.__mulState = mulState;
 window.__boothState = boothState;
 window.__divState = divState;
 window.__floatState = floatState;
+window.__floatMDState = floatMDState;
 window.__alu = {
-  buildUnsignedMultiplyTrace, buildBoothTrace, buildDivideTrace, floatAdd,
+  buildUnsignedMultiplyTrace, buildBoothTrace, buildDivideTrace, floatAdd, buildFloatMulDiv, encodeFloatNumber, formatFloatNumber,
   decodeFloat, encodeFloat, bitsOf, valueOf, bitString, signedValueOf, negateBits, addBits,
-  FMT, FLOAT_PRESETS, MUL_PRESETS, BOOTH_PRESETS, DIV_PRESETS,
+  FMT, FLOAT_PRESETS, FLOAT_MD_PRESETS, MUL_PRESETS, BOOTH_PRESETS, DIV_PRESETS,
 };
 </script>
 <script id="presenter-addon">
 /* 🎬 放映模式 · 原型（2026-10-02，浅色版）
-   把四个模式按「定点乘法 → 布斯乘法 → 定点除法 → 浮点加减」连续放映：
+   把五个模式按「定点乘法 → 布斯乘法 → 定点除法 → 浮点加减 → 浮点乘除」连续放映：
    自动切页签、自动步进、底部大字字幕。字幕内容全部实时读取页面 DOM
    （#stepText / #stepCount / 舞台标题），不写死任何数字。
    操作：空格 暂停/继续 · → 跳到下一段 · Esc / ✋ 随时接管。
    本块完全自包含：删除此 <script id="presenter-addon"> 即还原。 */
 (function () {
   "use strict";
-  var SEGMENTS = ["multiply", "booth", "divide", "float"];
+  var SEGMENTS = ["multiply", "booth", "divide", "float", "floatmuldiv"];
   var LOADERS = {
     multiply: function () { mulLoad(mulState.m, mulState.q, mulState.preset); },
     booth: function () { boothLoad(boothState.m, boothState.q, boothState.preset); },
     divide: function () { divLoad(divState.dividend, divState.divisor, divState.preset); },
-    float: function () { floatLoad(floatState.preset); }
+    float: function () { floatLoad(floatState.preset); },
+    floatmuldiv: function () { floatMDReset(); }
   };
   var CSS = ""
     + "#presentBtn{grid-column:span 2;border:1px solid rgba(13,148,136,.45)!important;background:linear-gradient(90deg,rgba(13,148,136,.10),rgba(37,99,235,.10))!important;color:#0f766e!important;font-weight:800!important;}"
@@ -1498,13 +1837,15 @@ window.__alu = {
     if (state.mode === "multiply") return mulState.idx;
     if (state.mode === "booth") return boothState.idx;
     if (state.mode === "divide") return divState.idx;
-    return floatState.idx;
+    if (state.mode === "float") return floatState.idx;
+    return floatMDState.idx;
   }
   function goIdx(i) {
     if (state.mode === "multiply") mulGo(i);
     else if (state.mode === "booth") boothGo(i);
     else if (state.mode === "divide") divGo(i);
-    else floatGo(i);
+    else if (state.mode === "float") floatGo(i);
+    else floatMDGo(i);
   }
   function setPill() {
     ui.pill.textContent = finished
@@ -1614,7 +1955,7 @@ window.__alu = {
     var end = document.createElement("div");
     end.id = "presenter-end";
     end.hidden = true;
-    end.innerHTML = '<div class="card"><h3>🎬 放映完毕</h3><p>四个模式已按顺序放映完成。</p>' +
+    end.innerHTML = '<div class="card"><h3>🎬 放映完毕</h3><p>五个模式已按顺序放映完成。</p>' +
       '<button type="button" data-act="exit">✋ 接管页面</button>' +
       '<button type="button" data-act="replay">🔁 再播一遍</button></div>';
     document.body.appendChild(end);
@@ -1633,7 +1974,7 @@ window.__alu = {
     pb.id = "presentBtn";
     pb.type = "button";
     pb.textContent = "🎬 放映模式";
-    pb.title = "像放视频一样连续放映四个模式（空格暂停，→ 下一段，Esc 接管）";
+    pb.title = "像放视频一样连续放映五个模式（空格暂停，→ 下一段，Esc 接管）";
     document.getElementById("playBtn").after(pb);
     pb.addEventListener("click", enter);
   }

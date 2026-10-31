@@ -10,6 +10,7 @@ export const HOSTED_DEMOS = Object.freeze([
   {id:"memory-expansion",title:"存储器字位扩展与译码",chapterId:"ch4",file:"memory-expansion.html"},
   {id:"virtual-memory",title:"TLB 与页表地址转换",chapterId:"ch4",file:"virtual-memory.html"},
   {id:"addressing",title:"指令系统与寻址方式",chapterId:"ch5",file:"addressing.html"},
+  {id:"opcode-expansion",title:"变长操作码扩展",chapterId:"ch5",file:"opcode-expansion.html"},
   {id:"cpu",title:"CPU 的结构与设计",chapterId:"ch6",file:"cpu.html"},
   {id:"cpu-execution",title:"CPU 指令逐拍执行",chapterId:"ch6",file:"cpu-execution.html"},
   {id:"cpu-pipeline",title:"五级流水线与数据冒险",chapterId:"ch6",file:"cpu-pipeline.html"},

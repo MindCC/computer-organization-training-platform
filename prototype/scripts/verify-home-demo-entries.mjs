@@ -23,9 +23,9 @@ function check(name, condition, detail = "") {
 const EXPECTED_DEMOS = {
   "第 1 章": ["/demos/intro.html"],
   "第 2 章": ["/demos/arithmetic-basics.html"],
-  "第 3 章": ["/demos/alu.html"],
+  "第 3 章": ["/demos/adder-alu.html"],
   "第 4 章": ["/demos/memory-system.html"],
-  "第 5 章": ["/demos/addressing.html"],
+  "第 5 章": ["/demos/addressing.html", "/demos/opcode-expansion.html"],
   "第 6 章": ["/demos/cpu.html"],
   "第 7 章": ["/demos/bus.html"],
   "第 8 章": ["/demos/io.html"],

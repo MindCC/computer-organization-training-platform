@@ -313,6 +313,11 @@ const CHAPTER_CONTENT = {
         href: "/demos/addressing.html",
         note: "指令格式拆分、八种寻址方式计算器、RISC vs CISC 归类",
       },
+      {
+        title: "变长操作码扩展",
+        href: "/demos/opcode-expansion.html",
+        note: "基础操作码、扩展前缀与扩展窗口、编码合法性、向后兼容",
+      },
     ],
   },
   ch6: {

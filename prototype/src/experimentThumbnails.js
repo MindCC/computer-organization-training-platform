@@ -55,6 +55,9 @@ const demoRegistry = new Map([
   ['addressing', diagram('addressing','ch5','指令的操作码、地址码与有效地址计算', [
     block('ir','OP / 地址码',0,65,'instructionRom'), block('base','基址 100',135,10), block('offset','位移 12',135,120), block('ea','EA '+(100+12),270,65,'output'),
   ], [['ir','offset'],['base','ea'],['offset','ea']], '基址 + 位移 = 有效地址')],
+  ['opcode-expansion', diagram('opcode-expansion','ch5','基础操作码、扩展前缀、扩展操作码与地址码组成变长指令', [
+    block('base','基础 OP',0,65,'instructionRom'), block('prefix','1111 前缀',135,10), block('ext','扩展 OP',135,120), block('addr','地址码',270,65,'output'),
+  ], [['base','prefix'],['prefix','ext'],['ext','addr']], '扩展指令 = 4 位前缀 + 4 位扩展 OP + 12 位地址码')],
   ['cpu', diagram('cpu','ch6','CPU 取指、译码、寄存器、执行与写回数据通路', [
     block('pc','PC',0,65), block('ir','IR',115,65,'instructionRom'), block('reg','寄存器',230,65), block('alu','ALU',345,65,'aluWord'), block('wb','写回',460,65,'output'),
   ], [['pc','ir'],['ir','reg'],['reg','alu'],['alu','wb']], '取指 → 译码 → 执行 → 写回')],

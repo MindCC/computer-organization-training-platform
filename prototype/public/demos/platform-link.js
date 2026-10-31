@@ -19,6 +19,7 @@
     "memory-expansion.html": { id: "memory-expansion", title: "存储器字位扩展与译码" },
     "virtual-memory.html": { id: "virtual-memory", title: "TLB 与页表地址转换" },
     "addressing.html": { id: "addressing", title: "指令系统与寻址方式" },
+    "opcode-expansion.html": { id: "opcode-expansion", title: "变长操作码扩展" },
     "cpu.html": { id: "cpu", title: "CPU 的结构与设计" },
     "cpu-execution.html": { id: "cpu-execution", title: "CPU 指令逐拍执行" },
     "cpu-pipeline.html": { id: "cpu-pipeline", title: "五级流水线与数据冒险" },
