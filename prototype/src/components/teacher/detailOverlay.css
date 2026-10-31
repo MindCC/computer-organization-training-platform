@@ -73,6 +73,20 @@
 .quest-detail-row { padding: 12px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 13px; }
 .quest-detail-row strong { line-height: 1.5; }
 .quest-detail-row small { color: #64748b; line-height: 1.5; }
+.quest-detail-row .ghost-button,
+.teacher-evidence-list .ghost-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  min-width: 56px;
+  min-height: 48px;
+  padding: 6px;
+  line-height: 1.45;
+  text-align: center;
+  white-space: normal;
+  word-break: break-all;
+}
 @media (max-width: 760px) {
   .quest-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .quest-detail-head { display: none; }
