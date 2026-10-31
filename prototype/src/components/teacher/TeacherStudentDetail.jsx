@@ -1,5 +1,6 @@
 import { LEARNING_ITEMS } from "../../platformLogic.js";
 import { scoreLabelOf } from "../../courseChapters.js";
+import { DetailOverlay } from "./DetailOverlay.jsx";
 
 function statusText(status) {
   return { completed: "已完成", "in-progress": "进行中", unlocked: "未开始", locked: "未解锁" }[status] ?? status;
@@ -125,7 +126,8 @@ function HardwarePanel({ data }) {
 export function TeacherStudentDetail({ student, onClose }) {
   if (!student) return null;
   return (
-    <section className="teacher-studio-panel teacher-detail-panel">
+    <DetailOverlay className="teacher-detail-overlay" onClose={onClose} subtitle={`${student.username} · ${student.className}`} title={`学生详情 · ${student.displayName}`}>
+      <section className="teacher-studio-panel teacher-detail-panel">
       <div className="section-heading">
         <div>
           <span className="eyebrow">学生详情</span>
@@ -170,6 +172,7 @@ export function TeacherStudentDetail({ student, onClose }) {
         {student.scoreTrends?.length > 0 ? <ScoreTrendsPanel data={student.scoreTrends} /> : null}
         {student.hardwareSummary ? <HardwarePanel data={student.hardwareSummary} /> : null}
       </div>
-    </section>
+      </section>
+    </DetailOverlay>
   );
 }

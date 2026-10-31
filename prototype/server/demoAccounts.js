@@ -72,17 +72,11 @@ export async function ensureDemoAccounts(db) {
       classroom = createClass(db, teacher.id, className);
     }
   }
-  // 只读演示教师看到的不是自己复制的一份数据，而是正式教师名下的真实班级：
-  // 把每个正式教师拥有的班级登记为可访问（属主不变，写入仍被只读闸门拦住）。
+  // 演示账号只显示自己名下的演示副本，不再同时显示主账号原班，避免「原班 + 副本」重复感。
+  // 主账号原班与其学情数据完全不动；这里只清理对演示账号的原班授权。
+  db.prepare('DELETE FROM class_teacher_access WHERE teacher_id = ? AND class_id IN (SELECT id FROM classes WHERE teacher_id <> ?)').run(teacher.id, teacher.id);
+  // 反向授权保留：正式教师仍可查看演示教师名下的演示班与既往演示学情。
   const formalTeachers = db.prepare("SELECT id FROM users WHERE role = 'teacher' AND id <> ? AND status = 'active'").all(teacher.id);
-  const allClasses = db.prepare('SELECT id, teacher_id FROM classes').all();
-  for (const owner of formalTeachers) {
-    for (const row of allClasses) {
-      if (row.teacher_id === owner.id) grantClassAccess(db, row.id, teacher.id);
-    }
-  }
-  // 反向也要通：演示教师名下的**每一个**演示班（含演示学生与既往成绩）同样授权给正式教师，
-  // 这样正式账号里也能看到这份演示数据，且不改变属主、不复制数据。
   // 必须遍历全部演示班而不是只处理 classroom：新增的演示班（如「计算机组成原理2班」）
   // 也要在服务启动时自动获得同一组授权。
   const demoClasses = db.prepare('SELECT id FROM classes WHERE teacher_id = ?').all(teacher.id);
@@ -105,6 +99,12 @@ export async function ensureDemoAccounts(db) {
   addStudentToClass(db, classroom.id, student.id);
   // 主教师数据复制为演示教师可写副本（只新增，幂等，不改主账号源数据）。
   cloneTeacherWorkspaceToDemo(db, teacher.id);
+  // 副本生成后，同样反向授权给正式教师，保证正式账号可查看演示副本。
+  for (const owner of formalTeachers) {
+    for (const row of db.prepare('SELECT id FROM classes WHERE teacher_id = ?').all(teacher.id)) {
+      grantClassAccess(db, row.id, owner.id);
+    }
+  }
   // 返回刷新后的身份对象，避免调用方读到更新前的只读 profile。
   return { teacher: getUserById(db, teacher.id), student: getUserById(db, student.id), classroom };
 }

@@ -1,7 +1,11 @@
 import { CaretRight, Users } from "@phosphor-icons/react";
+import { useState } from "react";
+import { DetailOverlay } from "./DetailOverlay.jsx";
 
 export function TeacherQuestOverview({ model, onSelectStage }) {
   const chapters = model.chapters ?? [];
+  const [detailChapterId, setDetailChapterId] = useState(null);
+  const detailChapter = chapters.find((chapter) => chapter.id === detailChapterId) ?? null;
   const overall = chapters.length
     ? Math.round(chapters.reduce((sum, ch) => sum + ch.completionRate, 0) / chapters.length)
     : 0;
@@ -34,17 +38,9 @@ export function TeacherQuestOverview({ model, onSelectStage }) {
               <div className="teacher-quest-bar-shell">
                 <div className="teacher-quest-bar-fill" style={{ width: `${chapter.completionRate}%` }} />
               </div>
-              <details className="teacher-quest-chapter-detail">
-                <summary>实验明细</summary>
-                <div className="teacher-quest-chapter-items">
-                  {chapter.items?.map((item) => (
-                    <button type="button" key={item.id} className="teacher-quest-item" onClick={() => onSelectStage?.(item.id)}>
-                      <span>{item.title}</span>
-                      <span className="teacher-quest-item-rate">{item.completionRate}%</span>
-                    </button>
-                  ))}
-                </div>
-              </details>
+              <button className="teacher-quest-detail-button" type="button" onClick={() => setDetailChapterId(chapter.id)}>
+                课程明细 <CaretRight size={14} />
+              </button>
             </div>
             <div className="teacher-quest-chapter-rate">
               <strong>{chapter.completionRate}%</strong>
@@ -53,6 +49,22 @@ export function TeacherQuestOverview({ model, onSelectStage }) {
           </article>
         ))}
       </div>
+      {detailChapter ? (
+        <DetailOverlay
+          onClose={() => setDetailChapterId(null)}
+          subtitle={`${detailChapter.experimentCount} 个实验 · ${detailChapter.completed}/${detailChapter.total} 项人次完成 · 完成率 ${detailChapter.completionRate}%`}
+          title={`${detailChapter.title} · 课程明细`}
+        >
+          <div className="teacher-quest-chapter-items">
+            {detailChapter.items?.map((item) => (
+              <button type="button" key={item.id} className="teacher-quest-item" onClick={() => { setDetailChapterId(null); onSelectStage?.(item.id); }}>
+                <span>{item.title}</span>
+                <span className="teacher-quest-item-rate">{item.completionRate}%</span>
+              </button>
+            ))}
+          </div>
+        </DetailOverlay>
+      ) : null}
     </section>
   );
 }

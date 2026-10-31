@@ -61,14 +61,16 @@ test('只读演示教师看得到正式教师的班级但不是属主，且拿�
     assert.notEqual(t.body.user.profile.readOnly, true, '演示教师应可写');
     assert.notEqual(t.body.user.profile.demoAccount, true, '演示教师不再触发只读闸门');
     const classes = (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes;
-    const own = classes.find((row) => row.isOwner === 1);
-    const granted = classes.find((row) => row.id === f.formalClass.id);
+    const own = classes.find((row) => row.name === '计算机组成原理1班') ?? classes.find((row) => row.isOwner === 1);
+    const originalFormal = classes.find((row) => row.id === f.formalClass.id);
+    const clone = classes.find((row) => row.name.includes('演示副本'));
     assert.ok(own, '演示自己名下的演示班仍然保留');
-    assert.ok(granted, '正式教师的班级对只读账号可见（数据同步，不复制）');
-    assert.equal(granted.isOwner, 0, '只读账号不是该班属主');
+    assert.equal(originalFormal, undefined, '主账号原班不再与演示副本同时展示');
+    assert.ok(clone, '展示的是主账号数据的演示副本');
+    assert.equal(clone.isOwner, 1, '演示副本归演示账号所有，可写可编辑');
     const overview = await f.request(`/api/teacher/classes/${own.id}/overview`, undefined, teacherJar, 'GET');
     assert.equal(overview.status, 200); assert.equal(overview.body.students[0].id, s.body.user.id);
-    assert.equal((await f.request(`/api/teacher/classes/${f.formalClass.id}/overview`, undefined, teacherJar, 'GET')).status, 200, '只读账号可以查看该班学情');
+    assert.equal((await f.request(`/api/teacher/classes/${own.id}/overview`, undefined, teacherJar, 'GET')).status, 200, '演示账号可以查看原演示班学情');
     assert.equal((await f.request('/api/classes', { name: '演示可写新班' }, teacherJar)).status, 201, '演示教师可以建班');
   } finally { await f.close(); }
 });
@@ -82,7 +84,7 @@ test('演示教师只读：不能布置作业；正式教师发布后演示学�
     assert.equal(teacherLogin.status, 200);
     assert.equal(studentLogin.status, 200);
     const classes = await f.request('/api/teacher/classes', undefined, teacherJar, 'GET');
-    const own = classes.body.classes.find((row) => row.isOwner === 1);
+    const own = classes.body.classes.find((row) => row.name === '计算机组成原理1班') ?? classes.body.classes.find((row) => row.isOwner === 1);
     assert.ok(own, '演示账号应能看到自己名下的演示班');
     const overview = await f.request(`/api/teacher/classes/${own.id}/overview`, undefined, teacherJar, 'GET');
     assert.deepEqual(overview.body.students.map((student) => student.id), [studentLogin.body.user.id]);
@@ -112,7 +114,7 @@ test('legacy seeded classmates are removed from the one-click demo class roster'
   try {
     const teacherJar = {};
     await f.request('/api/auth/demo-login', { role: 'teacher' }, teacherJar);
-    const classId = (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes.find(row => row.isOwner === 1).id;
+    const classId = (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes.find(row => row.name === '计算机组成原理1班')?.id ?? (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes.find(row => row.isOwner === 1).id;
     const oldStudent = createUser(f.db, { username: 'demo2026002', displayName: '演示学生2', role: 'student', passwordHash: f.passwordHash, profile: { seeded: true } });
     addStudentToClass(f.db, classId, oldStudent.id);
     await f.request('/api/auth/demo-login', { role: 'student' });
@@ -129,7 +131,7 @@ test('demo login renames the shared class and keeps provisioned classmates', asy
     const teacherJar = {};
     const first = await f.request('/api/auth/demo-login', { role: 'teacher' }, teacherJar);
     assert.equal(first.status, 200);
-    const original = (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes.find((row) => row.isOwner === 1);
+    const original = (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes.find((row) => row.name === '计算机组成原理1班') ?? (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes.find((row) => row.isOwner === 1);
     assert.ok(original, '演示账号名下的演示班应可见');
     f.db.prepare('UPDATE classes SET name = ? WHERE id = ?').run('芯游记 · 演示教学班', original.id);
     const classmate = createUser(f.db, { username: '2026001', displayName: '学生01', role: 'student', passwordHash: f.passwordHash });
@@ -139,9 +141,9 @@ test('demo login renames the shared class and keeps provisioned classmates', asy
     assert.equal(second.status, 200);
     const classes = (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes;
     const owned = classes.filter((row) => row.isOwner === 1);
-    assert.equal(owned.length, 1, '只读账号名下只保留演示班');
-    assert.equal(owned[0].id, original.id);
-    assert.equal(owned[0].name, '计算机组成原理1班');
+    assert.equal(owned.length, 2, '演示账号名下保留原演示班与一份演示副本');
+    assert.ok(owned.some((row) => row.id === original.id), '原演示班仍保留');
+    assert.ok(owned.some((row) => row.name === '计算机组成原理1班'), '共享班改名为 计算机组成原理1班');
     const overview = await f.request(`/api/teacher/classes/${original.id}/overview`, undefined, teacherJar, 'GET');
     assert.deepEqual(new Set(overview.body.students.map(student => student.id)), new Set([classmate.id, second.body.user.id]));
   } finally { await f.close(); }
@@ -161,7 +163,7 @@ test('demo teacher cannot enroll formal students or access whole-system administ
     const jar = {};
     await f.request('/api/auth/demo-login', { role: 'teacher' }, jar);
     const classes = await f.request('/api/teacher/classes', undefined, jar, 'GET');
-    const classId = classes.body.classes.find(row => row.isOwner === 1).id;
+    const classId = classes.body.classes.find(row => row.name === '计算机组成原理1班')?.id ?? classes.body.classes.find(row => row.isOwner === 1).id;
     const imported = await f.request(`/api/teacher/classes/${classId}/import-students`, { csv: '学号,姓名,初始密码\nstudent-formal,正式学生,' }, jar);
     assert.notEqual(imported.status, 403, JSON.stringify(imported.body));
     assert.ok(f.db.prepare('SELECT 1 FROM class_members WHERE class_id = ? AND student_id = ?').get(classId, f.student.id), '可写演示教师允许导入学生');
@@ -302,7 +304,7 @@ test('demo teacher can publish homework; existing class homework stays visible',
     assert.equal(teacherLogin.status, 200);
     assert.equal(studentLogin.status, 200);
     const classes = await f.request('/api/teacher/classes', undefined, teacherJar, 'GET');
-    const classId = classes.body.classes.find(row => row.isOwner === 1).id;
+    const classId = classes.body.classes.find(row => row.name === '计算机组成原理1班')?.id ?? classes.body.classes.find(row => row.isOwner === 1).id;
     const overview = await f.request(`/api/teacher/classes/${classId}/overview`, undefined, teacherJar, 'GET');
     assert.deepEqual(overview.body.students.map((student) => student.id), [studentLogin.body.user.id]);
     // 可写：演示教师可以新建并发布作业

@@ -15,7 +15,10 @@ CREATE TABLE IF NOT EXISTS demo_data_clones (
 )`;
 
 export function cloneTeacherWorkspaceToDemo(db, demoTeacherId) {
-  const source = getUserByUsername(db, 'teacher');
+  // 主账号默认是 username=teacher；测试/多教师环境取第一位非演示教师，保证复制来源明确且不回退到演示账号。
+  const source = getUserByUsername(db, 'teacher') ?? db.prepare(
+    "SELECT * FROM users WHERE role = 'teacher' AND username NOT IN ('demo-teacher', 'demo-student') ORDER BY id LIMIT 1",
+  ).get();
   if (!source) return { classes: 0, documents: 0, libraries: 0, questions: 0, assignments: 0 };
   db.exec(CLONE_TABLE_SQL);
   // 任务库表由 taskLibrary 模块按需创建；这里自建，保证复制在独立测试/启动迁移中也成立。

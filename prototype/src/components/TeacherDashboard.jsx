@@ -187,7 +187,7 @@ export function TeacherStudioDashboard({
               students={students}
               classSummary={classOverview?.summary}
               teacherSession={teacherSession}
-              sections={["groups"]}
+              sections={["coverage", "groups"]}
               key={`groups:${selectedTeacherClassId}`} onOpenStudent={openTeacherStudentDetail}
             />
           ) : null}

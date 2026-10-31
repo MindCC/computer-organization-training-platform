@@ -45,7 +45,7 @@ test('再跑一次不会覆盖管理员改过的口令（幂等）', async () =>
   db.close();
 });
 
-test('演示教师能看见正式教师的班级，但不是属主（因此不能写入）', async () => {
+test('演示账号只看到主账号的演示副本，不再同时看到原班', async () => {
   const db = freshDb();
   const passwordHash = await hashPassword('Teacher123!');
   const formal = createUser(db, { username: 'teacher', displayName: '正式教师', role: 'teacher', passwordHash });
@@ -53,11 +53,11 @@ test('演示教师能看见正式教师的班级，但不是属主（因此不�
   const { teacher: demo } = await ensureDemoAccounts(db);
 
   const visible = listTeacherClasses(db, demo.id).map((row) => row.id);
-  assert.ok(visible.includes(formalClass.id), '只读账号应能看到正式教师的班级');
-  assert.equal(teacherOwnsClass(db, demo.id, formalClass.id), true, '可访问性成立');
-  assert.equal(teacherOwnsClassDirectly(db, demo.id, formalClass.id), false, '只读账号不是属主');
-  const ownerRow = listTeacherClasses(db, demo.id).find((row) => row.id === formalClass.id);
-  assert.equal(ownerRow.isOwner, 0, '列表里标记为非属主，界面据此隐藏写操作');
+  assert.equal(visible.includes(formalClass.id), false, '原班不再额外展示给演示账号');
+  const clone = listTeacherClasses(db, demo.id).find((row) => row.name.includes('演示副本'));
+  assert.ok(clone, '应看到主账号数据的演示副本');
+  assert.equal(clone.isOwner, 1, '演示副本归演示账号所有，可写可编辑');
+  assert.equal(teacherOwnsClassDirectly(db, demo.id, clone.id), true);
   db.close();
 });
 
@@ -69,7 +69,9 @@ test('主账号数据会复制为演示副本，原班级改名仍按源数据�
   await ensureDemoAccounts(db);
   db.prepare('UPDATE classes SET name = ? WHERE id = ?').run('计组一班（改）', formalClass.id);
   const demo = db.prepare('SELECT id FROM users WHERE username = ?').get(DEMO_TEACHER_USERNAME);
-  assert.equal(listTeacherClasses(db, demo.id).find((row) => row.id === formalClass.id).name, '计组一班（改）');
+  const visible = listTeacherClasses(db, demo.id);
+  assert.equal(visible.some((row) => row.id === formalClass.id), false, '原班不再与副本同时展示');
+  assert.ok(visible.some((row) => row.name.includes('演示副本')), '展示的是带副本标记的复制班级');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM classes').get().n, 3, '原正式班 + 原演示班 + 一份演示副本');
   assert.ok(db.prepare("SELECT id FROM classes WHERE name LIKE '%演示副本%'").get(), '应存在主账号数据的演示副本');
   db.close();
@@ -104,11 +106,11 @@ test('重复授权同一个班不会报错（PRIMARY KEY 冲突被忽略）', as
   const demo = await ensureDemoAccounts(db).then(({ teacher }) => teacher);
   const demoClass = db.prepare('SELECT id FROM classes WHERE teacher_id = ?').get(demo.id);
   assert.doesNotThrow(() => { grantClassAccess(db, formalClass.id, demo.id); grantClassAccess(db, formalClass.id, demo.id); });
-  // 双向授权各一条：正式班 → 只读演示账号；演示班 → 正式账号
+  // 只保留反向授权：原演示班及其副本 → 正式账号；主账号原班不再额外授权给演示账号
   const grants = db.prepare('SELECT class_id, teacher_id FROM class_teacher_access ORDER BY class_id, teacher_id').all();
-  assert.deepEqual(grants, [
-    { class_id: formalClass.id, teacher_id: demo.id },
-    { class_id: demoClass.id, teacher_id: formal.id },
-  ]);
+  const clonedClass = db.prepare("SELECT id FROM classes WHERE name LIKE '%演示副本%'").get();
+  assert.equal(grants.length, 3);
+  assert.deepEqual(new Set(grants.map((row) => row.class_id)), new Set([formalClass.id, demoClass.id, clonedClass.id]));
+  assert.ok(grants.filter((row) => row.class_id !== formalClass.id).every((row) => row.teacher_id === formal.id), '演示班与副本都反向授权给正式账号');
   db.close();
 });
