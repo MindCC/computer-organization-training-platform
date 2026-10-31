@@ -51,7 +51,20 @@ if ! command -v node >/dev/null 2>&1; then
     die "服务器上没有 node。请先安装 Node 22+（例如 INSTALL_NODE=1 sudo -E bash deploy/deploy.sh），better-sqlite3 需要能编译原生模块（build-essential / python3）。"
   fi
 fi
-NODE_BIN="$(command -v node)"
+# systemd 服务启用了 ProtectHome=true，/root/.nvm 或 /home 下的 Node 会让服务以 203/EXEC 失败。
+# 优先使用系统 Node；如需指定可用 SERVICE_NODE_BIN=/usr/bin/node 覆盖。
+if [ -n "${SERVICE_NODE_BIN:-}" ]; then
+  NODE_BIN="$SERVICE_NODE_BIN"
+elif [ -x /usr/bin/node ]; then
+  NODE_BIN=/usr/bin/node
+elif [ -x /usr/local/bin/node ]; then
+  NODE_BIN=/usr/local/bin/node
+else
+  NODE_BIN="$(command -v node)"
+fi
+case "$NODE_BIN" in
+  /root/*|/home/*) die "Node 路径 $NODE_BIN 位于 ProtectHome 保护目录，服务将无法启动。请安装系统 Node，或设置 SERVICE_NODE_BIN=/usr/bin/node。" ;;
+esac
 NODE_MAJOR="$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')"
 [ "$NODE_MAJOR" -ge 22 ] || die "Node 版本过低（$("$NODE_BIN" -v)），本项目要求 >= 22"
 log "Node $("$NODE_BIN" -v) · npm $(npm -v)"
