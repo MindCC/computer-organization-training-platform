@@ -57,8 +57,9 @@ test('只读演示教师看得到正式教师的班级但不是属主，且拿�
     assert.equal(t.body.user.role, 'teacher'); assert.equal(s.body.user.role, 'student');
     assert.notEqual(t.body.user.id, f.teacher.id); assert.notEqual(s.body.user.id, f.student.id);
     for (const result of [t, s]) { assert.equal(result.body.user.password, undefined); assert.equal(result.body.user.password_hash, undefined); assert.equal(result.body.user.profile.initialPassword, undefined); }
-    // 2026-10-07：演示教师改为只读，并改为查看正式教师名下的同一份班级数据。
-    assert.equal(t.body.user.profile.readOnly, true, '演示教师必须是只读账号');
+    // 演示教师与主账号一样可写；主账号班级另有独立演示副本
+    assert.notEqual(t.body.user.profile.readOnly, true, '演示教师应可写');
+    assert.notEqual(t.body.user.profile.demoAccount, true, '演示教师不再触发只读闸门');
     const classes = (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes;
     const own = classes.find((row) => row.isOwner === 1);
     const granted = classes.find((row) => row.id === f.formalClass.id);
@@ -68,7 +69,7 @@ test('只读演示教师看得到正式教师的班级但不是属主，且拿�
     const overview = await f.request(`/api/teacher/classes/${own.id}/overview`, undefined, teacherJar, 'GET');
     assert.equal(overview.status, 200); assert.equal(overview.body.students[0].id, s.body.user.id);
     assert.equal((await f.request(`/api/teacher/classes/${f.formalClass.id}/overview`, undefined, teacherJar, 'GET')).status, 200, '只读账号可以查看该班学情');
-    assert.equal((await f.request('/api/classes', { name: '只读不该建班' }, teacherJar)).status, 403, '只读账号不能建班');
+    assert.equal((await f.request('/api/classes', { name: '演示可写新班' }, teacherJar)).status, 201, '演示教师可以建班');
   } finally { await f.close(); }
 });
 
@@ -85,9 +86,11 @@ test('演示教师只读：不能布置作业；正式教师发布后演示学�
     assert.ok(own, '演示账号应能看到自己名下的演示班');
     const overview = await f.request(`/api/teacher/classes/${own.id}/overview`, undefined, teacherJar, 'GET');
     assert.deepEqual(overview.body.students.map((student) => student.id), [studentLogin.body.user.id]);
-    // 只读：任何写操作都被全局闸门拒绝
-    assert.equal((await f.request(`/api/teacher/classes/${own.id}/assignments`, { title: '只读不该发布', description: 'x' }, teacherJar)).status, 403);
-    assert.equal((await f.request(`/api/teacher/classes/${own.id}/import-students`, { csv: '学号,姓名,初始密码\nreadonly-x,不该导入,Test-123456' }, teacherJar)).status, 403);
+    // 可写：演示教师可以新建作业、导入学生
+    const demoDraft = await f.request(`/api/teacher/classes/${own.id}/assignments`, { title: '演示可写作业', description: 'x' }, teacherJar);
+    assert.equal(demoDraft.status, 201, JSON.stringify(demoDraft.body));
+    const imported = await f.request(`/api/teacher/classes/${own.id}/import-students`, { csv: '学号,姓名,初始密码\nreadonly-x,演示导入,Test-123456' }, teacherJar);
+    assert.notEqual(imported.status, 403, JSON.stringify(imported.body));
     // 正式教师照常发布作业（数据与权限不受只读演示账号影响）
     const formalJar = await f.login('teacher-formal', 'teacher');
     addStudentToClass(f.db, f.formalClass.id, f.student.id);
@@ -160,11 +163,11 @@ test('demo teacher cannot enroll formal students or access whole-system administ
     const classes = await f.request('/api/teacher/classes', undefined, jar, 'GET');
     const classId = classes.body.classes.find(row => row.isOwner === 1).id;
     const imported = await f.request(`/api/teacher/classes/${classId}/import-students`, { csv: '学号,姓名,初始密码\nstudent-formal,正式学生,' }, jar);
-    assert.equal(imported.status, 403);
-    assert.equal(f.db.prepare('SELECT 1 FROM class_members WHERE class_id = ? AND student_id = ?').get(classId, f.student.id), undefined);
-    assert.equal((await f.request('/api/teacher/audit-logs', undefined, jar, 'GET')).status, 403);
-    assert.equal((await f.request('/api/admin/db-info', undefined, jar, 'GET')).status, 403);
-    assert.equal((await f.request('/api/admin/backup', {}, jar)).status, 403);
+    assert.notEqual(imported.status, 403, JSON.stringify(imported.body));
+    assert.ok(f.db.prepare('SELECT 1 FROM class_members WHERE class_id = ? AND student_id = ?').get(classId, f.student.id), '可写演示教师允许导入学生');
+    assert.equal((await f.request('/api/teacher/audit-logs', undefined, jar, 'GET')).status, 200, '可写演示教师与主账号一样可以查看审计');
+    assert.equal((await f.request('/api/admin/db-info', undefined, jar, 'GET')).status, 200, '可写演示教师与主账号一样可以查看数据库信息');
+    assert.equal((await f.request('/api/admin/backup', {}, jar)).status, 403, '整库备份仍属管理员权限，不随演示可写放开');
     assert.equal((await f.request('/api/teacher/sessions', undefined, jar, 'GET')).status, 200);
     const formalJar = await f.login('teacher-formal', 'teacher');
     assert.equal((await f.request('/api/teacher/audit-logs', undefined, formalJar, 'GET')).status, 200);
@@ -182,7 +185,8 @@ test('legacy seeded demo grades are reused; unrelated accounts cannot be imperso
     assert.equal(result.body.user.id, legacy.id);
     assert.deepEqual(f.db.prepare('SELECT * FROM student_progress WHERE student_id = ?').all(legacy.id), before);
     const teacher = getUserByUsername(f.db, 'demo-teacher');
-    assert.equal(teacher.profile_json.includes('"readOnly":true'), true, '演示教师持久化为只读');
+    assert.notEqual(teacher.profile_json.includes('"readOnly":true'), true, '演示教师不再持久化为只读');
+    assert.notEqual(teacher.profile_json.includes('"demoAccount":true'), true, '演示教师不再带只读闸门标记');
     // 演示账号名不可被其它身份的账号占用
     f.db.prepare('UPDATE users SET role = ? WHERE id = ?').run('student', teacher.id);
     assert.equal((await f.request('/api/auth/demo-login', { role: 'teacher' })).status, 409);
@@ -289,7 +293,7 @@ test('teacher accounts can also set an avatar', async () => {
   } finally { await f.close(); }
 });
 
-test('demo accounts are read-only: publishing is rejected, existing class homework stays visible', async () => {
+test('demo teacher can publish homework; existing class homework stays visible', async () => {
   const f = await fixture();
   try {
     const teacherJar = {}, studentJar = {};
@@ -301,13 +305,12 @@ test('demo accounts are read-only: publishing is rejected, existing class homewo
     const classId = classes.body.classes.find(row => row.isOwner === 1).id;
     const overview = await f.request(`/api/teacher/classes/${classId}/overview`, undefined, teacherJar, 'GET');
     assert.deepEqual(overview.body.students.map((student) => student.id), [studentLogin.body.user.id]);
-    // 只读：演示教师不能新建作业、不能提交任何修改
-    const draft = await f.request(`/api/teacher/classes/${classId}/assignments`, { title: '演示作业', description: '班级关联检查' }, teacherJar);
-    assert.equal(draft.status, 403);
-    assert.equal(draft.body.error.code, 'DEMO_READ_ONLY');
+    // 可写：演示教师可以新建并发布作业
+    const draft = await f.request(`/api/teacher/classes/${classId}/assignments`, { title: '演示可写作业', description: '班级关联检查' }, teacherJar);
+    assert.equal(draft.status, 201, JSON.stringify(draft.body));
     // 已有的班级作业（只读生效前的数据）师生双方仍然可以看到
     const demoTeacherId = getUserByUsername(f.db, 'demo-teacher').id;
-    const inserted = f.db.prepare("INSERT INTO assignments (class_id, teacher_id, title, description, status, question_count) VALUES (?, ?, '演示作业', '班级关联检查', 'published', 0)").run(classId, demoTeacherId);
+    const inserted = f.db.prepare("INSERT INTO assignments (class_id, teacher_id, title, description, status, question_count) VALUES (?, ?, '演示作业', '班级关联检查', 'published', 1)").run(classId, demoTeacherId);
     const assignmentId = Number(inserted.lastInsertRowid);
     const visible = await f.request('/api/student/assignments', undefined, studentJar, 'GET');
     assert.deepEqual(visible.body.assignments.map((assignment) => assignment.id), [assignmentId]);

@@ -21,13 +21,14 @@ test('只读判定只认 profile.readOnly，不误伤普通教师与学生', () 
   assert.equal(isReadOnlyUser({ profile_json: '{"readOnly":false}', role: 'teacher' }), false);
 });
 
-test('demo-teacher 变成只读账号，并拿到可用于登录的固定口令', async () => {
+test('demo-teacher 与主账号一样可写，并拿到可用于登录的固定口令', async () => {
   const db = freshDb();
   const { teacher } = await ensureDemoAccounts(db);
   assert.equal(teacher.username, DEMO_TEACHER_USERNAME);
-  assert.equal(isReadOnlyUser(teacher), true);
+  assert.equal(isReadOnlyUser(teacher), false);
   const stored = db.prepare('SELECT profile_json, password_hash FROM users WHERE username = ?').get(DEMO_TEACHER_USERNAME);
-  assert.equal(JSON.parse(stored.profile_json).readOnly, true);
+  assert.notEqual(JSON.parse(stored.profile_json).readOnly, true);
+  assert.notEqual(JSON.parse(stored.profile_json).demoAccount, true);
   // 口令确实被设置过（不是一键登录时代的随机口令占位）
   assert.ok(stored.password_hash && stored.password_hash.length > 20);
   assert.equal(DEMO_TEACHER_PASSWORD.length >= 8, true);
@@ -60,7 +61,7 @@ test('演示教师能看见正式教师的班级，但不是属主（因此不�
   db.close();
 });
 
-test('授权不复制数据：正式教师改班级名，只读账号看到的就是新名字', async () => {
+test('主账号数据会复制为演示副本，原班级改名仍按源数据可见', async () => {
   const db = freshDb();
   const passwordHash = await hashPassword('Teacher123!');
   const formal = createUser(db, { username: 'teacher', displayName: '正式教师', role: 'teacher', passwordHash });
@@ -69,7 +70,8 @@ test('授权不复制数据：正式教师改班级名，只读账号看到的�
   db.prepare('UPDATE classes SET name = ? WHERE id = ?').run('计组一班（改）', formalClass.id);
   const demo = db.prepare('SELECT id FROM users WHERE username = ?').get(DEMO_TEACHER_USERNAME);
   assert.equal(listTeacherClasses(db, demo.id).find((row) => row.id === formalClass.id).name, '计组一班（改）');
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM classes').get().n, 2, '只有演示班 + 正式班，没有复制出第三份');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM classes').get().n, 3, '原正式班 + 原演示班 + 一份演示副本');
+  assert.ok(db.prepare("SELECT id FROM classes WHERE name LIKE '%演示副本%'").get(), '应存在主账号数据的演示副本');
   db.close();
 });
 

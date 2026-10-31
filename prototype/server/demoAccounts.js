@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { hashPassword } from './auth.js';
-import { addStudentToClass, createClass, createUser, getUserByUsername, grantClassAccess, sanitizeUser, updateUserPassword, updateUserProfile } from './db.js';
+import { addStudentToClass, createClass, createUser, getUserById, getUserByUsername, grantClassAccess, sanitizeUser, updateUserPassword, updateUserProfile } from './db.js';
+import { cloneTeacherWorkspaceToDemo } from './demoDataClone.js';
 
 /**
  * 只读演示教师的固定密码。
@@ -32,18 +33,17 @@ export async function ensureDemoAccounts(db) {
     const passwordHash = await hashPassword(crypto.randomBytes(32).toString('base64url'));
     const raced = getUserByUsername(db, username);
     if (raced) return dedicated(username, role, displayName, profile);
-    return createUser(db, { username, role, displayName, passwordHash, profile: { demoAccount: true, mode: '适中提示模式', ...profile } });
+    return createUser(db, { username, role, displayName, passwordHash, profile: { demoAccount: false, readOnly: false, mode: '适中提示模式', ...profile } });
   }
-  // 演示教师 = 只能看的账号：看正式教师名下的同一份班级数据，但服务端拒绝它的一切写入。
+  // 演示教师 = 与正式教师一样可读可写可编辑的账号；启动时把正式教师数据复制为独立副本。
   const teacherExisted = Boolean(getUserByUsername(db, DEMO_TEACHER_USERNAME));
-  const teacher = await dedicated(DEMO_TEACHER_USERNAME, 'teacher', '演示教师', { readOnly: true });
-  // 固定口令必须写进两种情况：
-  //   a) 本次新建的账号 —— dedicated() 给的是随机口令，登录页文档里的 demo-teacher / Demo123! 会登不进去；
-  //   b) 老库里可写的 demo-teacher —— 升级为只读，并补上已知口令。
-  // 已经在用只读身份的既有账号不再改密（管理员改过的口令不会被启动流程覆盖；
-  // 需要一次性重设时用 FORCE_REFRESH_DEMO=1）。
-  if (!teacherExisted || !isReadOnlyUser(teacher) || process.env.FORCE_REFRESH_DEMO === '1') {
-    updateUserProfile(db, teacher.id, { displayName: teacher.display_name, profile: { ...sanitizeUser(teacher).profile, demoAccount: true, readOnly: true } });
+  const teacher = await dedicated(DEMO_TEACHER_USERNAME, 'teacher', '演示教师', { readOnly: false, demoAccount: false });
+  // 历史只读账号全部自愈为可写；密码只在首次创建或显式 FORCE_REFRESH_DEMO=1 时重设。
+  updateUserProfile(db, teacher.id, {
+    displayName: teacher.display_name,
+    profile: { ...sanitizeUser(teacher).profile, demoAccount: undefined, readOnly: undefined },
+  });
+  if (!teacherExisted || process.env.FORCE_REFRESH_DEMO === '1') {
     updateUserPassword(db, teacher.id, await hashPassword(DEMO_TEACHER_PASSWORD));
   }
   const legacy = getUserByUsername(db, 'demo2026001');
@@ -103,7 +103,10 @@ export async function ensureDemoAccounts(db) {
     }
   }
   addStudentToClass(db, classroom.id, student.id);
-  return { teacher, student, classroom };
+  // 主教师数据复制为演示教师可写副本（只新增，幂等，不改主账号源数据）。
+  cloneTeacherWorkspaceToDemo(db, teacher.id);
+  // 返回刷新后的身份对象，避免调用方读到更新前的只读 profile。
+  return { teacher: getUserById(db, teacher.id), student: getUserById(db, student.id), classroom };
 }
 
 export function isDemoLoginEnabled(options = {}, env = process.env) {

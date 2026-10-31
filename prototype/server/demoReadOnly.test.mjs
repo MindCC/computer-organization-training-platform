@@ -34,7 +34,7 @@ test('isDemoAccount reads both raw rows and sanitized users', () => {
   assert.equal(isDemoAccount({ profile_json: 'not-json' }), false);
 });
 
-test('demo accounts are read-only: browsing allowed, every write rejected and audited', async () => {
+test('demo teacher is writable like the formal teacher: reads and edits are allowed', async () => {
   const f = await fixture();
   try {
     const teacherJar = {}, studentJar = {};
@@ -44,45 +44,40 @@ test('demo accounts are read-only: browsing allowed, every write rejected and au
     // 读取放行：班级、概览、学生进度都可以看
     const classes = await f.request('/api/teacher/classes', undefined, teacherJar, 'GET');
     assert.equal(classes.status, 200);
-    const classId = classes.body.classes.find(row => row.isOwner === 1).id;
+    const classId = classes.body.classes.find(row => row.name === '计算机组成原理1班')?.id ?? classes.body.classes.find(row => row.isOwner === 1).id;
     assert.equal((await f.request(`/api/teacher/classes/${classId}/overview`, undefined, teacherJar, 'GET')).status, 200);
     assert.equal((await f.request('/api/student/progress', undefined, studentJar, 'GET')).status, 200);
     assert.equal((await f.request('/api/auth/me', undefined, studentJar, 'GET')).status, 200);
 
-    // 演示教师是只读身份：写操作全部被服务器拒绝，并给出明确的只读口径
-    const writes = [
-      await f.request('/api/classes', { name: '演示新班' }, teacherJar),
-      await f.request(`/api/teacher/classes/${classId}/assignments`, { title: '演示作业' }, teacherJar),
-      await f.request('/api/teacher/task-library', { templateKey: 'task-chain', durationMinutes: 30, passScore: 80, taskChain: { title: 'x', stages: [{ id: 'a', type: 'custom', title: 't', instructions: '', submissionMode: 'confirm' }] } }, teacherJar),
-      await f.request('/api/auth/change-password', { currentPassword: 'x', nextPassword: 'NewPass123!' }, teacherJar),
-      await f.request('/api/auth/settings', { displayName: '改名' }, teacherJar),
-    ];
-    for (const result of writes) {
-      assert.equal(result.status, 403, JSON.stringify(result.body));
-      assert.equal(result.body.error.code, 'DEMO_READ_ONLY');
-      assert.match(result.body.error.message, /只读/);
-    }
+    // 演示教师与主账号一样可以创建班级、布置作业、创建任务、修改个人设置
+    const createdClass = await f.request('/api/classes', { name: '演示新班' }, teacherJar);
+    assert.equal(createdClass.status, 201, JSON.stringify(createdClass.body));
+    const assignment = await f.request(`/api/teacher/classes/${classId}/assignments`, { title: '演示作业' }, teacherJar);
+    assert.notEqual(assignment.status, 403, JSON.stringify(assignment.body));
+    const task = await f.request('/api/teacher/task-library', { templateKey: 'task-chain', durationMinutes: 30, passScore: 80, taskChain: { title: 'x', stages: [{ id: 'a', type: 'custom', title: 't', instructions: '', submissionMode: 'confirm' }] } }, teacherJar);
+    assert.notEqual(task.status, 403, JSON.stringify(task.body));
+    const settings = await f.request('/api/auth/settings', { displayName: '演示教师可写' }, teacherJar, 'PUT');
+    assert.notEqual(settings.status, 403);
 
-    // 被拒绝的写操作进入审计日志
+    // 不应产生只读拦截审计
     const blocked = f.db.prepare("SELECT * FROM audit_logs WHERE action = 'demo_readonly_blocked'").all();
-    assert.ok(blocked.length >= writes.length, `expected >= ${writes.length} audit rows, got ${blocked.length}`);
-    assert.ok(blocked.every(row => row.actor_user_id !== null));
+    assert.equal(blocked.length, 0, `可写演示账号不应有只读拦截记录：${JSON.stringify(blocked)}`);
 
     // 退出登录仍然可用
     assert.equal((await f.request('/api/auth/logout', {}, studentJar)).status, 200);
   } finally { await f.close(); }
 });
 
-test('演示学生可操作（能接受课堂任务、提交练习），演示教师仍然只读', async () => {
+test('演示学生可操作（能接受课堂任务、提交练习），演示教师也可写', async () => {
   const f = await fixture();
   try {
     const teacherJar = {}, studentJar = {};
     assert.equal((await f.request('/api/auth/demo-login', { role: 'teacher' }, teacherJar)).status, 200);
     assert.equal((await f.request('/api/auth/demo-login', { role: 'student' }, studentJar)).status, 200);
 
-    // 演示学生不再带只读闸门依据的标记；演示教师仍受闸门保护
+    // 演示学生与演示教师都不再带只读标记，均可正常操作
     assert.equal(isDemoAccount(getUserByUsername(f.db, 'demo-student')), false, '演示学生不应再被当作只读演示账号');
-    assert.equal(isDemoAccount(getUserByUsername(f.db, 'demo-teacher')), true, '演示教师必须仍是只读身份');
+    assert.equal(isDemoAccount(getUserByUsername(f.db, 'demo-teacher')), false, '演示教师应可写');
 
     // 演示班的课堂由服务层直接开启（演示教师只读，开不了课）
     const demoClass = getUserByUsername(f.db, 'demo-teacher')
@@ -127,12 +122,12 @@ test('existing demo-class data stays readable; only writes are blocked', async (
     const teacherJar = {}, studentJar = {};
     await f.request('/api/auth/demo-login', { role: 'teacher' }, teacherJar);
     const studentLogin = await f.request('/api/auth/demo-login', { role: 'student' }, studentJar);
-    const classId = (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes.find(row => row.isOwner === 1).id;
+    const classId = (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes.find(row => row.name === '计算机组成原理1班')?.id ?? (await f.request('/api/teacher/classes', undefined, teacherJar, 'GET')).body.classes.find(row => row.isOwner === 1).id;
     // 直接落库一份作业与学生实验记录（模拟只读生效前已有的演示数据）
     const studentId = studentLogin.body.user.id;
     recordStudentAttempt(f.db, studentId, 'machine-number', { passed: true, score: 92, errors: [] });
     const demoTeacherId = getUserByUsername(f.db, 'demo-teacher').id;
-    f.db.prepare("INSERT INTO assignments (class_id, teacher_id, title, description, status, question_count) VALUES (?, ?, ?, '', 'published', 0)").run(classId, demoTeacherId, '只读可见作业');
+    f.db.prepare("INSERT INTO assignments (class_id, teacher_id, title, description, status, question_count) VALUES (?, ?, ?, '', 'published', 1)").run(classId, demoTeacherId, '只读可见作业');
     const assignments = await f.request('/api/student/assignments', undefined, studentJar, 'GET');
     assert.ok(assignments.body.assignments.some(item => item.title === '只读可见作业'));
     const progress = await f.request('/api/student/progress', undefined, studentJar, 'GET');
