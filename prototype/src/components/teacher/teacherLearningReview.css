@@ -8,6 +8,8 @@
 .teacher-review-tabs { display: flex; gap: 5px; padding: 4px; border-radius: 10px; background: #edf4f5; }
 .teacher-review-tabs button { border: 0; border-radius: 7px; padding: 12px 18px; color: #607b84; background: transparent; cursor: pointer; }
 .teacher-review-tabs button[aria-pressed=true] { background: #fff; color: #087a70; box-shadow: 0 2px 7px #20485412; }
+.teacher-review-subtabs { width: 100%; margin-top: 4px; flex-wrap: wrap; }
+.teacher-review-subtabs button { padding: 9px 14px; font-size: 12px; }
 .teacher-analysis-source { padding: 6px 10px; background: #e9f5ef; color: #267b5a; border-radius: 20px; font-size: 11px; white-space: nowrap; }
 .teacher-review-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
 .teacher-review-metrics > div { display: grid; gap: 12px; padding: 18px; border: 1px solid #dbe6e9; border-radius: 12px; background: #f6fafb; }
