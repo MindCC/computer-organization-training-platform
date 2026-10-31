@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-const require = createRequire("E:/workspace/composition-principle-platform/prototype/package.json");
+const require = createRequire(import.meta.url);
 const Database = require("better-sqlite3");
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
