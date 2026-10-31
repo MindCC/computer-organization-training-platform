@@ -55,12 +55,23 @@ export function TeacherQuestOverview({ model, onSelectStage }) {
           subtitle={`${detailChapter.experimentCount} 个实验 · ${detailChapter.completed}/${detailChapter.total} 项人次完成 · 完成率 ${detailChapter.completionRate}%`}
           title={`${detailChapter.title} · 课程明细`}
         >
-          <div className="teacher-quest-chapter-items">
+          <div className="quest-detail-metrics">
+            <div><span>实验数</span><strong>{detailChapter.experimentCount}</strong></div>
+            <div><span>完成人次</span><strong>{detailChapter.completed}/{detailChapter.total}</strong></div>
+            <div><span>班级完成率</span><strong>{detailChapter.completionRate}%</strong></div>
+            <div><span>班级人数</span><strong>{model.totalStudents}</strong></div>
+          </div>
+          <div className="quest-detail-table" role="table" aria-label={`${detailChapter.title}实验明细`}>
+            <div className="quest-detail-head" role="row"><span>实验</span><span>已接触</span><span>已完成</span><span>完成率</span><span>学习卡点</span><span>操作</span></div>
             {detailChapter.items?.map((item) => (
-              <button type="button" key={item.id} className="teacher-quest-item" onClick={() => { setDetailChapterId(null); onSelectStage?.(item.id); }}>
-                <span>{item.title}</span>
-                <span className="teacher-quest-item-rate">{item.completionRate}%</span>
-              </button>
+              <div className="quest-detail-row" role="row" key={item.id}>
+                <strong>{item.title}</strong>
+                <span>{item.reached}/{model.totalStudents} 人</span>
+                <span>{item.completed}/{model.totalStudents} 人</span>
+                <span>{item.completionRate}%</span>
+                <small>{item.blocker}</small>
+                <button type="button" className="ghost-button" onClick={() => { setDetailChapterId(null); onSelectStage?.(item.id); }}>学习证据</button>
+              </div>
             ))}
           </div>
         </DetailOverlay>

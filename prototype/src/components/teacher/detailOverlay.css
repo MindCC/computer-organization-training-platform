@@ -63,6 +63,23 @@
 }
 .teacher-quest-detail-button:hover { background: #dbeafe; }
 
+.quest-detail-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.quest-detail-metrics > div { display: grid; gap: 4px; padding: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; }
+.quest-detail-metrics span { color: #64748b; font-size: 12px; }
+.quest-detail-metrics strong { color: #0f172a; font-size: 20px; }
+.quest-detail-table { display: grid; gap: 8px; }
+.quest-detail-head, .quest-detail-row { display: grid; grid-template-columns: minmax(180px, 1.6fr) 90px 90px 70px minmax(160px, 1fr) 88px; gap: 10px; align-items: center; }
+.quest-detail-head { padding: 8px 12px; color: #64748b; font-size: 12px; font-weight: 700; background: #f1f5f9; border-radius: 8px; }
+.quest-detail-row { padding: 12px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 13px; }
+.quest-detail-row strong { line-height: 1.5; }
+.quest-detail-row small { color: #64748b; line-height: 1.5; }
+@media (max-width: 760px) {
+  .quest-detail-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quest-detail-head { display: none; }
+  .quest-detail-row { grid-template-columns: 1fr 1fr; }
+  .quest-detail-row strong, .quest-detail-row small { grid-column: 1 / -1; }
+}
+
 @media (max-width: 720px) {
   .detail-overlay { padding: 10px; }
   .detail-overlay-dialog { max-height: 92vh; }
