@@ -21,7 +21,10 @@ export function TeacherQuestSection({ selectedClass, students, classSummary, tea
   });
   const interventionGroups = buildInterventionGroups(students);
   const [stageId,setStageId]=useState(null),[groupId,setGroupId]=useState(null);
+  const [studentDetailId,setStudentDetailId]=useState(null),[detailStageId,setDetailStageId]=useState(null);
   const stage=questModel.stages.find(item=>item.id===stageId),group=interventionGroups.find(item=>item.id===groupId);
+  const detailStudent=students.find(student=>student.id===studentDetailId);
+  const detailStage=questModel.stages.find(item=>item.id===detailStageId);
   const selectedStudents=stage?students:group?students.filter(student=>group.students.some(member=>member.id===student.id)):[];
 
   return (
@@ -37,9 +40,30 @@ export function TeacherQuestSection({ selectedClass, students, classSummary, tea
         <div className="teacher-evidence-list">{selectedStudents.map(student=>{
           const record=stage?student.progress?.[stage.id]:null;
           const status=stage?({completed:'已完成','in-progress':'进行中',locked:'未解锁',unlocked:'未开始'})[record?.status]??'未开始':`${student.summary?.totalAttempts??0} 次尝试`;
-          return <div key={student.id}><strong>{student.displayName}</strong><span>{status}{stage?` · ${record?.attempts??0} 次尝试 · 最佳 ${record?.bestScore??record?.score??'—'}`:''}</span>{onOpenStudent&&<button type="button" className="ghost-button" onClick={()=>{setStageId(null);setGroupId(null);onOpenStudent(student.id);}}>查看学生详情</button>}</div>;
+          return <div key={student.id}><strong>{student.displayName}</strong><span>{status}{stage?` · ${record?.attempts??0} 次尝试 · 最佳 ${record?.bestScore??record?.score??'—'}`:''}</span><button type="button" className="ghost-button" onClick={()=>{setStudentDetailId(student.id);setDetailStageId(stage?.id??null);setStageId(null);setGroupId(null);}}>查看学生详情</button></div>;
         })}</div>
         {selectedStudents.length===0&&<p>当前班级暂无学生。</p>}
+      </DetailOverlay>}
+      {detailStudent&&<DetailOverlay
+        onClose={()=>{setStudentDetailId(null);setDetailStageId(null);}}
+        subtitle={`${detailStudent.username??''} · ${selectedClass?.name??''}`}
+        title={`学生详情 · ${detailStudent.displayName}`}
+      >
+        <div className="quest-detail-metrics">
+          <div><span>已完成实验</span><strong>{Object.values(detailStudent.progress??{}).filter(record=>record?.status==='completed').length}</strong></div>
+          <div><span>总尝试</span><strong>{detailStudent.summary?.totalAttempts??0}</strong></div>
+          <div><span>平均分</span><strong>{detailStudent.summary?.averageScore??'—'}</strong></div>
+          <div><span>累计耗时</span><strong>{detailStudent.summary?.totalTimeMinutes??0} 分钟</strong></div>
+        </div>
+        {detailStage&&<section className="section-panel"><h3>{detailStage.title}</h3><p>{({completed:'已完成','in-progress':'进行中',locked:'未解锁',unlocked:'未开始'})[detailStudent.progress?.[detailStage.id]?.status]??'未开始'} · {detailStudent.progress?.[detailStage.id]?.attempts??0} 次尝试 · 最佳 {detailStudent.progress?.[detailStage.id]?.bestScore??detailStudent.progress?.[detailStage.id]?.score??'—'}</p></section>}
+        <div className="quest-detail-table">
+          <div className="quest-detail-head"><span>实验</span><span>状态</span><span>尝试</span><span>最佳成绩</span></div>
+          {questModel.stages.map(item=>{
+            const record=detailStudent.progress?.[item.id];
+            const status=({completed:'已完成','in-progress':'进行中',locked:'未解锁',unlocked:'未开始'})[record?.status]??'未开始';
+            return <div className="quest-detail-row" key={item.id}><strong>{item.title}</strong><span>{status}</span><span>{record?.attempts??0} 次</span><span>{record?.bestScore??record?.score??'—'}</span></div>;
+          })}
+        </div>
       </DetailOverlay>}
     </>
   );
