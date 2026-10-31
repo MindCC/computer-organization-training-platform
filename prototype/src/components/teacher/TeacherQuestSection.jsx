@@ -5,6 +5,7 @@ import { TeacherQuestOverview } from "./TeacherQuestOverview.jsx";
 import { TeacherSetupChecklist } from "./TeacherSetupChecklist.jsx";
 import { InterventionGroups } from "./InterventionGroups.jsx";
 import { DetailOverlay } from "./DetailOverlay.jsx";
+import { HOSTED_DEMOS } from "../../shared/demoNavigation.js";
 import { useState } from 'react';
 
 const ALL_SECTIONS = ["checklist", "coverage", "groups"];
@@ -26,6 +27,8 @@ export function TeacherQuestSection({ selectedClass, students, classSummary, tea
   const detailStudent=students.find(student=>student.id===studentDetailId);
   const detailStage=questModel.stages.find(item=>item.id===detailStageId);
   const selectedStudents=stage?students:group?students.filter(student=>group.students.some(member=>member.id===student.id)):[];
+  const demoChapterById=Object.fromEntries(HOSTED_DEMOS.map(demo=>[demo.id,demo.chapterId]));
+  const demoTitleById=Object.fromEntries(HOSTED_DEMOS.map(demo=>[demo.id,demo.title]));
 
   return (
     <>
@@ -56,14 +59,25 @@ export function TeacherQuestSection({ selectedClass, students, classSummary, tea
           <div><span>累计耗时</span><strong>{detailStudent.summary?.totalTimeMinutes??0} 分钟</strong></div>
         </div>
         {detailStage&&<section className="section-panel"><h3>{detailStage.title}</h3><p>{({completed:'已完成','in-progress':'进行中',locked:'未解锁',unlocked:'未开始'})[detailStudent.progress?.[detailStage.id]?.status]??'未开始'} · {detailStudent.progress?.[detailStage.id]?.attempts??0} 次尝试 · 最佳 {detailStudent.progress?.[detailStage.id]?.bestScore??detailStudent.progress?.[detailStage.id]?.score??'—'}</p></section>}
-        <div className="quest-detail-table">
-          <div className="quest-detail-head"><span>实验</span><span>状态</span><span>尝试</span><span>最佳成绩</span></div>
-          {questModel.stages.map(item=>{
-            const record=detailStudent.progress?.[item.id];
-            const status=({completed:'已完成','in-progress':'进行中',locked:'未解锁',unlocked:'未开始'})[record?.status]??'未开始';
-            return <div className="quest-detail-row" key={item.id}><strong>{item.title}</strong><span>{status}</span><span>{record?.attempts??0} 次</span><span>{record?.bestScore??record?.score??'—'}</span></div>;
-          })}
-        </div>
+        {questModel.chapters.map((chapter,chapterIndex)=>{
+          const demoRows=(detailStudent.demos??[]).filter(demo=>demoChapterById[demo.demoId]===chapter.id);
+          const experimentAttempts=chapter.items.reduce((sum,item)=>sum+(detailStudent.progress?.[item.id]?.attempts??0),0);
+          const demoAttempts=demoRows.reduce((sum,demo)=>sum+(demo.batches??0),0);
+          const scores=[...chapter.items.map(item=>detailStudent.progress?.[item.id]?.bestScore??detailStudent.progress?.[item.id]?.score),...demoRows.map(demo=>demo.bestScore)].filter(score=>Number.isFinite(score)&&score>0);
+          const chapterBest=scores.length?Math.max(...scores):'—';
+          return <details className="quest-student-chapter" key={chapter.id} open={chapterIndex===0}>
+            <summary>{chapter.title} · 总尝试 {experimentAttempts+demoAttempts} · 最佳 {chapterBest}</summary>
+            <div className="quest-detail-table">
+              <div className="quest-detail-head"><span>实验 / 演示</span><span>状态</span><span>尝试</span><span>最佳成绩</span></div>
+              {chapter.items.map(item=>{
+                const record=detailStudent.progress?.[item.id];
+                const status=({completed:'已完成','in-progress':'进行中',locked:'未解锁',unlocked:'未开始'})[record?.status]??'未开始';
+                return <div className="quest-detail-row" key={item.id}><strong>{item.title}</strong><span>{status}</span><span>{record?.attempts??0} 次</span><span>{record?.bestScore??record?.score??'—'}</span></div>;
+              })}
+              {demoRows.map(demo=><div className="quest-detail-row" key={demo.demoId}><strong>{demoTitleById[demo.demoId]??demo.demoId}</strong><span>互动演示 · 正确率 {demo.accuracy}%</span><span>{demo.batches??0} 次</span><span>{demo.bestScore??'—'}</span></div>)}
+            </div>
+          </details>;
+        })}
       </DetailOverlay>}
     </>
   );

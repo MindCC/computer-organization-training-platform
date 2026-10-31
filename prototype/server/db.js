@@ -1101,7 +1101,8 @@ export function getClassOverview(db, classId) {
   const students = listClassStudents(db, classId).map((student) => {
     const progress = getStudentProgress(db, student.id);
     const summary = summarizeLearning(LEARNING_ITEMS, progress);
-    return { ...student, progress, summary };
+    const demos = summarizeDemoAttempts(db, student.id);
+    return { ...student, progress, summary, demos };
   });
   const classSummary = summarizeClass(students);
   const gameAttempts = db.prepare(`
