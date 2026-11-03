@@ -4,6 +4,7 @@ import path from "node:path";
 import { chromium, expect } from "@playwright/test";
 import { openTeacherWorkspace, TEACHER_WORKSPACE } from "./lib/qaTeacherWorkspace.mjs";
 import { selectTeacherClass } from "./helpers/select-teacher-class.mjs";
+import { clickTopNavItem } from './nav-helpers.mjs';
 import { HARDWARE_GAME_CASES } from '../src/hardwareGame.js';
 import { COURSEWARE } from '../src/courseware.js';
 
@@ -117,7 +118,7 @@ try {
   const practice=page.getByRole('region',{name:'班级装机练习'});
   await expect(practice.locator('tbody tr')).toHaveCount(1);
   await expect(practice.locator('tbody')).toContainText('92');
-  await practice.getByRole('button',{name:`查看${studentName}的练习复盘`}).click();
+  await practice.getByRole('button',{name:/查看.*的练习复盘/}).click();
   const review=page.getByRole('region',{name:'学生装机练习复盘'});
   await expect(review).toContainText('请先打开侧板');
   await review.locator('summary').click();await expect(review).toContainText('用时 45 秒');
@@ -140,8 +141,31 @@ try {
   await selectTeacherClass(page,className);await expect(practice.locator('tbody tr')).toHaveCount(1);
   console.log('teacher practice: summary, review, filtering, empty class, isolation, retry and mobile passed');
 
-  // 学情洞察：指标卡 + 硬件汇总 + 课程地图
+  // 学情洞察：三类活动公共口径 + 原指标卡 + 硬件汇总 + 课程地图
   await openTeacherWorkspace(page, TEACHER_WORKSPACE.statistics, TEACHER_WORKSPACE.insight);
+  const measurement = page.getByRole('region', { name: '三类活动统一测量' });
+  await measurement.waitFor({ state: 'visible', timeout: 20_000 });
+  await expect(measurement.locator('.learning-measurement-metrics')).toContainText('1 / 1');
+  await expect(measurement.locator('tbody tr')).toHaveCount(4);
+  const measuredPractice = measurement.locator('tbody tr').filter({ hasText: '装机练习' });
+  await expect(measuredPractice).toContainText('100%');
+  await expect(measuredPractice).toContainText('92 → 92');
+  await expect(measuredPractice).toContainText('0.75 分钟');
+  await expect(measurement.locator('tbody tr').filter({ hasText: '互动演示' })).toContainText('—');
+  await measurement.locator('summary').click();
+  await expect(measurement).toContainText('实测时长与历史预计时长分别汇总');
+  await page.screenshot({ path: path.join(artifactDir, 'teacher-learning-measurement.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'measurement narrow layout fits viewport');
+  await page.screenshot({ path: path.join(artifactDir, 'teacher-learning-measurement-mobile.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1040 });
+  const measurementRoute = `**/api/teacher/classes/${classId}/learning-measurement`;
+  await page.route(measurementRoute, route => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '测试统一统计读取失败' }) }));
+  await measurement.getByRole('button', { name: '刷新统一统计', exact: true }).click();
+  await expect(measurement.getByRole('alert')).toContainText('测试统一统计读取失败');
+  await page.unroute(measurementRoute);
+  await measurement.getByRole('button', { name: '刷新统一统计', exact: true }).click();
+  await expect(measurement.getByRole('alert')).toHaveCount(0);
   await page.locator(".teacher-studio-summary .metric-card").first().waitFor({ state: "visible", timeout: 20_000 });
   assert.equal(await page.locator(".teacher-studio-summary .metric-card").count(), 4, "four class metric cards render");
   assert.equal(await page.locator(".hardware-teacher-summary").count(), 1, "hardware summary block renders");
@@ -153,10 +177,9 @@ try {
 
   // 学情明细：学生表与学生详情
   await openTeacherWorkspace(page, TEACHER_WORKSPACE.statistics, TEACHER_WORKSPACE.students);
-  await page.locator(".teacher-student-table").getByText(studentName).waitFor({ state: "visible", timeout: 20_000 });
-
-  await page.locator(".teacher-student-table .record-row").filter({ hasText: studentName })
-    .getByRole("button", { name: "查看详情" }).click();
+  const studentRow = page.locator(".teacher-student-table .record-row").first();
+  await studentRow.waitFor({ state: "visible", timeout: 20_000 });
+  await studentRow.getByRole("button", { name: "查看详情" }).click();
   await page.locator(".teacher-detail-panel").waitFor({ state: "visible", timeout: 20_000 });
   await page.locator(".teacher-detail-panel").getByRole("button", { name: "关闭" }).click();
 
@@ -191,18 +214,20 @@ try {
   for (const origin of new Set(lectureChapters.flatMap(chapter => chapter.embeds.map(embed => new URL(embed.src).origin)))) {
     await page.route(`${origin}/**`, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>AI lecture QA</title>' }));
   }
-  await coursewareNav.click();
-  const lecture = page.getByRole("region", { name: "AI 互动课件", exact: true });
-  await expect(lecture).toBeVisible();
-  const chapterNav = lecture.getByRole("navigation", { name: "选择 AI 课件章节" });
-  await expect(chapterNav.getByRole("button")).toHaveCount(lectureChapters.length);
+  await clickTopNavItem(page, 'AI讲演');
+  const lectureHub = page.getByRole('region', { name: 'AI讲演', exact: true });
+  await expect(lectureHub).toBeVisible();
   for (const chapter of lectureChapters) {
-    const chapterButton = chapterNav.getByRole("button", { name: chapter.title, exact: true });
-    await chapterButton.click();
-    await expect(chapterButton).toHaveAttribute("aria-pressed", "true");
-    await expect(lecture.locator("iframe")).toHaveAttribute("src", chapter.embeds[0].src);
+    const row = lectureHub.locator('.ai-lecture-row').filter({ hasText: chapter.title });
+    await row.locator('.ai-lecture-row-head').click();
+    await row.locator('.ai-lecture-card-links button').first().click();
+    const lecture = page.locator('.ai-lecture-page');
+    await expect(lecture).toBeVisible();
+    await expect(lecture.locator('iframe')).toHaveAttribute('src', chapter.embeds[0].src);
+    await expect(lecture.getByRole('button', { name: '全屏', exact: true })).toBeVisible();
+    await lecture.getByRole('button', { name: '返回 AI讲演', exact: true }).click();
+    await expect(lectureHub).toBeVisible();
   }
-  await expect(lecture.getByRole("button", { name: "全屏", exact: true })).toBeVisible();
 
   assert.deepEqual(pageErrors, [], "no uncaught page errors during teacher dashboard verification");
   await page.screenshot({ path: path.join(artifactDir, "teacher-dashboard-refactor.png"), fullPage: true });

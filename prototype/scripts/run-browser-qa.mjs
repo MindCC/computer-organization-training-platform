@@ -54,6 +54,7 @@ const allowedVerifiers = new Set([
   "scripts/verify-classroom.mjs",
   "scripts/verify-production-modules.mjs",
   "scripts/verify-teacher-dashboard.mjs",
+  "scripts/verify-value-added-evaluation.mjs",
   // 深度场景脚本：各自通过 API 造数，可用同一运行器执行
   "scripts/verify-audit.mjs",
   "scripts/verify-sessions.mjs",

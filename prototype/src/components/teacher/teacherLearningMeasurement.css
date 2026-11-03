@@ -1,0 +1,24 @@
+.learning-measurement {min-width:0;margin-bottom:18px;padding:18px;background:#fff;border:1px solid #d5e2e5;border-radius:12px;color:#173b47;}
+.learning-measurement-heading {display:flex;align-items:flex-start;justify-content:space-between;gap:16px;}
+.learning-measurement-heading h3 {margin:4px 0;font-size:20px;}
+.learning-measurement-heading p {margin:0;color:#526b75;line-height:1.6;}
+.learning-measurement-heading button {flex:none;}
+.learning-measurement-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:18px 0;}
+.learning-measurement-metrics article {min-width:0;padding:13px;border:1px solid #dce7e6;border-radius:9px;background:#f7faf9;}
+.learning-measurement-metrics span,.learning-measurement-metrics small {display:block;color:#526b75;}
+.learning-measurement-metrics strong {display:block;margin:7px 0;font-size:21px;overflow-wrap:anywhere;}
+.learning-measurement-metrics small {font-size:12px;line-height:1.5;}
+.learning-measurement-error {padding:10px 12px;border-radius:7px;background:#fff1ee;color:#8d3327;line-height:1.6;}
+.learning-measurement-empty {padding:14px;color:#526b75;text-align:center;}
+.learning-measurement-table-wrap {overflow-x:auto;}
+.learning-measurement table {width:100%;min-width:980px;border-collapse:collapse;font-size:13px;}
+.learning-measurement caption {padding:8px 0;text-align:left;font-weight:600;}
+.learning-measurement th,.learning-measurement td {padding:11px 8px;text-align:left;border-bottom:1px solid #dce7e6;white-space:nowrap;}
+.learning-measurement tbody th small {display:block;margin-top:4px;color:#526b75;font-weight:400;}
+.learning-measurement-definitions {margin-top:12px;color:#526b75;line-height:1.65;}
+.learning-measurement-definitions summary {cursor:pointer;color:#173b47;font-weight:600;}
+.learning-measurement-definitions dl {margin-bottom:0;}
+.learning-measurement-definitions dl div {display:grid;grid-template-columns:110px 1fr;gap:12px;padding:7px 0;border-bottom:1px solid #edf2f1;}
+.learning-measurement-definitions dt {color:#173b47;font-weight:600;}
+.learning-measurement-definitions dd {margin:0;}
+@media(max-width:700px){.learning-measurement {padding:12px;}.learning-measurement-heading {display:grid;}.learning-measurement-heading button {justify-self:start;}.learning-measurement-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}.learning-measurement-metrics strong {font-size:18px;}.learning-measurement-definitions dl div {grid-template-columns:1fr;gap:2px;}}

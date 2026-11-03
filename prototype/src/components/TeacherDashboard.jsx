@@ -13,6 +13,8 @@ import { ClassroomCommandCenter } from "./teacher/ClassroomCommandCenter.jsx";
 import { TeacherAssignments } from "./TeacherAssignments.jsx";
 import { TeacherCourseWorkbench } from "./TeacherCourseWorkbench.jsx";
 import { TeacherAssemblyPractice } from './teacher/TeacherAssemblyPractice.jsx';
+import { TeacherLearningMeasurement } from './teacher/TeacherLearningMeasurement.jsx';
+import { TeacherValueAddedEvaluation } from './teacher/TeacherValueAddedEvaluation.jsx';
 import { TaskLibrary } from './classroom/teacher/TaskLibrary.jsx';
 import { TaskLearningPanel } from './classroom/teacher/TaskLearningPanel.jsx';
 
@@ -25,6 +27,7 @@ const STATISTIC_ITEMS = [
   { id: "assistant", label: "学情分析助手", icon: Robot },
   { id: "students", label: "学情明细", icon: Student },
   { id: "practice", label: "装机练习", icon: DesktopTower },
+  { id: "value-added", label: "增值评价", icon: Exam },
 ];
 
 /**
@@ -123,7 +126,7 @@ export function TeacherStudioDashboard({
           {workspace === 'assignments' && <><header className="statistics-heading"><span className="eyebrow">作业管理</span><h2>布置作业与批改反馈</h2><p>{selectedClass ? `当前班级：${selectedClass.name}。` : '请先选择班级。'}创建草稿、添加题目后发布，学生在“课后作业 → 教师作业”中接收并提交。</p></header>{selectedTeacherClassId ? <TeacherAssignments key={selectedTeacherClassId} classId={selectedTeacherClassId} /> : <p className="empty-state">请先选择或创建班级，再布置作业。</p>}</>}
           {workspace === 'classroom' && <header className="statistics-heading"><span className="eyebrow">课堂执行</span><h2>课堂任务与学生反馈</h2><p>演示已发布的课堂任务，查看学生进度和提交反馈。</p></header>}
           {workspace === 'tasks' && <TaskLibrary classes={teacherClasses} classId={selectedTeacherClassId} activeSession={teacherSession?.viewModel} initialPlan={adoptedPlan} onPlanCreated={()=>setAdoptedPlan(null)} onOpenLab={onOpenLab} onOpenClassroom={()=>setWorkspace('classroom')} onOpenStatistics={scope=>{if(scope.classId&&scope.classId!==selectedTeacherClassId)selectClass(scope.classId);setLearningScope(scope);setWorkspace('statistics');setStatistic('monitor');}} onPublished={session=>{if(session.class_id!==selectedTeacherClassId)selectClass(session.class_id);else teacherSession.loadOverview(session.id);setWorkspace('classroom');}}/>}
-          {workspace === 'statistics' && <header className="statistics-heading"><span className="eyebrow">学情统计</span><h2>{({ overview: '章节完成度与班级概览', monitor: '课堂完成度与报告', assistant: 'AI 学情分析', students: '学生学习明细', practice: '装机练习与操作复盘' })[statistic]}</h2><p>基于当前班级的真实学习记录，查看完成情况与教学反馈。</p></header>}
+          {workspace === 'statistics' && <header className="statistics-heading"><span className="eyebrow">学情统计</span><h2>{({ overview: '章节完成度与班级概览', monitor: '课堂完成度与报告', assistant: 'AI 学情分析', students: '学生学习明细', practice: '装机练习与操作复盘', 'value-added': '第5章增值评价' })[statistic]}</h2><p>基于当前班级的真实学习记录，查看完成情况与教学反馈。</p></header>}
 
           {workspace==='statistics'&&statistic==='monitor'&&learningScope?<section className="task-learning-statistics"><button type="button" className="ghost-button" onClick={()=>setLearningScope(null)}>返回班级学习监控</button><TaskLearningPanel key={`${learningScope.taskId}:${learningScope.sessionId}:${learningScope.stageId??''}`} task={{id:learningScope.taskId,title:learningScope.title}} initialSessionId={learningScope.sessionId} initialStageId={learningScope.stageId}/></section>:null}
           {(workspace === 'classroom' || (workspace==='statistics'&&statistic === 'monitor'&&!learningScope)) && (
@@ -131,9 +134,11 @@ export function TeacherStudioDashboard({
           )}
           {workspace==='classroom'&&!teacherSession?.viewModel?.active&&<section className="task-library-empty"><h3>暂无课堂任务</h3><p>到任务库选择一个任务发布到当前班级，即可开始课堂。</p><button type="button" className="primary-button" onClick={()=>setWorkspace('tasks')}>打开任务库</button></section>}
           {workspace==='statistics'&&statistic==='practice'&&(selectedTeacherClassId?<TeacherAssemblyPractice key={selectedTeacherClassId} classId={selectedTeacherClassId}/>:<p>请先选择班级以查看装机练习。</p>)}
+          {workspace==='statistics'&&statistic==='value-added'&&(selectedTeacherClassId?<TeacherValueAddedEvaluation key={selectedTeacherClassId} classId={selectedTeacherClassId}/>:<p>请先选择班级以查看增值评价。</p>)}
 
           <div hidden={workspace !== 'statistics' || statistic !== 'overview'}>
 
+          {selectedTeacherClassId ? <TeacherLearningMeasurement key={`measurement:${selectedTeacherClassId}`} classId={selectedTeacherClassId}/> : null}
           {selectedTeacherClassId ? (
             <TeacherQuestSection
               selectedClass={selectedClass}

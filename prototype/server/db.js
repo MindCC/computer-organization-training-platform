@@ -12,6 +12,7 @@ import { migrateLearningCoach } from './learningCoachRepository.js';
 import { migrateStudyWorkspace } from './studyWorkspace.js';
 import { migrateStudyRecommendations } from './studyRecommendationRepository.js';
 import { migrateStudyEngagement } from './studyEngagementRepository.js';
+import { ensureValueAddedEvaluationTables } from './valueAddedEvaluationRepository.js';
 
 const DEFAULT_DATABASE_PATH = path.resolve("data/classroom.sqlite");
 
@@ -532,6 +533,7 @@ export function migrate(db) {
   ensureShopServiceTables(db);
   ensureMindMapTables(db);
   ensurePhotoMistakeTables(db);
+  ensureValueAddedEvaluationTables(db);
   // LLMWiki 式知识库：文档 → 分块 → FTS5 全文索引。
   // kb_documents.analysis_json 存自动分析结果（摘要/要点/关键词），
   // kb_index 是独立的 FTS5 虚表（不挂外部内容表），删除时按 document_id 级联清理。

@@ -87,6 +87,8 @@
     "preqa:platform": "npm run build -- --manifest",
     "qa:platform": "node scripts/run-browser-qa.mjs scripts/verify-platform-audit.mjs --production --seed-demo",
     "qa:teacher": "node scripts/run-browser-qa.mjs scripts/verify-teacher-dashboard.mjs",
+    "preqa:value-added": "npm run build -- --manifest",
+    "qa:value-added": "node scripts/run-browser-qa.mjs scripts/verify-value-added-evaluation.mjs --production",
     "qa:teacher-fixes": "node scripts/run-browser-qa.mjs scripts/verify-teacher-fixes.mjs",
     "qa:overview-exploration": "node scripts/run-browser-qa.mjs scripts/verify-overview-exploration.mjs --seed-demo",
     "qa:middle-pan": "node scripts/run-browser-qa.mjs scripts/verify-middle-pan.mjs",
