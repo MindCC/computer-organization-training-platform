@@ -15,7 +15,7 @@
 .hosted-demo-modes button { padding:7px 14px; border:0; border-radius:999px; background:transparent; color:#475569; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
 .hosted-demo-modes button[aria-selected="true"] { background:#0369a1; color:#fff; }
 .hosted-demo-modes button:focus-visible { outline:3px solid #0284c7; outline-offset:3px; }
-.hosted-demo-principles[hidden], .hosted-demo-parameters[hidden] { display:none; }
+.hosted-demo-principles[hidden], .hosted-demo-parameters[hidden], .hosted-demo-evaluation[hidden] { display:none; }
 .hosted-demo-parameters { min-height:calc(100dvh - var(--platform-nav-height,90px) - 150px); padding:24px; background:radial-gradient(1100px 520px at 85% -10%,rgba(2,132,199,.10),transparent 62%),linear-gradient(180deg,#fff,#f1f5f9); }
 .hosted-demo-parameter-content { max-width:1440px; margin:auto; }
 .hosted-demo-parameter-heading { margin:0 0 22px; text-align:center; }
