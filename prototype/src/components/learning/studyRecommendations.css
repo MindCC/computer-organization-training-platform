@@ -11,3 +11,17 @@
 .study-spark-metrics{display:flex;flex-wrap:wrap;gap:4px 12px}.study-spark-metrics>span{white-space:nowrap;color:inherit!important}
 @media(max-width:850px){.today-study-layout{grid-template-columns:1fr}.study-spark{padding:14px}.today-study-header{align-items:start;flex-direction:column}}
 @media(max-width:480px){.study-recommendations{padding:16px;margin:16px 0}.today-study-cards{grid-template-columns:1fr}.study-remediation-dialog{padding:18px}.study-remediation-dialog h2{font-size:20px}.remediation-resources{flex-direction:column}.study-remediation-progress span{margin-left:0;display:block}}
+
+/* One neutral study surface and one small status dot, not a decorative sparkle. */
+.study-spark{border-color:#d7e2e4;background:#f7faf9;color:#526775}
+.study-spark-mark{display:grid;place-items:center;width:18px;height:18px;flex:none}
+.study-spark-dot{display:block;width:8px;height:8px;border-radius:50%;background:#087b70}
+.study-spark strong{font-weight:600}
+.study-spark p span,.study-spark-note{color:#6b7487}
+
+/* Recommendation-only grid; engagement panels stay out of the course home. */
+.today-study-layout{display:block}
+.today-study-cards{grid-auto-rows:1fr}
+.today-study-cards,.today-study-card{height:auto}
+.today-study-header{margin-bottom:12px}
+@media(max-width:850px){.today-study-layout{display:grid;grid-template-columns:1fr}}

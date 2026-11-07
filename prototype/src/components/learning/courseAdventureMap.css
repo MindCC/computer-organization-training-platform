@@ -210,3 +210,10 @@
 @media (prefers-reduced-motion: reduce) {
   .course-adventure-map *, .course-adventure-map *::before, .course-adventure-map *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Sentence-case wayfinding and quieter metadata keep attention on the route. */
+.adventure-map-heading h3 { font-weight:600; }
+.adventure-map-heading .adventure-map-eyebrow,.adventure-map-chapter-number { font-size:12px; font-weight:600; letter-spacing:0; }
+.adventure-map-gesture-help { font-size:12px; }
+.adventure-map-summary > span { font-size:12px; }
+@media(max-width:760px){.adventure-map-gesture-help { font-size:11px; }}

@@ -61,6 +61,10 @@ export function ValueAddedEvaluation() {
     const body = await apiRequest('/api/student/value-added/evaluations', { method: 'POST', body: JSON.stringify({ moduleId: MODULE_ID }) });
     setEvaluation(body.evaluation);
   });
+  const openAttempt = id => run(async () => {
+    const body = await apiRequest(`/api/student/value-added/evaluations/${id}`);
+    setEvaluation(body.evaluation);
+  });
   const finishLearning = () => run(async () => {
     const body = await apiRequest(`/api/student/value-added/evaluations/${evaluation.id}/learning`, {
       method: 'POST', body: JSON.stringify({ learningSeconds: Math.min(visibleSeconds, 14400) }),
@@ -90,6 +94,8 @@ export function ValueAddedEvaluation() {
         <p>同一评价蓝图、A/B 等值任务，以首次正式作答衡量变化，再用新情境检验迁移。</p></div>
       <ChartLineUp size={42} weight="duotone" />
     </header>
+    {evaluation && <div className="value-added-attempt">第 {evaluation.attemptNumber} 次增值评价 · 每名学生最多 10 次</div>}
+    {evaluation?.attempts?.length > 0 && <EvaluationHistory evaluation={evaluation} onOpenAttempt={openAttempt} busy={busy} />}
     {error && <p className="value-added-error" role="alert">{error}<button type="button" className="ghost-button" onClick={load}>重新读取</button></p>}
     {evaluation === undefined && !error && <p role="status" className="value-added-loading">正在读取你的评价进度…</p>}
     {evaluation === null && <section className="value-added-start">
@@ -114,16 +120,36 @@ export function ValueAddedEvaluation() {
         <iframe title="指令系统与寻址方式互动学习" src="/demos/addressing.html?embedded=1" allow="fullscreen" />
         <div className="value-added-learning-actions"><span>本阶段页面可见计时 {visibleSeconds} 秒</span><button type="button" className="primary-button" disabled={busy} onClick={finishLearning}>{busy ? '正在保存…' : '完成互动学习，进入等值后测'}</button></div>
       </section>}
-      {evaluation.status === 'completed' && <EvaluationReport evaluation={evaluation} />}
+      {evaluation.status === 'completed' && <>
+        <EvaluationReport evaluation={evaluation} />
+        <section className="value-added-next-attempt">
+          {evaluation.attempts.length < 10
+            ? <><h3>继续下一次增值评价</h3><p>新一轮使用独立的 A/B 等值前后测，本次及此前记录都会保留。</p><button type="button" className="primary-button" disabled={busy} onClick={start}>{busy ? '正在创建…' : `开始第 ${evaluation.attempts.length + 1} 次增值评价`}</button></>
+            : <p>已完成 10 次正式增值评价。全部历史记录仍可查看。</p>}
+        </section>
+      </>}
     </>}
   </section>;
+}
+
+function EvaluationHistory({ evaluation, onOpenAttempt, busy }) {
+  const statusText = { pre: '前测中', learning: '互动学习中', post: '后测中', transfer: '迁移中', completed: '已完成' };
+  return <details className="value-added-history">
+    <summary>历次评价记录 · 已保存 {evaluation.attempts.length} / 10 次</summary>
+    <ol>{evaluation.attempts.map(attempt => <li key={attempt.id}>
+      <button type="button" disabled={busy || attempt.id === evaluation.id} onClick={() => onOpenAttempt(attempt.id)} aria-current={attempt.id === evaluation.id ? 'true' : undefined}>
+        <strong>第 {attempt.attemptNumber} 次 · {statusText[attempt.status] ?? attempt.status}</strong>
+        <span>前测 {score(attempt.preScore)} · 后测 {score(attempt.postScore)} · 增值 {attempt.gain > 0 ? '+' : ''}{score(attempt.gain)} · 迁移 {score(attempt.transferScore)}</span>
+      </button>
+    </li>)}</ol>
+  </details>;
 }
 
 function EvaluationReport({ evaluation }) {
   const { report } = evaluation;
   const baseline = { low: '基础巩固组', medium: '稳步发展组', high: '高基础迁移组' }[report.baselineBand];
   return <section className="value-added-report">
-    <header><span>PERSONAL VALUE-ADDED REPORT</span><h3>你的增值评价报告</h3><p>{report.interpretation}</p></header>
+    <header><span>PERSONAL VALUE-ADDED REPORT</span><h3>第 {evaluation.attemptNumber} 次增值评价报告</h3><p>{report.interpretation}</p></header>
     <div className="value-added-report-metrics">
       <article><span>前测</span><strong>{score(report.preScore)}</strong><small>{baseline}</small></article>
       <article><span>后测</span><strong>{score(report.postScore)}</strong><small>等值首次正式作答</small></article>

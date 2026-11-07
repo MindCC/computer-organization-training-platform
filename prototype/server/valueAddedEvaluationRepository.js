@@ -6,25 +6,68 @@ import {
 const ACTIVE_ROUND = new Set(['pre', 'post', 'transfer']);
 const NEXT_STATUS = { pre: 'learning', post: 'transfer', transfer: 'completed' };
 const ROUND_FOR_STATUS = { pre: 'pre', post: 'post', transfer: 'transfer' };
+const MAX_ATTEMPTS = 10;
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
 const parse = (value, fallback) => { try { return JSON.parse(value); } catch { return fallback; } };
-const finite = value => Number.isFinite(Number(value)) ? Number(value) : null;
+const finite = value => value === null || value === undefined || value === ''
+  ? null : Number.isFinite(Number(value)) ? Number(value) : null;
+
+function valueAddedEvaluationTableSql(tableName, ifNotExists = false) {
+  return `CREATE TABLE ${ifNotExists ? 'IF NOT EXISTS ' : ''}${tableName} (
+    id TEXT PRIMARY KEY,
+    student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    module_id TEXT NOT NULL,
+    attempt_number INTEGER NOT NULL DEFAULT 1,
+    form_order TEXT NOT NULL CHECK (form_order IN ('AB','BA')),
+    status TEXT NOT NULL CHECK (status IN ('pre','learning','post','transfer','completed')),
+    learning_seconds INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    completed_at TEXT,
+    UNIQUE(student_id,module_id,attempt_number)
+  )`;
+}
+
+function hasAttemptNumberUnique(db) {
+  return db.prepare('PRAGMA index_list(value_added_evaluations)').all()
+    .filter(index => index.unique)
+    .some(index => {
+      const columns = db.prepare('SELECT name FROM pragma_index_info(?) ORDER BY seqno').all(index.name)
+        .map(column => column.name);
+      return columns.join(',') === 'student_id,module_id,attempt_number';
+    });
+}
+
+function migrateLegacyValueAddedEvaluations(db, hasAttemptNumber) {
+  const foreignKeysEnabled = db.pragma('foreign_keys', { simple: true });
+  if (foreignKeysEnabled) db.pragma('foreign_keys = OFF');
+  try {
+    db.transaction(() => {
+      // 先复制到备份表，再替换原表；轮次表的外键始终指向原表名。
+      db.exec('DROP TABLE IF EXISTS value_added_evaluations_attempt_migration');
+      db.exec(valueAddedEvaluationTableSql('value_added_evaluations_attempt_migration'));
+      db.prepare(`INSERT INTO value_added_evaluations_attempt_migration
+        (id,student_id,module_id,attempt_number,form_order,status,learning_seconds,created_at,updated_at,completed_at)
+        SELECT id,student_id,module_id,${hasAttemptNumber ? 'COALESCE(attempt_number,1)' : '1'},
+          form_order,status,learning_seconds,created_at,updated_at,completed_at
+        FROM value_added_evaluations`).run();
+      db.exec('DROP TABLE value_added_evaluations');
+      db.exec('ALTER TABLE value_added_evaluations_attempt_migration RENAME TO value_added_evaluations');
+    })();
+  } finally {
+    if (foreignKeysEnabled) db.pragma('foreign_keys = ON');
+  }
+}
 
 export function ensureValueAddedEvaluationTables(db) {
+  db.exec(valueAddedEvaluationTableSql('value_added_evaluations', true));
+  const columns = db.prepare('PRAGMA table_info(value_added_evaluations)').all().map(column => column.name);
+  if (!columns.includes('attempt_number') || !hasAttemptNumberUnique(db)) {
+    migrateLegacyValueAddedEvaluations(db, columns.includes('attempt_number'));
+  }
   db.exec(`
-    CREATE TABLE IF NOT EXISTS value_added_evaluations (
-      id TEXT PRIMARY KEY,
-      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      module_id TEXT NOT NULL,
-      form_order TEXT NOT NULL CHECK (form_order IN ('AB','BA')),
-      status TEXT NOT NULL CHECK (status IN ('pre','learning','post','transfer','completed')),
-      learning_seconds INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      completed_at TEXT,
-      UNIQUE(student_id,module_id)
-    );
-    CREATE INDEX IF NOT EXISTS idx_value_added_student ON value_added_evaluations(student_id,module_id);
+    CREATE INDEX IF NOT EXISTS idx_value_added_student
+      ON value_added_evaluations(student_id,module_id,created_at);
     CREATE TABLE IF NOT EXISTS value_added_rounds (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       evaluation_id TEXT NOT NULL REFERENCES value_added_evaluations(id) ON DELETE CASCADE,
@@ -52,6 +95,32 @@ function roundDto(row, includeResults) {
   };
 }
 
+function attemptDto(row) {
+  const preScore = finite(row.pre_score), postScore = finite(row.post_score), transferScore = finite(row.transfer_score);
+  return {
+    id: row.id,
+    attemptNumber: row.attempt_number,
+    status: row.status,
+    preScore,
+    postScore,
+    gain: preScore === null || postScore === null ? null : postScore - preScore,
+    transferScore,
+    createdAt: row.created_at,
+    completedAt: row.completed_at,
+  };
+}
+
+function listValueAddedAttempts(db, studentId, moduleId) {
+  return db.prepare(`SELECT e.id,e.attempt_number,e.status,e.created_at,e.completed_at,
+      pre.score AS pre_score,post.score AS post_score,transfer.score AS transfer_score
+    FROM value_added_evaluations e
+    LEFT JOIN value_added_rounds pre ON pre.evaluation_id=e.id AND pre.round='pre'
+    LEFT JOIN value_added_rounds post ON post.evaluation_id=e.id AND post.round='post'
+    LEFT JOIN value_added_rounds transfer ON transfer.evaluation_id=e.id AND transfer.round='transfer'
+    WHERE e.student_id=? AND e.module_id=?
+    ORDER BY e.attempt_number DESC,e.created_at DESC,e.id DESC`).all(studentId, moduleId).map(attemptDto);
+}
+
 export function getValueAddedEvaluation(db, studentId, evaluationId) {
   const evaluation = db.prepare('SELECT * FROM value_added_evaluations WHERE id=? AND student_id=?').get(evaluationId, studentId);
   if (!evaluation) return null;
@@ -63,10 +132,12 @@ export function getValueAddedEvaluation(db, studentId, evaluationId) {
   return {
     id: evaluation.id,
     moduleId: evaluation.module_id,
+    attemptNumber: evaluation.attempt_number,
     status: evaluation.status,
     currentRound,
     questions: currentRound ? getEvaluationQuestions(formIdForRound(evaluation.form_order, currentRound)) : [],
     rounds,
+    attempts: listValueAddedAttempts(db, studentId, evaluation.module_id),
     learningSeconds: evaluation.learning_seconds,
     createdAt: evaluation.created_at,
     updatedAt: evaluation.updated_at,
@@ -76,20 +147,32 @@ export function getValueAddedEvaluation(db, studentId, evaluationId) {
 }
 
 export function getCurrentValueAddedEvaluation(db, studentId, moduleId = VALUE_ADDED_MODULE_ID) {
-  const row = db.prepare('SELECT id FROM value_added_evaluations WHERE student_id=? AND module_id=?').get(studentId, moduleId);
+  const row = db.prepare(`SELECT id FROM value_added_evaluations WHERE student_id=? AND module_id=?
+    ORDER BY CASE WHEN status='completed' THEN 1 ELSE 0 END,attempt_number DESC,created_at DESC,id DESC
+    LIMIT 1`).get(studentId, moduleId);
   return row ? getValueAddedEvaluation(db, studentId, row.id) : null;
 }
 
 export function createValueAddedEvaluation(db, studentId, moduleId = VALUE_ADDED_MODULE_ID) {
   if (moduleId !== VALUE_ADDED_MODULE_ID) fail('当前仅开放第5章指令系统增值评价');
-  const existing = getCurrentValueAddedEvaluation(db, studentId, moduleId);
-  if (existing) return { evaluation: existing, created: false };
-  const id = randomUUID(), now = new Date().toISOString();
-  const formOrder = randomInt(2) === 0 ? 'AB' : 'BA';
-  db.prepare(`INSERT INTO value_added_evaluations
-    (id,student_id,module_id,form_order,status,learning_seconds,created_at,updated_at)
-    VALUES (?,?,?,?,'pre',0,?,?)`).run(id, studentId, moduleId, formOrder, now, now);
-  return { evaluation: getValueAddedEvaluation(db, studentId, id), created: true };
+  return db.transaction(() => {
+    const incomplete = db.prepare(`SELECT id FROM value_added_evaluations
+      WHERE student_id=? AND module_id=? AND status<>'completed'
+      ORDER BY attempt_number DESC,created_at DESC,id DESC LIMIT 1`).get(studentId, moduleId);
+    if (incomplete) return { evaluation: getValueAddedEvaluation(db, studentId, incomplete.id), created: false };
+    const progress = db.prepare(`SELECT COUNT(*) AS attemptCount,COALESCE(MAX(attempt_number),0) AS maxAttempt
+      FROM value_added_evaluations WHERE student_id=? AND module_id=?`).get(studentId, moduleId);
+    if (progress.attemptCount >= MAX_ATTEMPTS || progress.maxAttempt >= MAX_ATTEMPTS) {
+      fail('增值评价最多进行10次，当前次数已达上限', 409);
+    }
+    const id = randomUUID(), now = new Date().toISOString();
+    const attemptNumber = progress.maxAttempt + 1;
+    const formOrder = randomInt(2) === 0 ? 'AB' : 'BA';
+    db.prepare(`INSERT INTO value_added_evaluations
+      (id,student_id,module_id,attempt_number,form_order,status,learning_seconds,created_at,updated_at)
+      VALUES (?,?,?,?,?,'pre',0,?,?)`).run(id, studentId, moduleId, attemptNumber, formOrder, now, now);
+    return { evaluation: getValueAddedEvaluation(db, studentId, id), created: true };
+  })();
 }
 
 function normalizeElapsed(value) {
@@ -196,20 +279,27 @@ export function buildClassValueAddedReport(db, classId, moduleId = VALUE_ADDED_M
   if (moduleId !== VALUE_ADDED_MODULE_ID) fail('当前仅开放第5章指令系统增值评价');
   const students = db.prepare(`SELECT u.id AS studentId,u.username,u.display_name AS displayName
     FROM class_members cm JOIN users u ON u.id=cm.student_id WHERE cm.class_id=? ORDER BY u.username`).all(classId);
-  const evaluations = db.prepare(`SELECT e.* FROM value_added_evaluations e
-    JOIN class_members cm ON cm.student_id=e.student_id WHERE cm.class_id=? AND e.module_id=?`).all(classId, moduleId);
-  const rounds = db.prepare(`SELECT r.evaluation_id AS evaluationId,r.round,r.score FROM value_added_rounds r
-    JOIN value_added_evaluations e ON e.id=r.evaluation_id
-    JOIN class_members cm ON cm.student_id=e.student_id WHERE cm.class_id=? AND e.module_id=?`).all(classId, moduleId);
-  const scores = new Map();
-  for (const row of rounds) {
-    if (!scores.has(row.evaluationId)) scores.set(row.evaluationId, {});
-    scores.get(row.evaluationId)[row.round] = row.score;
+  const evaluations = db.prepare(`SELECT e.*,
+      pre.score AS pre_score,post.score AS post_score,transfer.score AS transfer_score
+    FROM value_added_evaluations e
+    JOIN class_members cm ON cm.student_id=e.student_id
+    LEFT JOIN value_added_rounds pre ON pre.evaluation_id=e.id AND pre.round='pre'
+    LEFT JOIN value_added_rounds post ON post.evaluation_id=e.id AND post.round='post'
+    LEFT JOIN value_added_rounds transfer ON transfer.evaluation_id=e.id AND transfer.round='transfer'
+    WHERE cm.class_id=? AND e.module_id=?
+    ORDER BY e.student_id,e.attempt_number DESC,e.created_at DESC,e.id DESC`).all(classId, moduleId);
+  const byStudent = new Map();
+  for (const evaluation of evaluations) {
+    if (!byStudent.has(evaluation.student_id)) byStudent.set(evaluation.student_id, []);
+    byStudent.get(evaluation.student_id).push(evaluation);
   }
-  const byStudent = new Map(evaluations.map(evaluation => [evaluation.student_id, { ...evaluation, scores: scores.get(evaluation.id) ?? {} }]));
-  const pairs = evaluations.filter(evaluation => finite(scores.get(evaluation.id)?.pre) !== null && finite(scores.get(evaluation.id)?.post) !== null)
-    .map(evaluation => ({ pre: scores.get(evaluation.id).pre, post: scores.get(evaluation.id).post }));
-  const transferScores = evaluations.map(evaluation => finite(scores.get(evaluation.id)?.transfer)).filter(value => value !== null);
+  const latestPair = attempts => attempts.find(attempt =>
+    finite(attempt.pre_score) !== null && finite(attempt.post_score) !== null);
+  const latestTransfer = attempts => attempts.find(attempt => finite(attempt.transfer_score) !== null);
+  const pairs = [...byStudent.values()].map(latestPair).filter(Boolean)
+    .map(attempt => ({ pre: Number(attempt.pre_score), post: Number(attempt.post_score) }));
+  const transferScores = [...byStudent.values()].map(latestTransfer).filter(Boolean)
+    .map(attempt => Number(attempt.transfer_score));
   const bands = [
     { key: 'low', label: '前测基础 < 60', test: pre => pre < 60 },
     { key: 'medium', label: '前测基础 60–79', test: pre => pre >= 60 && pre < 80 },
@@ -218,11 +308,13 @@ export function buildClassValueAddedReport(db, classId, moduleId = VALUE_ADDED_M
   return {
     moduleId,
     title: '第5章 · 指令系统与寻址方式增值评价',
-    scope: { classId, basis: 'one-formal-evaluation-per-student/current-class-members' },
+    scope: { classId, basis: 'up-to-10-attempts-per-student/current-class-members' },
     summary: {
       enrolledStudents: students.length,
-      startedStudents: evaluations.length,
-      completedStudents: evaluations.filter(evaluation => evaluation.status === 'completed').length,
+      startedStudents: byStudent.size,
+      completedStudents: [...byStudent.values()].filter(attempts => attempts.some(attempt => attempt.status === 'completed')).length,
+      totalAttempts: evaluations.length,
+      maxAttempts: MAX_ATTEMPTS,
       ...summarizePairs(pairs),
       transferStudents: transferScores.length,
       averageTransferScore: average(transferScores),
@@ -230,19 +322,22 @@ export function buildClassValueAddedReport(db, classId, moduleId = VALUE_ADDED_M
     },
     baselineGroups: bands,
     students: students.map(student => {
-      const evaluation = byStudent.get(student.studentId);
-      const pre = finite(evaluation?.scores.pre), post = finite(evaluation?.scores.post), transfer = finite(evaluation?.scores.transfer);
+      const attempts = byStudent.get(student.studentId) ?? [];
+      const current = attempts.find(attempt => attempt.status !== 'completed') ?? attempts[0];
+      const paired = latestPair(attempts), transferred = latestTransfer(attempts);
+      const pre = finite(paired?.pre_score), post = finite(paired?.post_score), transfer = finite(transferred?.transfer_score);
       return {
         studentId: student.studentId, username: student.username, displayName: student.displayName,
-        status: evaluation?.status ?? 'not-started', preScore: pre, postScore: post,
+        status: current?.status ?? 'not-started', attemptCount: attempts.length,
+        attempts: attempts.map(attemptDto), preScore: pre, postScore: post,
         gain: pre === null || post === null ? null : post - pre,
         baselineBand: pre === null ? null : baselineBand(pre), transferScore: transfer,
-        learningSeconds: evaluation?.learning_seconds ?? 0,
+        learningSeconds: current?.learning_seconds ?? 0,
       };
     }),
     definitions: {
-      design: '同一学生完成A/B等值前后测，正式轮次仅允许提交一次；学习和普通练习记录不计入前后测成绩。',
-      gain: '阶段增值=后测首次成绩−前测首次成绩；同时报告中位数、正向增值学生比例与前测基础分组。',
+      design: '每名学生最多进行10次评价，每次独立完成A/B等值前后测；班级汇总按学生去重，采用最近一次有效前后测与迁移成绩，学习和普通练习记录不计入。',
+      gain: '每次评价的阶段增值=后测首次成绩−前测首次成绩；班级汇总使用每名学生最近一次有效前后测，并报告中位数、正向增值学生比例与前测基础分组。',
       transfer: '迁移任务达到80分记为达成；高前测学生重点查看迁移而非强行追求分数提升。',
     },
   };

@@ -31,3 +31,32 @@
 .value-added-error {padding:12px 14px;border-radius:9px;background:#fff0ed;color:#943f32;}.value-added-error button {margin-left:12px;}.value-added-loading {padding:24px;text-align:center;color:#627687;}
 @media(max-width:800px){.value-added-evaluation {padding:14px;}.value-added-start ol {grid-template-columns:repeat(2,1fr);}.value-added-report-metrics {grid-template-columns:repeat(2,1fr);}.value-added-steps {gap:4px;}.value-added-steps li {display:grid;justify-items:center;font-size:11px;text-align:center;}.value-added-learning iframe {height:680px;}}
 @media(max-width:520px){.value-added-hero {padding:18px;}.value-added-hero>svg {display:none;}.value-added-hero h2 {font-size:21px;}.value-added-form,.value-added-learning,.value-added-report,.value-added-start {padding:15px;}.value-added-submit,.value-added-learning-actions {align-items:stretch;flex-direction:column;}.value-added-submit button,.value-added-learning-actions button {width:100%;}.value-added-question {padding:13px;}.value-added-report-metrics {gap:8px;}.value-added-report-metrics article {padding:13px;}.value-added-report-metrics strong {font-size:25px;}}
+
+/* A quiet measurement protocol rather than a marketing hero. */
+.value-added-evaluation {background:#f5f7fa;}
+.value-added-hero {border-color:#d7e2e4;border-radius:16px;background:#fff;box-shadow:none;}
+.value-added-kicker,.value-added-form>header>span,.value-added-learning>header>span,.value-added-report>header>span {color:#526775;font-size:12px;font-weight:600;letter-spacing:0;}
+.value-added-hero h2,.value-added-form h3,.value-added-learning h3,.value-added-report h3 {font-weight:600;letter-spacing:0;}
+.value-added-start ol {gap:12px;}
+.value-added-start li {position:relative;padding:12px 12px 12px 16px;border-top:1px solid #dce6eb;border-radius:0;background:transparent;}
+.value-added-start li::before {display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-bottom:8px;border-radius:50%;background:#e7f5f0;color:#087b70;font-weight:600;}
+.value-added-start li span {color:#526775;}
+.value-added-evaluation .primary-button {border-color:#087b70;background:#087b70;color:#fff;}
+.value-added-evaluation .primary-button:hover {border-color:#06645c;background:#06645c;}
+.value-added-steps li {font-weight:500;}
+.value-added-steps li[data-active=true] {border-color:#087b70;background:#e7f5f0;color:#086057;box-shadow:none;}
+.value-added-steps li[data-active=true]>span {background:#087b70;}
+.value-added-report-metrics strong {font-weight:500;font-variant-numeric:tabular-nums;}
+.value-added-options label:has(input:checked) {border-color:#087b70;background:#e7f5f0;}
+.value-added-options input {accent-color:#087b70;}
+.value-added-report-note {border-left-color:#087b70;background:#f0f7f5;}
+.value-added-attempt {margin-top:12px;color:#526775;font-size:13px;}
+.value-added-history {margin:16px 0;border:1px solid #dce6eb;border-radius:12px;background:#fff;}
+.value-added-history summary {padding:14px 16px;cursor:pointer;color:#25485f;font-weight:600;}
+.value-added-history ol {display:grid;gap:8px;margin:0;padding:0 16px 16px;list-style:none;}
+.value-added-history button {display:grid;gap:5px;width:100%;padding:10px 12px;border:1px solid #e0e8ed;border-radius:8px;background:#f8fafb;color:#25485f;text-align:left;cursor:pointer;}
+.value-added-history button span {color:#627687;font-size:13px;}
+.value-added-history button[aria-current="true"] {border-color:#087b70;background:#e7f5f0;cursor:default;}
+.value-added-next-attempt {margin-top:18px;padding:20px;border:1px solid #d7e2e4;border-radius:16px;background:#fff;}
+.value-added-next-attempt h3 {margin:0 0 8px;font-size:18px;font-weight:600;}
+.value-added-next-attempt p {color:#587083;line-height:1.7;}

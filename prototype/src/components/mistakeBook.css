@@ -136,3 +136,12 @@
   .photo-dialog-backdrop { padding:12px 8px; }
   .review-paper { padding:20px 16px; }
 }
+
+/* Keep attention on answer comparison and correction rather than source chrome. */
+.mistakes-layout .section-heading h1 { font-size:clamp(26px,2.5vw,32px); font-weight:600; }
+.mistake-stem { font-size:16px; font-weight:500; line-height:1.65; }
+.mistake-source,.mistake-resolved,.mistake-pending { font-weight:600; }
+.mistake-filters button { font-weight:500; }
+.mistakes-layout .mistake-group { padding-top:16px; padding-bottom:16px; }
+.mistake-answers dt { font-weight:500; color:#6b7487; }
+.mistake-actions { margin-top:12px; }

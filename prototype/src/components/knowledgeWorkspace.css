@@ -93,3 +93,9 @@
   .kb-destination-actions button { flex-direction: column; padding: 10px 5px; font-size: 12px; }
   .kb-vault .learning-workspace-head { padding: 16px; }
 }
+
+/* Reading-first document hierarchy, without changing the vault workflow. */
+.kb-vault h1,.kb-destinations strong { font-weight:600; }
+.kb-vault .kb-doc-summary { font-size:15px; line-height:1.85; }
+.kb-vault .kb-doc-actions { margin-top:28px; }
+.kb-vault .kb-meta-row,.kb-vault .kb-keyword-chip { font-weight:400; }

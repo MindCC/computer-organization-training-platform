@@ -31,3 +31,12 @@
     grid-column: span 1;
   }
 }
+
+/* One main trend pair; supporting charts stay compact rather than identical. */
+[data-testid="records-statistics-grid"] > .chart-zoomable:nth-child(2),
+[data-testid="records-statistics-grid"] > .chart-zoomable:nth-child(6) {
+  min-height: 300px;
+}
+.records-screen-header h1 { font-weight:600; }
+.records-screen .tech-chart-head strong { font-weight:600; letter-spacing:0; }
+.records-screen .tech-chart-head small,.records-screen .tech-chart-foot { color:#6b7487; }

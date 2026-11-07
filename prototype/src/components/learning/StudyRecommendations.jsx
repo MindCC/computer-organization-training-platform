@@ -2,17 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { apiRequest } from '../../apiClient.js';
 import { useStudyRecommendations } from './useStudyRecommendations.js';
-import { StudySpark } from './StudySpark.jsx';
 import { useQuestionObservation } from './useQuestionObservation.js';
-import { useStudyEngagement } from './useStudyEngagement.js';
-import { StudyEngagement } from './StudyEngagement.jsx';
 import './studyRecommendations.css';
 
 const prefix='/api/student/study-recommendations';
 const kindLabel={diagnosis:'先做诊断',remediation:'针对性补学',review:'间隔复习'};
 export function StudyRecommendations({userId,onOpenKnowledge,onOpenDemo,onOpenChallenge}) {
   const {data,error,refresh}=useStudyRecommendations(userId);
-  const engagement=useStudyEngagement(userId);
   const [session,setSession]=useState(null),[busy,setBusy]=useState(false),[actionError,setActionError]=useState(''),[notice,setNotice]=useState('');
   const sequence=useRef(0),launchButton=useRef(null);
   useEffect(()=>()=>{sequence.current++;},[]);
@@ -49,7 +45,7 @@ export function StudyRecommendations({userId,onOpenKnowledge,onOpenDemo,onOpenCh
         <div className="today-study-feedback"><button type="button" disabled={busy} onClick={()=>mutate('/feedback',{conceptId:item.conceptId,choice:'not-difficulty'})}>这不是我的难点</button><button type="button" disabled={busy} onClick={()=>mutate('/feedback',{conceptId:item.conceptId,choice:'later'})}>稍后再学</button></div>
       </article>)}
       {data&&!data.items.length&&<p>当前没有需要补学的充分证据。你可以继续课程学习，新的提问和答题会更新建议。</p>}
-    </div><div className="study-engagement-sidebar"><StudySpark spark={data?.spark}/><StudyEngagement {...engagement}/></div></div>
+    </div></div>
     {session&&<RemediationDialog key={`${session.id}:${session.stage}:${session.question?.id??''}:${session.pendingResult}`} session={session} busy={busy} error={actionError} onClose={close}
       onSubmit={body=>mutate(`/sessions/${session.id}`,body,true)}
       onOpenKnowledge={()=>{close();onOpenKnowledge?.();}}

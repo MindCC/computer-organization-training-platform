@@ -226,7 +226,7 @@ export function CourseAdventureMap({ progress = {}, onOpenChallenge, userId = nu
     <section className="course-adventure-map" data-testid="course-adventure-map" aria-labelledby={headingId}>
       <header className="adventure-map-heading">
         <div>
-          <p className="adventure-map-eyebrow">COURSE EXPEDITION · 课程探索</p>
+          <p className="adventure-map-eyebrow">课程探索 · 路线与进度</p>
           <h3 id={headingId}>课程关卡地图</h3>
           <p>沿教材路线探索八个区域，选择地标查看本章全部关卡。</p>
         </div>
@@ -344,7 +344,7 @@ export function CourseAdventureMap({ progress = {}, onOpenChallenge, userId = nu
 
         <aside className={`adventure-map-inspector ${selected.state}`} id={inspectorId} aria-label={`${selected.name}章节关卡`}>
           <div className="adventure-map-inspector-top">
-            <span className="adventure-map-chapter-number">CHAPTER {String(selected.chapter.number).padStart(2, "0")}</span>
+            <span className="adventure-map-chapter-number">第 {selected.chapter.number} 章</span>
             <span className={`adventure-map-status ${selected.state}`}>{selected.stateLabel}</span>
           </div>
           <h4>{selected.name}</h4>

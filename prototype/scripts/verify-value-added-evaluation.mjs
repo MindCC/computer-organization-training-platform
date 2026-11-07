@@ -84,7 +84,7 @@ try {
   await expect(evaluation.locator('.value-added-question')).toHaveCount(4);
   await answerRound(page);
   await evaluation.getByRole('button', { name: '提交新情境迁移', exact: true }).click();
-  await expect(evaluation.getByRole('heading', { name: '你的增值评价报告' })).toBeVisible();
+  await expect(evaluation.getByRole('heading', { name: '第 1 次增值评价报告' })).toBeVisible();
   const report = evaluation.locator('.value-added-report-metrics');
   await expect(report).toContainText('80');
   await expect(report).toContainText('100');
@@ -98,7 +98,13 @@ try {
   await page.screenshot({ path: path.join(artifactDir, 'value-added-student-mobile.png'), fullPage: true });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.getByRole('tab', { name: '增值评价', exact: true }).click();
-  await expect(evaluation.getByRole('heading', { name: '你的增值评价报告' })).toBeVisible();
+  await expect(evaluation.getByRole('heading', { name: '第 1 次增值评价报告' })).toBeVisible();
+  await evaluation.locator('.value-added-history summary').click();
+  await expect(evaluation.locator('.value-added-history')).toContainText('已保存 1 / 10 次');
+  await evaluation.getByRole('button', { name: '开始第 2 次增值评价', exact: true }).click();
+  await expect(evaluation.locator('.value-added-attempt')).toContainText('第 2 次增值评价');
+  await expect(evaluation.locator('.value-added-question')).toHaveCount(10);
+  await expect(evaluation.locator('.value-added-history')).toContainText('已保存 2 / 10 次');
 
   const teacherPage = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   teacherPage.on('pageerror', error => errors.push(error.message));
@@ -111,8 +117,11 @@ try {
   await expect(teacherReport.locator('.teacher-value-added-metrics')).toContainText('80 → 100');
   await expect(teacherReport.locator('.teacher-value-added-metrics')).toContainText('+20');
   await expect(teacherReport.locator('.teacher-value-added-metrics')).toContainText('100%');
+  await expect(teacherReport.locator('.teacher-value-added-metrics')).toContainText('共 2 次评价');
   await expect(teacherReport.locator('.teacher-value-added-students tbody tr')).toHaveCount(1);
   await expect(teacherReport.locator('.teacher-value-added-students')).toContainText(studentNo);
+  await teacherReport.locator('.teacher-value-added-attempts summary').click();
+  await expect(teacherReport.locator('.teacher-value-added-attempts')).toContainText('第 1 次：80 → 100');
   await expect(teacherReport.locator('.teacher-value-added-bands')).toContainText('前测基础 ≥ 80');
   await teacherPage.screenshot({ path: path.join(artifactDir, 'value-added-teacher-report.png'), fullPage: true });
   assert.deepEqual(errors, [], '浏览器无未捕获异常');

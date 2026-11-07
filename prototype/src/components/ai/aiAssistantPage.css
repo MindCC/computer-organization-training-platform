@@ -13,3 +13,10 @@
 @media(min-width:1600px){.ai-assistant-layout{grid-template-columns:300px minmax(0,1fr)}.companion-embedded .study-mascot-reply{padding:32px 48px}.companion-embedded textarea{min-height:145px}}
 @media(max-width:899px){.ai-assistant-layout{grid-template-columns:1fr;grid-template-rows:auto minmax(400px,1fr);height:auto;min-height:calc(100dvh - var(--platform-nav-height,112px))}.ai-assistant-guide{border-right:0;border-bottom:1px solid #e2e9ec;padding:14px 18px;overflow:visible}.ai-assistant-heading{display:none}.ai-assistant-guide>label{font-size:12px}.ai-assistant-guide>select{margin:8px 0 12px}.companion-new-chat{margin-bottom:12px;padding:9px}.ai-assistant-tools>summary{margin-bottom:0}.ai-assistant-tools[open]>summary{margin-bottom:12px}.study-mascot-dialog.study-companion-dialog.companion-embedded{height:calc(100dvh - var(--platform-nav-height,112px) - 170px);min-height:460px}.companion-embedded>header{padding:12px 18px}.companion-embedded .study-mascot-reply{padding:18px}.companion-chat-empty h2{font-size:23px}.companion-chat-empty p{font-size:13px}.companion-embedded form{padding:12px 18px 18px}.companion-embedded textarea{min-height:115px}.companion-suggestions{gap:6px}.companion-suggestions button{font-size:12px;padding:6px 9px}.companion-user-message{max-width:95%;padding:10px 14px}}
 @media(max-width:899px){.companion-chat-empty{min-height:64px}.companion-chat-empty img,.companion-chat-empty p{display:none}.companion-chat-empty h2{font-size:20px;margin:0}}
+
+/* Current conversation leads; history and account status stay quiet. */
+.ai-assistant-heading h1,.ai-assistant-guide .companion-history h2 { font-weight:600; }
+.ai-assistant-tools>summary { font-weight:500; }
+.ai-assistant-guide .companion-history>button { padding:8px; margin:4px 0; }
+.ai-assistant-guide .companion-history>button>strong { font-weight:400; }
+.ai-assistant-guide .study-spark strong,.ai-assistant-guide .engagement-heading>strong { font-weight:600; }

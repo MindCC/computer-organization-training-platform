@@ -163,3 +163,17 @@
 }
 .teacher-home-entry { display:flex; gap:20px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:18px 22px; border:1px solid #dce7ec; border-radius:12px; background:#fff; margin-bottom:18px; }
 .teacher-home-entry>div { flex:1 1 280px; min-width:0; }.teacher-home-entry strong { display:block; margin:6px 0; color:#173f48; }.teacher-home-entry p { font-size:13px; color:#58717a; margin:6px 0; line-height:1.7; }.teacher-home-entry button { flex-shrink:0; }
+
+/* Quiet course-home polish: the chapter map remains the visual center. */
+.home-shell .quest-student-home { gap:24px; }
+.home-shell .eyebrow { font-weight:600; letter-spacing:0; }
+.home-intro h1 { font-weight:600; letter-spacing:0; }
+.home-shell :is(.primary-button,.quest-primary-action) { font-weight:600; }
+.home-shell .home-progress-overview { border:0; border-top:1px solid #e3eaec; border-bottom:1px solid #e3eaec; border-radius:0; background:transparent; }
+.home-shell .home-progress-overview .quest-hero-stats { padding:8px 0; }
+.home-shell .home-progress-overview .quest-stat-card.metric-card { min-height:64px; }
+.home-shell .quest-stat-card strong { font-weight:500; font-variant-numeric:tabular-nums; }
+.home-shell .quest-stat-card strong small { font-weight:500; }
+.home-shell .home-course-count { font-weight:500; font-variant-numeric:tabular-nums; }
+.home-shell .project-chapter-title strong,.home-shell .project-chapter-progress strong { font-weight:600; }
+@media(max-width:760px){.home-shell .home-progress-overview .quest-hero-stats { padding:8px 0; }}

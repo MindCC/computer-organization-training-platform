@@ -6,3 +6,6 @@
 .teacher-value-added-empty {padding:15px;border-radius:9px;background:#f2f7fa;color:#607787;text-align:center;}.teacher-value-added-error {padding:12px;border-radius:8px;background:#fff0ed;color:#913e32;line-height:1.6;}
 @media(max-width:1200px){.teacher-value-added-metrics {grid-template-columns:repeat(3,1fr);}}
 @media(max-width:700px){.teacher-value-added {padding:13px;}.teacher-value-added>header {display:grid;}.teacher-value-added>header button {justify-self:start;}.teacher-value-added-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}.teacher-value-added-metrics strong {font-size:20px;}.teacher-value-added-definitions dl div {grid-template-columns:1fr;gap:3px;}}
+.teacher-value-added-attempts {white-space:normal;min-width:220px;}
+.teacher-value-added-attempts summary {cursor:pointer;color:#176b60;}
+.teacher-value-added-attempts ol {margin:8px 0 0;padding-left:18px;line-height:1.7;}
