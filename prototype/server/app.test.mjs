@@ -1112,6 +1112,20 @@ test("teacher can list and revoke own sessions; student password change enforces
   }
 });
 
+test("195f009：名单字段经 CSV 引号转义后可还原，BOM 与换行格式不影响结果", () => {
+  const fragments = ["", "李", ",", '"', '甲,"乙'];
+  for (const newline of ["\n", "\r\n"]) {
+    for (const bom of ["", "\uFEFF"]) {
+      const rows = fragments.flatMap(left => fragments.map(right => left + right));
+      const lines = rows.map((name, i) => `s${i},"${name.replaceAll('"', '""')}",p`);
+      const text = bom + ["学号,姓名,初始密码", ...lines].join(newline);
+      assert.deepEqual(parseStudentCsv(text), rows.map((displayName, i) => ({
+        line: i + 2, username: `s${i}`, displayName, password: "p",
+      })));
+    }
+  }
+});
+
 test("parseStudentCsv strips BOM, handles quoted fields, enforces limits", () => {
   // BOM + 表头 + 引号字段（姓名含逗号）+ CRLF
   const rows = parseStudentCsv("\uFEFFusername,displayName,password\r\n2026001,\"李,同学\",Student123!\r\n");

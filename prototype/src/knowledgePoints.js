@@ -31,6 +31,8 @@ export const KNOWLEDGE_POINTS = Object.freeze(COURSE_KNOWLEDGE_DATA.map((point) 
 })));
 
 const KP_MAP = new Map(KNOWLEDGE_POINTS.map((point) => [point.id, point]));
+const searchText = KNOWLEDGE_POINTS.map((point) =>
+  [point.title, point.summary, ...point.tags, ...point.aliases].join(" ").toLocaleLowerCase());
 
 /** Historical marker creation remains stable for stored question/record references. */
 export function kpIdOf(challengeId) { return `kp-${challengeId}`; }
@@ -75,11 +77,9 @@ export function knowledgeRelationsOf(kpId) {
 /** Search concept titles, summaries, tags and exact legacy aliases; all query terms must match. */
 export function searchKnowledgePoints(query = "", { chapterId } = {}) {
   const terms = String(query ?? "").trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  return KNOWLEDGE_POINTS.filter((point) => {
-    if (chapterId && point.chapterId !== chapterId) return false;
-    const text = [point.title, point.summary, ...point.tags, ...point.aliases].join(" ").toLocaleLowerCase();
-    return terms.every((term) => text.includes(term));
-  });
+  if (!terms.length) return chapterId ? knowledgePointsByChapter(chapterId) : [...KNOWLEDGE_POINTS];
+  return KNOWLEDGE_POINTS.filter((point, i) =>
+    (!chapterId || point.chapterId === chapterId) && terms.every((term) => searchText[i].includes(term)));
 }
 
 /** Core prose stays owned by the courseware; the concept list comes from this course model. */

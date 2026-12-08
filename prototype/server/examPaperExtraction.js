@@ -95,6 +95,10 @@ function searchTermsOf(point) {
   return [...new Set([...fromTitle, ...fromTable])].filter((term) => term.length >= 2 && !TERM_STOPWORDS.has(term));
 }
 
+const chapterTerms = new Map(COURSE_CHAPTERS.map(({ id }) => [
+  id, knowledgePointsByChapter(id).map((point) => ({ id: point.id, terms: searchTermsOf(point) })),
+]));
+
 /** 全角字母转半角，统一选项标识。 */
 function normalizeLetter(letter) {
   const code = letter.charCodeAt(0);
@@ -109,10 +113,6 @@ function cleanStem(text) {
     .replace(/[（(]\s*[)）]/g, "")
     .replace(/\s+/g, " ")
     .trim();
-}
-
-function isChoiceStem(stem) {
-  return /[（(]\s*[)）]\s*$/.test(stem.trim()) || /选择|正确的是|错误的是|不正确/.test(stem);
 }
 
 /**
@@ -234,14 +234,14 @@ export function classifyChapter(text) {
   if (!source.trim()) return { chapterId: null, confidence: 0, hits: [] };
 
   const hits = [];
-  for (const chapter of COURSE_CHAPTERS) {
+  for (const [chapterId, points] of chapterTerms) {
     let count = 0;
     let score = 0;
     const matched = [];
-    for (const point of knowledgePointsByChapter(chapter.id)) {
+    for (const { terms } of points) {
       let hit = null;
       let longest = 0;
-      for (const term of searchTermsOf(point)) {
+      for (const term of terms) {
         if (source.includes(term)) {
           if (!hit) hit = term;
           if (term.length > longest) longest = term.length;
@@ -249,7 +249,7 @@ export function classifyChapter(text) {
       }
       if (hit) { count += 1; matched.push(hit); score += longest; }
     }
-    if (count > 0) hits.push({ chapterId: chapter.id, count, score, matched: matched.slice(0, 4) });
+    if (count > 0) hits.push({ chapterId, count, score, matched: matched.slice(0, 4) });
   }
 
   // 命中知识点数优先；并列时命中最长检索词更具体的一方（「中断结束信号」应胜过「硬件」）。
@@ -268,9 +268,9 @@ export function guessKnowledgePoint(chapterId, text) {
   if (!chapterId) return "";
   const source = String(text ?? "");
   let best = null;
-  for (const point of knowledgePointsByChapter(chapterId)) {
+  for (const point of chapterTerms.get(chapterId) ?? []) {
     let score = 0;
-    for (const term of searchTermsOf(point)) {
+    for (const term of point.terms) {
       if (source.includes(term)) score += term.length;
     }
     if (score > 0 && (!best || score > best.score)) best = { id: point.id, score };
