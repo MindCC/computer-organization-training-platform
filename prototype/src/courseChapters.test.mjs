@@ -138,3 +138,21 @@ test("已完成均分排除参与型关卡（0 分不能拉低班级均分）", 
   assert.equal(averageGradedScore(LEARNING_ITEMS, {}), 0, "没有完成的评分型实验时返回 0");
   assert.equal(averageGradedScore(LEARNING_ITEMS, { "and-gate": { status: "completed", bestScore: 0 } }), 0);
 });
+
+test("ccdcc33：加入参与型或未完成实验不改变已完成实验的均分", () => {
+  const graded = { id: "baseline", grading: "graded" };
+  for (const grading of ["graded", "participation"]) {
+    const extra = { id: "extra", grading };
+    for (const status of ["not-started", "in-progress", "completed"]) {
+      for (let score = 0; score <= 100; score++) {
+        const progress = {
+          baseline: { status: "completed", bestScore: 73 },
+          extra: { status, bestScore: score },
+        };
+        const expected = grading === "graded" && status === "completed"
+          ? Math.round((73 + score) / 2) : 73;
+        assert.equal(averageGradedScore([graded, extra], progress), expected, `${grading} ${status} ${score}`);
+      }
+    }
+  }
+});

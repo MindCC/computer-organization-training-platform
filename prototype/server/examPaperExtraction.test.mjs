@@ -160,6 +160,30 @@ test("出处文本包含年份、题号与页码，格式稳定", () => {
   assert.equal(noYear, "历年真题·模拟卷·第 5 题");
 });
 
+test("2d3f637：任意整行切分保留题目内容，出处跟随题干起始块", () => {
+  const lines = ["12. 主存地址有多少位？", "A. 八位", "B. 十六位", "答案：B", "解析：根据地址线数量。", "13. 如何计算流水线吞吐率？", "答案：指令数除以时间。"];
+  const meta = { documentId: 9, paperYear: 2023 };
+  const whole = extractPaperQuestions([{ content: lines.join("\n") }], meta);
+  assert.deepEqual(whole.map(({ number, answer }) => [number, answer]), [[12, "十六位"], [13, "指令数除以时间。"]]);
+  for (let mask = 0; mask < 2 ** (lines.length - 1); mask++) {
+    const chunks = [];
+    const owners = [];
+    for (const [i, line] of lines.entries()) {
+      if (i === 0 || (mask & (1 << (i - 1)))) {
+        chunks.push({ index: chunks.length, pageNo: 10 + chunks.length, content: line });
+      } else {
+        chunks.at(-1).content += "\n" + line;
+      }
+      owners.push(chunks.at(-1));
+    }
+    const expected = whole.map((candidate, i) => {
+      const { index, pageNo } = owners[[0, 5][i]];
+      return { ...candidate, chunkIndex: index, pageNo, origin: originTextFor({ ...candidate, pageNo }) };
+    });
+    assert.deepEqual(extractPaperQuestions(chunks, meta), expected, `切分位图 ${mask}`);
+  }
+});
+
 test("空输入不报错", () => {
   assert.deepEqual(parseQuestionsFromText(""), []);
   assert.deepEqual(parseQuestionsFromText(null), []);
