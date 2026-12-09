@@ -36,6 +36,7 @@ export function createStudentNamePrivacy({ db, enabled }) {
       res.set('Cache-Control', 'no-store');
       const json = res.json;
       res.json = function (body) {
+        if (res.locals.showFullStudentNames) return json.call(this, body);
         // Read current identities for this response: imports and renames are effective immediately.
         const names = new Set(db.prepare("SELECT DISTINCT display_name FROM users WHERE role='student'").all().map(row => row.display_name));
         return json.call(this, projectStudentNames(body, names));

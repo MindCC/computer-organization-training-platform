@@ -58,7 +58,7 @@ import {
   writeAuditLog,
   updateUserProfile,
 } from "./db.js";
-import { CHALLENGES, LEARNING_ITEMS, summarizeLearning } from "../src/platformLogic.js";
+import { CHALLENGES, LEARNING_ITEMS, SUBMITTABLE_ITEMS, summarizeLearning } from "../src/platformLogic.js";
 import { createClassroomSessionRepository } from "./classroomSessionRepository.js";
 import { createClassroomSessionService } from "./classroomSessionService.js";
 import { createClassroomSessionRouter } from "./classroomSessionRoutes.js";
@@ -74,6 +74,9 @@ import { createCourseWorkbenchRouter } from "./courseWorkbenchRoutes.js";
 import { createLabRunRepository } from "./labRunRepository.js";
 import { createLabRunService } from "./labRunService.js";
 import { createLabRunRouter } from "./labRunRoutes.js";
+import { createCourseLabReportService } from "./courseLabReportService.js";
+import { createCourseLabReportRouter } from "./courseLabReportRoutes.js";
+import { courseLabOf } from "../src/labs/labCatalog.js";
 import { createCpuPracticeRepository } from "./cpuPracticeRepository.js";
 import { createCpuPracticeService } from "./cpuPracticeService.js";
 import { createCpuPracticeRouter } from "./cpuPracticeRoutes.js";
@@ -228,6 +231,12 @@ export function createApp(options = {}) {
   app.use("/api", createPhotoMistakeRouter({ db, requireRole }));
   app.use("/api", createCourseWorkbenchRouter({ service: courseWorkbenchService, requireRole, audit }));
   app.use("/api", createLabRunRouter({ service: labRunService, requireRole, audit }));
+  app.use("/api", createCourseLabReportRouter({
+    service: createCourseLabReportService({ db }),
+    requireRole,
+    audit,
+    teacherOwnsClass: (teacherId, classId) => teacherOwnsClass(db, teacherId, classId),
+  }));
   app.use("/api", createCpuPracticeRouter({ service: cpuPracticeService, requireRole, audit }));
   app.use('/api', createAssemblyPracticeRouter({ repository: createAssemblyPracticeRepository(db), requireRole }));
   app.use('/api', createTeacherAssemblyPracticeRouter({ db, requireRole }));
@@ -732,6 +741,9 @@ export function createApp(options = {}) {
 
   app.post("/api/student/attempts", requireRole("student"), (req, res, next) => {
     try {
+      if (courseLabOf(req.body?.challengeId)) {
+        return res.status(400).json({ error: "讲义实验请从工作台提交并生成报告。" });
+      }
       // Classroom session: delegate to service
       if (req.body?.clientSubmissionId) {
         const result = sessionService.submitAttempt({ studentId: req.user.id, payload: req.body });
@@ -753,7 +765,7 @@ export function createApp(options = {}) {
         WHERE cm.student_id = ? AND c.status = 'active' AND c.allow_skip_locked = 1
         LIMIT 1
       `).get(req.user.id)?.allowSkip === 1;
-      const normalized = normalizeStudentAttemptPayload(req.body ?? {}, LEARNING_ITEMS, currentProgress, Boolean(allowSkip));
+      const normalized = normalizeStudentAttemptPayload(req.body ?? {}, SUBMITTABLE_ITEMS, currentProgress, Boolean(allowSkip));
       if (!normalized.ok) return res.status(normalized.status).json({ error: normalized.error });
       const progress = recordStudentAttempt(db, req.user.id, normalized.challengeId, normalized.result);
       res.status(201).json({ progress, summary: summarizeLearning(LEARNING_ITEMS, progress) });

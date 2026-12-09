@@ -13,6 +13,7 @@ import { beginWireDrag, cancelWireDrag, completeWireDrag, buildConnectionBluepri
 import { buildRealtimeDiagnostics } from "../realtimeDiagnostics.js";
 import { simulateChallenge } from "../platformLogic.js";
 import { createHistory } from "../labHistory.js";
+import { courseLabOf } from "../labs/labCatalog.js";
 
 export function buildOverviewCompletionResult(estimatedMinutes) {
   return {
@@ -46,6 +47,8 @@ export function useLabState({
   challengeControlMeta,
 }) {
   const [selectedChallengeId, setSelectedChallengeId] = useState(CHALLENGES[0].id);
+  // 讲义四项实验独立于闯关链：选中时用这个 id 渲染课程实验工作台。
+  const [selectedCourseLabId, setSelectedCourseLabId] = useState(null);
   const [connections, setConnections] = useState(["输入A->异或门1", "输入B->异或门1"]);
   const [placedComponents, setPlacedComponents] = useState([]);
   const [expandedComponent, setExpandedComponent] = useState(defaultComponentLabel);
@@ -193,6 +196,27 @@ export function useLabState({
     return result;
   }
 
+  /** 选中一项讲义实验（传 null 返回闯关）。 */
+  function selectCourseLab(labId) {
+    setSelectedCourseLabId(labId ?? null);
+    if (labId) {
+      setFeedback(null);
+      setStatusMessage("已进入讲义实验：按原理图接线，再按讲义顺序操作。");
+    }
+  }
+
+  /**
+   * 讲义实验提交：与电路关卡走同一条进度与持久化通道，
+   * 但快照（接线、实测值、学生作答）一并存进记录，报告与教师查看同源。
+   */
+  function handleCourseLabResult(labId, saved) {
+    const lab = courseLabOf(labId);
+    if (saved.progress) setProgress(current => ({ ...current, ...saved.progress }));
+    setFeedback({ mode: "course-lab", passed: saved.report.passed, score: saved.report.score });
+    if (!saved.duplicate) setActivityLog(current => [`${lab.reportTitle}已提交，得分 ${saved.report.score}。`, ...current.slice(0, 5)]);
+    setStatusMessage(`${lab.reportTitle}已完成，实验报告已存档。`);
+  }
+
   async function handleCircuitFlowResult(result) {
     const normalized = { passed: result.passed, errors: result.structure?.errors ?? result.errors ?? [], score: currentChallenge.grading==='participation'?0:result.score,
       missing: result.structure?.missingEdges ?? [], extraConnections: result.structure?.extraEdges ?? [],
@@ -208,6 +232,8 @@ export function useLabState({
     await persistStudentAttempt(selectedChallengeId, normalized);
     return normalized;
   }
+
+  function exitCourseLab() { setSelectedCourseLabId(null); }
 
   function resetChallenge() {
     snapshot();
@@ -331,6 +357,7 @@ export function useLabState({
     selectChallenge, handleInputChange, runStep, runAll, allowSkipLocked,
     submitBlocked, submitBlockedReason, prerequisiteTitle,
     submitChallenge, completeOverviewChallenge, handleCircuitFlowResult, resetChallenge, fillReferenceStructure,
+    selectedCourseLabId, currentCourseLab: selectedCourseLabId ? courseLabOf(selectedCourseLabId) : null, selectCourseLab, exitCourseLab, handleCourseLabResult,
     handleDrop, handlePaletteDragStart, handlePlacedComponentDragStart,
     handleWireDragStart, handleWireDragMove, handleWireHoverChange, handleWireDragEnd,
     handleRemoveConnection,

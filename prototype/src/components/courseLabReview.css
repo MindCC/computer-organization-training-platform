@@ -1,0 +1,26 @@
+.cl-review-table { overflow-x: auto; }
+.cl-review-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cl-review-table th { text-align: left; padding: 9px 12px; background: #eef3f8; color: #48596b; white-space: nowrap; }
+.cl-review-table td { padding: 8px 12px; border-top: 1px solid #eef2f6; }
+.cl-review-table td.cl-review-empty { color: #62768a; }
+.cl-review-table tbody th { background: none; border-top: 1px solid #eef2f6; }
+.cl-review-table td > strong { display: block; margin-bottom: 4px; }
+.cl-review-table td > small, .cl-review-table th > small {
+  display: block;
+  color: #53667a;
+  white-space: nowrap;
+}
+.cl-review-ok, .cl-review-fail {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid #b7e2d2;
+  border-radius: 6px;
+  background: #eef8f4;
+  color: #16745c;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cl-review-fail { border-color: #f0dcb0; background: #fff8e8; color: #8a6116; }
+.cl-review-ok small, .cl-review-fail small { font-size: 10px; }

@@ -629,7 +629,7 @@ export function App() {
   // Trigger quest settlement when a lab submission passes
   useEffect(() => {
     const feedback = lab.feedback;
-    if (!feedback || !feedback.passed) return;
+    if (!feedback || !feedback.passed || feedback.mode === "course-lab") return;
     if (prevFeedbackRef.current === feedback) return;
     prevFeedbackRef.current = feedback;
     const settlement = buildQuestSettlement(lab.selectedChallengeId, feedback, routeGroups);
@@ -1139,6 +1139,7 @@ export function App() {
               memoryAccessState={memoryAccessState}
               statusMessage={statusMessage} changeView={changeView}
               courseGuide={activeCourseGuide}
+              student={{ id: auth.user?.id, role: auth.user?.role, displayName: auth.user?.displayName }}
               classroomLabViewModel={{ ...classroomSession.viewModel, active: classroomSession.viewModel.active && (classroomSession.viewModel.mission?.key!=='task-chain'||classroomSession.viewModel.currentStage?.challengeId===lab.currentChallenge?.id), ended: classroomSession.viewModel.ended && classroomSession.viewModel.mission?.key!=='task-chain', submitAttempt: classroomSession.submit }} />
           </Suspense>
         </ErrorBoundary>

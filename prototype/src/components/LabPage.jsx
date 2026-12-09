@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Flame, Play, SealCheck, Sparkle, Target, WarningCircle } from "@phosphor-icons/react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowsIn, ArrowsOut, ArrowLeft, Flame, Play, SealCheck, Sparkle, Target, WarningCircle } from "@phosphor-icons/react";
 import { CHALLENGES, challengeOrderOf } from "../platformLogic.js";
 import { COURSE_CHAPTERS, isParticipationChallenge } from "../courseChapters.js";
 import { getJourneyStepsForChallenge } from "../dataJourney.js";
@@ -27,6 +27,8 @@ import { LogicGateSandbox } from "./LogicGateSandbox.jsx";
 import { GateAssemblyChallenge } from "./GateAssemblyChallenge.jsx";
 import { ChallengeMap } from "./ChallengeMap.jsx";
 import { ParameterExperiment } from "./ParameterExperiment.jsx";
+import { CourseLabWorkbench } from "./CourseLabWorkbench.jsx";
+import { COURSE_LAB_CHALLENGES } from "../courseLabChallenges.js";
 import { freeformSpecOf } from "../circuit/freeformGrading.js";
 import { describeCircuitDraft } from '../circuit/circuitDraftDiagnostics.js';
 import { useCurrentStudyContext } from './ai/currentStudyContext.js';
@@ -34,6 +36,7 @@ import { circuitActionEvidence, safeCircuitAction } from '../circuit/circuitActi
 import './labWorkbench.css';
 
 const CircuitFlowCanvas = lazy(() => import("./CircuitFlowCanvas.jsx").then((m) => ({ default: m.CircuitFlowCanvas })));
+const CourseLabPractice = lazy(() => import("./CourseLabFreeformWorkbench.jsx"));
 const OverviewExplodedView = lazy(() => import("./OverviewExplodedView.jsx").then((m) => ({ default: m.OverviewExplodedView })));
 const LearningCoachPanel = lazy(() => import('./LearningCoachPanel.jsx').then(m => ({default:m.LearningCoachPanel})));
 const FocusTimer = lazy(() => import('./study/FocusTimer.jsx').then(m => ({default:m.FocusTimer})));
@@ -44,12 +47,33 @@ export function LabPage({
   memoryAccessState, statusMessage, changeView,
   classroomLabViewModel,
   courseGuide,
+  student,
 }) {
   const l = lab;
   const cur = l.currentChallenge;
   const cl = classroomLabViewModel;
   const [overviewParameterMode, setOverviewParameterMode] = useState(false);
+  const [coursePracticeId, setCoursePracticeId] = useState(null);
+  const courseWorkbench = useRef(null);
+  const [courseFullscreen, setCourseFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState(false);
   useExplorationShortcuts(overviewParameterMode && cur.id === "computer-components");
+
+  useEffect(() => {
+    const fullscreenChanged = () => setCourseFullscreen(document.fullscreenElement === courseWorkbench.current && Boolean(courseWorkbench.current));
+    document.addEventListener("fullscreenchange", fullscreenChanged);
+    return () => document.removeEventListener("fullscreenchange", fullscreenChanged);
+  }, []);
+
+  async function toggleCourseFullscreen() {
+    setFullscreenError(false);
+    try {
+      if (document.fullscreenElement === courseWorkbench.current) await document.exitFullscreen();
+      else await courseWorkbench.current.requestFullscreen();
+    } catch {
+      setFullscreenError(true);
+    }
+  }
 
   // Keyboard shortcuts: Ctrl+Z undo, Ctrl+Y redo
   useEffect(() => {
@@ -85,7 +109,47 @@ export function LabPage({
       </div>
     );
   }
+  // 讲义四项实验：独立工作台（接线 + 控制台 + 观测 + 报告），不占用闯关链。
+  if (l.currentCourseLab) {
+    const courseLab = l.currentCourseLab;
+    return wrapClassroom(
+      <div className="lab-studio lab-course-lab">
+        <div className="lab-experiment-context" aria-label="当前实验">
+          <button className="lab-context-back" onClick={() => l.exitCourseLab()} type="button"><ArrowLeft size={16} />返回课程路线</button>
+          <div className="lab-studio-current">
+            <span>讲义实验 · {courseLab.reportTitle}</span>
+            <strong>{courseLab.title}</strong>
+            <em className={statusTone(l._progress?.[courseLab.id]?.status ?? "not-started")}>{statusText(l._progress?.[courseLab.id]?.status ?? "not-started")}</em>
+          </div>
+          <div className="lab-studio-score">
+            {isParticipationChallenge(courseLab) ? <><strong>参与型</strong><small>完成即通过</small></> : <><span>得分</span><strong>{l._progress?.[courseLab.id]?.bestScore ?? 0}</strong><small>/ 100</small></>}
+          </div>
+        </div>
+        <div className="lab-course-lab-body" ref={courseWorkbench}>
+          <div className="cl-workbench-modes" aria-label="讲义实验模式">
+            <button className="ghost-button" type="button" aria-pressed={coursePracticeId !== courseLab.id} onClick={() => setCoursePracticeId(null)}>讲义操作与提交</button>
+            <button className="ghost-button" type="button" aria-pressed={coursePracticeId === courseLab.id} onClick={() => setCoursePracticeId(courseLab.id)}>自由接线练习</button>
+            {!cl?.active && document.fullscreenEnabled && <button className="ghost-button cl-fullscreen-button" onClick={toggleCourseFullscreen} type="button">
+              {courseFullscreen ? <ArrowsIn size={16} /> : <ArrowsOut size={16} />}
+              {courseFullscreen ? "退出全屏" : "全屏实验"}
+            </button>}
+          </div>
+          {fullscreenError && <p role="status">浏览器未能切换全屏，请用浏览器的全屏快捷键。</p>}
+          {coursePracticeId === courseLab.id ? <Suspense fallback={<p>正在加载自由接线工作台…</p>}>
+            <CourseLabPractice key={`practice:${student?.id ?? ""}:${courseLab.id}`} lab={courseLab} student={student} />
+          </Suspense> : <CourseLabWorkbench
+            key={`${student?.id ?? ""}:${courseLab.id}`}
+            lab={courseLab}
+            onSubmit={(payload) => l.handleCourseLabResult(courseLab.id, payload)}
+            student={student ?? {}}
+            submitBlocked={student?.role !== "student"}
+          />}
+        </div>
+      </div>,
+    );
+  }
   if (cur.id === "computer-components") return ComputerOverviewLab();
+
   // 每个课程关卡都必须在 challengeCircuitModel 中登记（由一致性单测保证）。
   // 缺少模型时给出明确提示，而不是退回已删除的旧画布。
   if (!l.currentCircuitModel) {
@@ -108,7 +172,7 @@ export function LabPage({
     return wrapClassroom(
       <div className={`lab-studio lab-overview ${overviewParameterMode ? "parameter-exploration" : ""}`}>
         <ExperimentContext challenge={cur} record={l.currentRecord} onBack={()=>changeView('home')} overview exploration={overviewParameterMode}/>
-        <div className="lab-overview-modebar"><span>{overviewParameterMode ? "用参数探索课程中的计算关系" : "计算机组成 · 3D 探索"}</span><button aria-pressed={overviewParameterMode} className={`sandbox-toggle ${overviewParameterMode ? "active" : ""}`} onClick={() => setOverviewParameterMode(current => !current)} type="button">{overviewParameterMode ? "← 返回 3D 探索" : "参数实验"}</button></div>
+        <div className="lab-overview-modebar"><span>{overviewParameterMode ? "用参数探索课程中的计算关系" : "计算机组成 · 3D 探索"}</span><CourseLabMenu progress={l._progress} onSelect={l.selectCourseLab} /><button aria-pressed={overviewParameterMode} className={`sandbox-toggle ${overviewParameterMode ? "active" : ""}`} onClick={() => setOverviewParameterMode(current => !current)} type="button">{overviewParameterMode ? "← 返回 3D 探索" : "参数实验"}</button></div>
         <div className="lab-overview-parameters" hidden={!overviewParameterMode}><ParameterExperiment chapterId={cur.chapterId}/></div>
         <div className="lab-overview-stage" hidden={overviewParameterMode}>
           <Suspense fallback={<div className="flow-loading">正在加载 3D 概览...</div>}>
@@ -224,6 +288,7 @@ function ReactFlowLab({l,cur,isMobile,memoryAddress,memoryOperation,memoryWriteV
                 <button className={`sandbox-toggle ${!parameterMode && mapMode ? "active" : ""}`} onClick={() => { setParameterMode(false); setMapMode(!mapMode); setSandboxMode(false); setAssemblyMode(false); }} type="button">{mapMode ? "← 返回挑战" : "🗺 依赖地图"}</button>
                 {freeformSpec ? <button className={`sandbox-toggle ${!parameterMode && assemblyMode ? "active" : ""}`} onClick={() => { setParameterMode(false); setAssemblyMode(!assemblyMode); setSandboxMode(false); setMapMode(false); }} type="button">{assemblyMode ? "← 固定连线" : "🔧 自由拼装"}</button> : null}
                 <button className={`sandbox-toggle ${!parameterMode && sandboxMode ? "active" : ""}`} onClick={() => { setParameterMode(false); setSandboxMode(!sandboxMode); setAssemblyMode(false); setMapMode(false); }} type="button">{sandboxMode ? "← 返回闯关" : "🧩 逻辑门沙盒"}</button>
+                <CourseLabMenu progress={l._progress} onSelect={l.selectCourseLab} />
               </div>
             </div>
             <div className="lab-parameter-workbench" hidden={!parameterMode}><ParameterExperiment chapterId={cur.chapterId}/></div>
@@ -253,6 +318,23 @@ function ReactFlowLab({l,cur,isMobile,memoryAddress,memoryOperation,memoryWriteV
         </main>
       </div>
     );
+}
+
+/** 讲义四项实验的入口菜单：闯关路线里和 3D 探索页都能点到，新生也能直接进入。 */
+function CourseLabMenu({ progress, onSelect }) {
+  return <details className="lab-course-lab-menu">
+    <summary className="sandbox-toggle">📋 讲义实验</summary>
+    <div className="lab-course-lab-list">
+      <p>按讲义原件照做：自己接线、置数、发脉冲，填完表格即可导出 Word 报告。</p>
+      {COURSE_LAB_CHALLENGES.map((item) => {
+        const record = progress?.[item.id] ?? {};
+        return <button className={statusTone(record.status ?? "not-started")} key={item.id} onClick={() => onSelect(item.id)} type="button">
+          <span>{item.reportTitle}</span>
+          <small>{record.status === "completed" ? "已完成" : "可随时进入"}</small>
+        </button>;
+      })}
+    </div>
+  </details>;
 }
 
 function ExperimentContext({challenge,record,onBack,overview=false,exploration=false}) {

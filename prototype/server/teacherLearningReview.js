@@ -5,7 +5,7 @@ import { getStudentProgress, listClassStudents, teacherOwnsClass, summarizeDemoA
 import { normalizeStudentAttemptPayload } from './submissionValidation.js';
 import { buildUnifiedMistakeBook, practiceState } from './learningPractice.js';
 import { serviceRecords } from './shopServiceRoutes.js';
-import { LEARNING_ITEMS, summarizeLearning } from '../src/platformLogic.js';
+import { LEARNING_ITEMS, SUBMITTABLE_ITEMS, summarizeLearning } from '../src/platformLogic.js';
 import { demoTitleOf, normalizeDemoAttemptPayload } from './demoValidation.js';
 import { analyzeTeachingRecords } from '../src/teacherLearningAnalysis.js';
 import { aiConversationSummary, classAiConversationSummary, conversationPage, listAiConversations } from './aiConversationRepository.js';
@@ -41,7 +41,7 @@ export function createTeacherLearningReviewRouter({ db, requireRole }) {
   });
   router.post('/teacher/attempts', requireRole('teacher'), (req,res,next) => {
     try {
-      const normalized = normalizeStudentAttemptPayload(req.body ?? {}, LEARNING_ITEMS, getStudentProgress(db, req.user.id), true);
+      const normalized = normalizeStudentAttemptPayload(req.body ?? {}, SUBMITTABLE_ITEMS, getStudentProgress(db, req.user.id), true);
       if (!normalized.ok) return res.status(normalized.status).json({ error: normalized.error });
       const progress = recordStudentAttempt(db, req.user.id, normalized.challengeId, normalized.result);
       res.status(201).json({ progress, summary: summarizeLearning(LEARNING_ITEMS, progress) });

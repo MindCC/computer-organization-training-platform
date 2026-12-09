@@ -241,6 +241,13 @@ export const api = {
   reviewProjectSubmission: (submissionId, feedback) => apiRequest(`/api/teacher/project-submissions/${submissionId}/review`, { method: "POST", body: JSON.stringify({ feedback }) }),
   projectSummary: (classId) => apiRequest(`/api/teacher/classes/${classId}/project-summary`),
   teacherLabRuns: (classId) => apiRequest(`/api/teacher/classes/${classId}/lab-runs`),
+  teacherCourseLabSubmissions: (classId) => apiRequest(`/api/teacher/classes/${classId}/course-labs`),
+  /** 讲义实验报告存档：提交时上传冻结的 docx，教师端按班级取列表与文件。 */
+  saveCourseLabReport: (payload) => apiRequest("/api/student/course-lab-reports", { method: "POST", body: JSON.stringify(payload), timeoutMs: 75000 }),
+  saveCourseLabProgress: (payload) => apiRequest("/api/student/course-lab-reports/progress", { method: "PUT", body: JSON.stringify(payload) }),
+  courseLabReportContext: (labId) => apiRequest(`/api/student/course-lab-reports/context?labId=${encodeURIComponent(labId)}`),
+  teacherCourseLabReports: (classId) => apiRequest(`/api/teacher/classes/${classId}/course-lab-reports`),
+  courseLabReportFileUrl: (reportId) => `/api/course-lab-reports/${reportId}/file`,
   studentProjects: () => apiRequest("/api/student/projects"),
   cpuPractice: () => apiRequest("/api/student/cpu-practice"),
   saveCpuPracticeEvents: (payload) => apiRequest("/api/student/cpu-practice/events", { method: "POST", body: JSON.stringify(payload) }),
