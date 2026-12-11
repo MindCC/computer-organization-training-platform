@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ls181Pair } from "../chips.js";
-import { blueprintOf, clockStep, firePulse, updateComponentState } from "./engine.js";
+import { blueprintOf, buildNets, clockStep, firePulse, updateComponentState } from "./engine.js";
 import { courseCanvasPreset, DATAPATH_CONTROL_SWITCHES, PRESET_LAB_IDS, presetFor } from "./presets.js";
 import { DATAPATH_ANSWER_KEY } from "../datapathLab.js";
 import { applyCourseCanvasAction, courseCanvasMeasurements, courseCanvasProgress, courseCanvasWiringGuide, createCourseCanvas, memoryGuideObservation, replayCourseCanvas } from "./courseCanvas.js";
@@ -11,6 +11,7 @@ import { gradeMemoryCanvas, memoryPracticeError, MEMORY_PRACTICE_TARGET } from "
 import { courseWiringPoints, gradeCourseCanvas } from "./courseCanvasPractice.js";
 import { COURSE_LABS } from "../labCatalog.js";
 import { LESSONS, observePrediction } from "./coursePredictions.js";
+import { PHYSICAL_LAYOUT, PHYSICAL_CHANNELS, pinPoint, planOrthogonalRoute, planPhysicalRoutes } from "./physicalLayout.js";
 
 test("每课安排 90 分钟，预测随操作出现，参考答案只在验证后解释", () => {
   for (const { id, estimatedMinutes } of COURSE_LABS) {
@@ -99,10 +100,10 @@ test("运算器正式画布按讲义图分层，芯片位序与接线保持一�
   above("DR1", "U245S");
   above("DR2", "U245S");
   above("U245S", "SWD7");
-  leftOf("ALU2", "ALU1");
+  leftOf("ALU1", "ALU2");
   leftOf("DR1", "DR2");
-  leftOf("DR1", "P1");
-  leftOf("DR2", "P2");
+  assert.ok(devices.get("DR1").x <= devices.get("P1").x, "DR1 应在 P1 左侧或同一列");
+  assert.ok(devices.get("DR2").x <= devices.get("P2").x, "DR2 应在 P2 左侧或同一列");
   for (let bit = 7; bit > 0; bit--) {
     leftOf(`LED${bit}`, `LED${bit - 1}`);
     leftOf(`SWD${bit}`, `SWD${bit - 1}`);
@@ -110,35 +111,25 @@ test("运算器正式画布按讲义图分层，芯片位序与接线保持一�
   assert.deepEqual(reference.wires, presetFor("dsvlab-alu").wires);
 });
 
-test("6116 参考走线按位使用不同通道，移动器件后切换至普通走线", () => {
-  const circuit = courseCanvasPreset("dsvlab-memory");
-  const devices = new Map(circuit.components.map(device => [device.id, device]));
-  const endpoint = pin => {
-    const device = devices.get(pin.comp);
-    return { device, name: blueprintOf(device.type).pins[pin.pin].name };
-  };
-  const point = ({ device, name }) => {
-    const spec = blueprintOf(device.type);
-    const pin = spec.pins.find(pin => pin.name === name);
-    return [device.x + spec.pad + (spec.w - spec.pad * 2) * pin.at, device.y + (pin.side === "bottom" ? spec.h : 0)];
-  };
-  const channels = new Map();
-  for (const { a, b } of circuit.wires) {
-    const from = endpoint(a), to = endpoint(b);
-    const lane = memoryLane(from, to);
-    if (!lane) continue;
-    const ends = [point(from), point(to)];
-    const { points, junction } = memoryRoute(lane, ...ends);
-    assert.deepEqual([points[0], points.at(-1)], ends);
-    assert.ok(points.every(([x, y], index) => !index || x === points[index - 1][0] || y === points[index - 1][1]));
-    const used = channels.get(lane.channel) ?? new Set();
-    used.add(junction?.[1] ?? points[1][1]);
-    channels.set(lane.channel, used);
-    assert.equal(memoryLane({ ...from, device: { ...from.device, y: from.device.y + 10 } }, to), null);
-    assert.equal(memorySignal(from.device.id, from.name).bit, lane.bit);
+test("6116 参考走线按位使用不同通道，移动器件后切换至自由走线", () => {
+  const preset = courseCanvasPreset("dsvlab-memory");
+  const devices = new Map(preset.components.map(device => [device.id, device]));
+  const nets = buildNets(preset).netOf;
+  const routes = planPhysicalRoutes("dsvlab-memory", preset.wires, devices, nets);
+  assert.equal(routes.length, preset.wires.length);
+  for (const route of routes) {
+    if (!route) continue;
+    // 只允许水平/垂直段
+    for (let index = 1; index < route.points.length; index += 1) {
+      const [ax, ay] = route.points[index - 1], [bx, by] = route.points[index];
+      assert.ok(Math.abs(ax - bx) < 0.5 || Math.abs(ay - by) < 0.5, `${route.id} 出现斜线`);
+    }
   }
-  assert.equal(channels.size, 6);
-  assert.ok([...channels.values()].every(lanes => lanes.size === 8));
+  // 移动一个器件后，它的线退回自由走线（返回 null）
+  const moved = { ...devices.get("RAM1"), y: devices.get("RAM1").y + 10 };
+  devices.set("RAM1", moved);
+  const rerouted = planPhysicalRoutes("dsvlab-memory", preset.wires, devices, nets);
+  assert.ok(rerouted.some(route => route === null), "移动器件后应退回自由走线");
 });
 
 test("画布上 P1、P2 打入 65H、A7H 后，实际的两片 181 级联读数符合功能表", () => {

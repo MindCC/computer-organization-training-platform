@@ -187,7 +187,7 @@ export const DEVICE_BLUEPRINTS = {
     ],
   },
   "BUS": {
-    name: "BUS", w: 1217, h: 30, pad: 5, behavior: "bus16",
+    name: "BUS", w: 880, h: 30, pad: 5, behavior: "bus16",
     pins: [
       {"name":"A7","side":"bottom","at":0,"role":"io"},
       {"name":"A6","side":"bottom","at":0.0141,"role":"io"},

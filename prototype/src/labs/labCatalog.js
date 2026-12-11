@@ -59,7 +59,7 @@ export const COURSE_LABS = Object.freeze([
     title: "数据通路 · 微命令与时序",
     shortTitle: "数据通路",
     chapterId: "ch5",
-    goal: "在预接好的数据通路上接好 13 个控制开关，用表 4-2、4-3 的微命令完成 A+B 与 C-D→E。",
+    goal: "数据线已预接，需补接 13 个控制开关（共 19 个引脚），再用表 4-2、4-3 的微命令完成 A+B 与 C-D→E。",
     objective: "理解总线、微命令与微操作，能把一条机器级要求拆成若干个 CPU 周期的微命令序列。",
     estimatedMinutes: 90,
     purposes: ["理解总线的概念和作用。", "连接运算器与存储器，熟悉计算机的数据通路。", "理解微命令与微操作的概念。"],

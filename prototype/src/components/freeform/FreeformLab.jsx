@@ -12,9 +12,11 @@ import "@xyflow/react/dist/style.css";
 import { FreeformDeviceNode } from "./DeviceNode.jsx";
 import { MemoryDialog } from "./MemoryDialog.jsx";
 import { MemoryWire } from "./MemoryWire.jsx";
+import { PhysicalWire } from "./PhysicalWire.jsx";
 import { addressLabel } from "../../labs/cpuLab.js";
 import { hex8 } from "../../labs/chips.js";
 import { memoryLane, memorySignal, MEMORY_WIRE_GROUPS } from "../../labs/freeform/memoryWiring.js";
+import { planPhysicalRoutes } from "../../labs/freeform/physicalLayout.js";
 import {
   addComponent,
   addWire,
@@ -38,7 +40,8 @@ import {
 } from "../../labs/freeform/engine.js";
 
 const nodeTypes = { device: FreeformDeviceNode };
-const edgeTypes = { memory: MemoryWire };
+const edgeTypes = { memory: MemoryWire, physical: PhysicalWire };
+const PHYSICAL_LAB_IDS = new Set(["dsvlab-alu", "dsvlab-memory", "dsvlab-datapath", "dsvlab-cpu"]);
 
 const PALETTE = [
   {
@@ -226,15 +229,22 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
     ? { ...node, position: positions[node.id] }
     : node), [nodes, positions]);
 
+  // 讲义版式走线：器件未移动时走固定通道，移动后自动退回 smoothstep
+  const physicalRoutes = useMemo(() => PHYSICAL_LAB_IDS.has(circuit.labId) ? planPhysicalRoutes(circuit.labId,
+    circuit.wires, new Map(circuit.components.map(component => [component.id, component])), result.netOf) : null,
+    [circuit.labId, circuit.wires, circuit.components, result.netOf]);
+
   const edges = useMemo(() => circuit.wires.map((wire) => {
     const start = result.pinValue(wire.a.comp, wire.a.pin);
     const stroke = start === 1 ? "#e2564f" : start === 0 ? "#2f9e5f" : start === "X" ? "#ef9c1e" : "#b9c4cf";
     const selected = selectedWires.has(wire.id);
     const customStroke = Object.hasOwn(WIRE_COLORS, wire.color) ? WIRE_COLORS[wire.color] : undefined;
-    let next = {
-      type: "smoothstep",
-      style: { stroke: start === "X" ? stroke : customStroke ?? (selected ? "#a25501" : stroke), strokeWidth: selected ? 4 : start === "Z" ? 1.5 : 2.4, strokeDasharray: start === "Z" ? "5 4" : undefined },
-    };
+    const physical = physicalRoutes?.[circuit.wires.indexOf(wire)];
+    const edgeStyle = { stroke: start === "X" ? stroke : customStroke ?? (selected ? "#a25501" : stroke), strokeWidth: selected ? 4 : start === "Z" ? 1.5 : 2.4, strokeDasharray: start === "Z" ? "5 4" : undefined };
+    const points = physical?.points?.length >= 2 ? physical.points : null;
+    let next = points
+      ? { type: "physical", data: { points }, style: edgeStyle }
+      : { type: "smoothstep", style: edgeStyle };
     if (memoryBoard) {
       const [from, to] = [wire.a, wire.b].map(end => {
         const device = devices.get(end.comp);

@@ -10,6 +10,7 @@ import { addComponent, addWire, createCircuit, moveComponent, pinIndices, remove
 import { MEMORY_LAB_INITIAL_RAM } from "../memoryLab.js";
 import { DATAPATH_LAB_INITIAL_RAM } from "../datapathLab.js";
 import { MEMORY_BOARD_LAYOUT } from "./memoryWiring.js";
+import { PHYSICAL_LAYOUT } from "./physicalLayout.js";
 
 function ramImage(initial) {
   const cells = new Uint8Array(2048);
@@ -315,7 +316,7 @@ export function courseCanvasPreset(labId) {
   if (!circuit) return null;
   circuit = { ...circuit, powered: false };
   if (labId === "dsvlab-alu") {
-    for (const [id, [x, y]] of Object.entries(ALU_BOARD_LAYOUT)) circuit = moveComponent(circuit, id, x, y);
+    for (const [id, [x, y]] of Object.entries(PHYSICAL_LAYOUT["dsvlab-alu"])) circuit = moveComponent(circuit, id, x, y);
     return circuit;
   }
   if (labId === "dsvlab-memory") {
@@ -328,7 +329,7 @@ export function courseCanvasPreset(labId) {
     ]);
     circuit = { ...circuit, components: circuit.components.map(item => item.id === "SWOE" ?
       { ...item, label: "WE（1 写）", state: { on: 0 } } : item) };
-    for (const [id, [x, y]] of Object.entries(MEMORY_BOARD_LAYOUT)) circuit = moveComponent(circuit, id, x, y);
+    for (const [id, [x, y]] of Object.entries(PHYSICAL_LAYOUT["dsvlab-memory"])) circuit = moveComponent(circuit, id, x, y);
     return connect(circuit, [
       ["P1", 0, "GWE", 0], ["SWOE", 0, "GWE", 1], ["GWE", 2, "NWE", 0], ["NWE", 1, "RAM1", "-WE"],
       ["P2", 0, "GAR", 0], ["SWLDAR", 0, "GAR", 1], ["GAR", 2, "AR", "CP"],
@@ -355,6 +356,7 @@ export function courseCanvasPreset(labId) {
       if (/^SWD\d$/.test(item.id)) return { ...item, state: { on: 0 } };
       return item;
     }) };
+    for (const [id, [x, y]] of Object.entries(PHYSICAL_LAYOUT["dsvlab-datapath"])) circuit = moveComponent(circuit, id, x, y);
     return connect(circuit, [
       ...registers.flatMap(([id, control]) => [
         ["T1", "T4", `G${id}`, 0], [control, 0, `G${id}`, 1], [`G${id}`, 2, id, "CP"],
@@ -367,7 +369,8 @@ export function courseCanvasPreset(labId) {
     for (const id of ["P1", "U_AR", "RAM1", ...Array.from({ length: 8 }, (_, bit) => `SWD${bit}`)]) {
       circuit = removeComponent(circuit, id);
     }
-    circuit = moveComponent(moveComponent(circuit, "SWCE", 380, 350), "SWMR", 320, 350);
+    for (const [id, [x, y]] of Object.entries(PHYSICAL_LAYOUT["dsvlab-cpu"])) circuit = moveComponent(circuit, id, x, y);
+    circuit = moveComponent(moveComponent(circuit, "SWCE", 250, 420), "SWMR", 320, 420);
     circuit = updateComponentState(updateComponentState(circuit, "T1", { phase: -1 }), "SWMR", { on: 0 });
     circuit = { ...circuit, components: circuit.components.map(item => item.id === "SWMR" ?
       { ...item, label: "CLR（0 清零）" } : item) };
