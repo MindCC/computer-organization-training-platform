@@ -20,6 +20,24 @@ export function isReadOnlyUser(user) {
   return sanitizeUser(user).profile?.readOnly === true;
 }
 
+/**
+ * 演示学生只保留一个授课班。
+ *
+ * 报告提交、班级进度都按「唯一授课班」定位班级（courseLabReportService 的
+ * requireSubmissionClass / getStudentContext）。同一个账号同时挂在真实班、
+ * 演示班和演示副本上时 submissionClass 会算成 null，学生点提交也只会看到
+ * 「账号有多个授课班级」。优先保留真实教师名下的班（播种出来的“计组一班”），
+ * 其余成员关系删掉；演示副本每次启动都会重新复制成员，所以这句要放在克隆之后。
+ */
+function keepSingleClass(db, studentId, demoTeacherId) {
+  const rows = db.prepare(`SELECT c.id, c.name, c.teacher_id AS teacherId FROM class_members cm
+    JOIN classes c ON c.id = cm.class_id WHERE cm.student_id = ? AND c.status = 'active' ORDER BY c.id`).all(studentId);
+  if (rows.length <= 1) return rows[0] ?? null;
+  const keep = rows.find((row) => row.teacherId !== demoTeacherId) ?? rows[0];
+  db.prepare('DELETE FROM class_members WHERE student_id = ? AND class_id <> ?').run(studentId, keep.id);
+  return keep;
+}
+
 /** The two one-click demonstration identities share one classroom. */
 export async function ensureDemoAccounts(db) {
   async function dedicated(username, role, displayName, profile = {}) {
@@ -105,6 +123,9 @@ export async function ensureDemoAccounts(db) {
       grantClassAccess(db, row.id, owner.id);
     }
   }
+  // 最后收口：演示学生只留一个班。克隆会把“计组一班”的成员带进“计组一班（演示副本）”，
+  // 加上播种时的真实班与演示班，同一账号会挂三个班，报告就提交不了。
+  keepSingleClass(db, student.id, teacher.id);
   // 返回刷新后的身份对象，避免调用方读到更新前的只读 profile。
   return { teacher: getUserById(db, teacher.id), student: getUserById(db, student.id), classroom };
 }

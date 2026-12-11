@@ -22,12 +22,13 @@ test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试�
       return renderedPdf;
     } });
     const labId = "dsvlab-memory";
-    const request = { labId, classId: courseClass.id, submissionId: "sample-memory-run", answers: { principle: "地址先锁存", summary: "按地址读回" } };
+    const request = { labId, submissionId: "sample-memory-run", answers: { principle: "地址先锁存", summary: "按地址读回" } };
+    assert.deepEqual(service.getStudentContext(student.id, labId).submissionClass, { id: courseClass.id, name: "测试班" });
     await assert.rejects(() => service.submitReport({ studentId: student.id, ...request, actions: [], score: 100, passed: true }), error => error.status === 422);
     const actions = courseLabOf(labId).wires.map(wire => ({ type: "wire", id: wire.id }));
     const overview = () => service.classReportOverview({ classId: courseClass.id, ownsClass: () => true });
     const sync = (steps, completedFields = [false, false]) =>
-      service.saveProgress({ studentId: student.id, labId, classId: courseClass.id, actions: steps, completedFields });
+      service.saveProgress({ studentId: student.id, labId, actions: steps, completedFields });
     assert.deepEqual(overview().students.map(row => row.id), [student.id]);
     assert.deepEqual(overview().progress, []);
     assert.throws(() => service.classReportOverview({ classId: courseClass.id, ownsClass: () => false }), { status: 404 });
@@ -66,9 +67,10 @@ test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试�
       VALUES (?, ?, ?, '旧版报告.docx', 3, 100, 1, ?, ?, 'legacy')`)
       .run(student.id, courseClass.id, labId, Buffer.from("old"), request.submissionId);
     const first = await service.submitReport({ studentId: student.id, ...request, actions });
+    assert.equal(first.report.classId, courseClass.id);
     assert.notEqual(first.report.id, Number(legacy.lastInsertRowid));
     assert.equal(overview().reports[0].id, first.report.id);
-    const retry = await service.submitReport({ studentId: student.id, ...request, actions });
+    const retry = await service.submitReport({ studentId: student.id, ...request, actions, classId: courseClass.id });
     assert.equal(first.report.id, retry.report.id);
     assert.equal(first.report.score, 100);
     assert.equal(db.prepare("SELECT count(*) AS count FROM challenge_attempts").get().count, 1);
@@ -89,6 +91,37 @@ test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试�
     assert.ok(zip.file("word/media/reference-circuit.png"));
     assert.ok(zip.file("word/media/circuit.png"));
     assert.ok(zip.file("word/media/memory-evidence.png"));
+  } finally {
+    db.close();
+  }
+});
+
+test("讲义实验只自动归入唯一的有效班级", async () => {
+  const db = openDatabase(":memory:");
+  try {
+    migrate(db);
+    const teacher = createUser(db, { username: "teach", displayName: "教师", role: "teacher", passwordHash: "unused" });
+    const student = createUser(db, { username: "2026001", displayName: "测试学生", role: "student", passwordHash: "unused" });
+    const service = createCourseLabReportService({ db });
+    const request = { studentId: student.id, labId: "dsvlab-memory", actions: [], completedFields: [false, false] };
+    assert.equal(service.getStudentContext(student.id, request.labId).submissionClass, null);
+    assert.throws(() => service.saveProgress(request), { status: 400 });
+
+    const first = createClass(db, teacher.id, "一班");
+    const second = createClass(db, teacher.id, "二班");
+    const enroll = db.prepare("INSERT INTO class_members (class_id, student_id) VALUES (?, ?)");
+    enroll.run(first.id, student.id);
+    enroll.run(second.id, student.id);
+    assert.equal(service.getStudentContext(student.id, request.labId).submissionClass, null);
+    assert.throws(() => service.saveProgress({ ...request, classId: first.id }), { status: 409 });
+    await assert.rejects(service.submitReport({
+      ...request, classId: first.id, submissionId: "multiple-classes", answers: { principle: "实验原理", summary: "实验总结" },
+    }), { status: 409 });
+
+    db.prepare("UPDATE classes SET status='archived' WHERE id=?").run(first.id);
+    assert.deepEqual(service.getStudentContext(student.id, request.labId).submissionClass, { id: second.id, name: "二班" });
+    assert.doesNotThrow(() => service.saveProgress(request));
+    assert.throws(() => service.saveProgress({ ...request, classId: first.id }), { status: 404 });
   } finally {
     db.close();
   }

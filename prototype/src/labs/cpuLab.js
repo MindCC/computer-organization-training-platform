@@ -8,9 +8,9 @@
  *   8 ~ALU-B · 7 ~PC-B · 6 ~SW-B · 5 ~R0-B · 4 P(1) · 3 µA3 · 2 µA2 · 1 µA1 · 0 µA0
  *
  * 电平约定（由 15 个控制字与流程图互相印证得到，单测逐条锁住）：
- * - LDR0/LDR1/LDR2/LDIR/LDPC/LDAR 记 1 为“允许打入”（~LOAD 记 0 才允许存储器写入）；
+ * - LDR0/LDR1/LDR2/LDIR/LDAR 记 1 为“允许打入”，~LOAD=0 并行装入 PC，LDPC=1 使 PC 自增；
  * - ~CE / ~ALU-B / ~PC-B / ~SW-B / ~R0-B 记 0 为“选中/驱动”；
- * - ~CE=0 且 WE=0 为读，~CE=0、WE=1、~LOAD=0 为写；
+ * - ~CE=0 且 WE=0 为读，~CE=0、WE=1 为写；
  * - P(1)=1 表示本拍由判别逻辑给出后继微地址低 3 位（8 + IR7～IR5）。
  */
 import { bitString, hex8, ls181Pair } from "./chips.js";
@@ -109,7 +109,7 @@ export function decodeControlWord(word) {
     swDrives: bits.swBus === 0,
     r0Drives: bits.r0Bus === 0,
     ramSelected: bits.ce === 0,
-    // 表 7-2：~CE=0 选中 6116；WE=0 读、WE=1 写（写入还要求 ~LOAD… 见下）。
+    // 表 7-2：~CE=0 选中 6116；WE=0 读、WE=1 写。~LOAD 单独控制 PC。
     ramRead: bits.ce === 0 && bits.we === 0,
     ramWrite: bits.ce === 0 && bits.we === 1,
     // LDR0/LDR1/LDR2/LDIR/LDAR 记 1 为“打入”（与表 7-2 逐行核对：

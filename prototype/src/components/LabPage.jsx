@@ -36,7 +36,6 @@ import { circuitActionEvidence, safeCircuitAction } from '../circuit/circuitActi
 import './labWorkbench.css';
 
 const CircuitFlowCanvas = lazy(() => import("./CircuitFlowCanvas.jsx").then((m) => ({ default: m.CircuitFlowCanvas })));
-const CourseLabPractice = lazy(() => import("./CourseLabFreeformWorkbench.jsx"));
 const OverviewExplodedView = lazy(() => import("./OverviewExplodedView.jsx").then((m) => ({ default: m.OverviewExplodedView })));
 const LearningCoachPanel = lazy(() => import('./LearningCoachPanel.jsx').then(m => ({default:m.LearningCoachPanel})));
 const FocusTimer = lazy(() => import('./study/FocusTimer.jsx').then(m => ({default:m.FocusTimer})));
@@ -53,7 +52,6 @@ export function LabPage({
   const cur = l.currentChallenge;
   const cl = classroomLabViewModel;
   const [overviewParameterMode, setOverviewParameterMode] = useState(false);
-  const [coursePracticeId, setCoursePracticeId] = useState(null);
   const courseWorkbench = useRef(null);
   const [courseFullscreen, setCourseFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
@@ -115,7 +113,7 @@ export function LabPage({
     return wrapClassroom(
       <div className="lab-studio lab-course-lab">
         <div className="lab-experiment-context" aria-label="当前实验">
-          <button className="lab-context-back" onClick={() => l.exitCourseLab()} type="button"><ArrowLeft size={16} />返回课程路线</button>
+          <button className="lab-context-back" onClick={() => changeView('course-labs')} type="button"><ArrowLeft size={16} />返回讲义实验</button>
           <div className="lab-studio-current">
             <span>讲义实验 · {courseLab.reportTitle}</span>
             <strong>{courseLab.title}</strong>
@@ -126,24 +124,21 @@ export function LabPage({
           </div>
         </div>
         <div className="lab-course-lab-body" ref={courseWorkbench}>
-          <div className="cl-workbench-modes" aria-label="讲义实验模式">
-            <button className="ghost-button" type="button" aria-pressed={coursePracticeId !== courseLab.id} onClick={() => setCoursePracticeId(null)}>讲义操作与提交</button>
-            <button className="ghost-button" type="button" aria-pressed={coursePracticeId === courseLab.id} onClick={() => setCoursePracticeId(courseLab.id)}>自由接线练习</button>
+          <div className="cl-workbench-modes" aria-label="讲义实验操作">
+            <span className="cl-workbench-mode">讲义操作与提交</span>
             {!cl?.active && document.fullscreenEnabled && <button className="ghost-button cl-fullscreen-button" onClick={toggleCourseFullscreen} type="button">
               {courseFullscreen ? <ArrowsIn size={16} /> : <ArrowsOut size={16} />}
               {courseFullscreen ? "退出全屏" : "全屏实验"}
             </button>}
           </div>
           {fullscreenError && <p role="status">浏览器未能切换全屏，请用浏览器的全屏快捷键。</p>}
-          {coursePracticeId === courseLab.id ? <Suspense fallback={<p>正在加载自由接线工作台…</p>}>
-            <CourseLabPractice key={`practice:${student?.id ?? ""}:${courseLab.id}`} lab={courseLab} student={student} />
-          </Suspense> : <CourseLabWorkbench
+          <CourseLabWorkbench
             key={`${student?.id ?? ""}:${courseLab.id}`}
             lab={courseLab}
             onSubmit={(payload) => l.handleCourseLabResult(courseLab.id, payload)}
             student={student ?? {}}
             submitBlocked={student?.role !== "student"}
-          />}
+          />
         </div>
       </div>,
     );

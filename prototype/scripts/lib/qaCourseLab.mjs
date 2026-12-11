@@ -5,6 +5,7 @@
  * 那里才有「📋 讲义实验」菜单。开发服务器首编译较慢时，这一次点击偶尔会被丢掉
  * （点完仍停在学生首页），所以这里带重试：点完等菜单出现，没出现就再点一次。
  */
+import { clickTopNavItem } from '../nav-helpers.mjs';
 
 /** 四项实验在菜单里的文案、核心器件与标题片段，顺序与 COURSE_LABS 一致。 */
 export const COURSE_LAB_MENU = [
@@ -46,8 +47,7 @@ export async function enterCourseLabPage(page, { expect } = {}) {
 
   // 常路：侧边栏「实训平台」→ 第一个章节实验
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const nav = page.getByRole('button', { name: '实训平台', exact: true }).first();
-    if (await nav.count()) await nav.click().catch(() => {});
+    await clickTopNavItem(page, '实训平台').catch(() => {});
     const firstExperiment = page.locator('.training-experiment').first();
     if (await visible(firstExperiment)) {
       await firstExperiment.click().catch(() => {});

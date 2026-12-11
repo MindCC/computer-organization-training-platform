@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 export function CourseLabWorksheet({ worksheet, entries, onEdit, cpu, alu }) {
   const fillMeasured = () => {
     const measured = worksheet.rows.flatMap(row => row.slice(1)).filter(cell => typeof cell === "object" && cell.value);
@@ -9,13 +11,17 @@ export function CourseLabWorksheet({ worksheet, entries, onEdit, cpu, alu }) {
       <h3>{worksheet.title}</h3>
       {cpu && <button className="ghost-button" type="button" onClick={fillMeasured}>填入实测</button>}
     </div>
-    <p>{alu ? "从 F7 到 F0 依次读灯，亮填 1，灭填 0。每格填 8 位，提交后由系统核对。" :
+    <p>{alu ? "每行 S3～S0 后面就是这组码的算式（算术写在 M=0，逻辑写在 M=1）。先对算式，再拨开关，最后从 F7 到 F0 读灯，亮填 1、灭填 0，每格 8 位。表里不给理论值：理论结果要自己按 A=65H、B=A7H 算出来再和灯态对。" :
       cpu ? "跟着控存指示灯填写。可用「填入实测」抄入已观察到的控制字。" : "实测自动带入。可以提前填写，系统会与本次实测核对。"}</p>
+    {worksheet.notes?.length ? <details className="cl-worksheet-notes" open>
+      <summary>运算器原理（先懂再读灯）</summary>
+      <dl>{worksheet.notes.map(([term, text]) => <Fragment key={term}><dt>{term}</dt><dd>{text}</dd></Fragment>)}</dl>
+    </details> : null}
     <div className="cl-table-wrap">
-      <table aria-label={worksheet.title}>
+      <table aria-label={worksheet.title} className={worksheet.rowHints ? "cl-worksheet-with-hints" : undefined}>
         <thead><tr>{worksheet.columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
         <tbody>{worksheet.rows.map(([label, ...cells]) => <tr key={label}>
-          <th scope="row">{label}</th>
+          <th scope="row">{label}{worksheet.rowHints?.[label] ? <em>{worksheet.rowHints[label]}</em> : null}</th>
           {cells.map((cell, i) => <td key={i}>{typeof cell === "object" ? <input
             aria-label={cell.label} aria-invalid={Boolean(entries[cell.key] && cell.value && entries[cell.key] !== cell.value)}
             inputMode={cell.maxLength > 2 ? "numeric" : "text"} maxLength={cell.maxLength}

@@ -29,3 +29,8 @@
 .training-experiment small{color:#6b7487}
 .training-experiment .experiment-thumbnail{border-radius:6px}
 .training-collapse-all,.training-chapter-toggle{font-weight:500}
+
+.training-course-lab{padding:20px;background:#fff;border-color:#d7e2e4}
+.training-course-lab strong{font-size:18px;font-weight:600}
+.training-course-lab-description{color:#4f646f;font-size:14px;line-height:1.65}
+.training-course-lab>svg{color:#16846e}

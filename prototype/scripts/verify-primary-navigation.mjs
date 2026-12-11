@@ -50,7 +50,7 @@ try {
   await expect(nav('硬件配置挑战')).toHaveCount(0);
   for (const width of [1920, 1366, 768, 390, 320]) await assertLayout(width);
   await page.setViewportSize({ width: 1366, height: 900 });
-  await nav('实训平台').click();
+  await clickTopNavItem(page, '实训平台');
   await expect(page.getByRole('heading', { name: '实训平台', exact: true })).toBeVisible();
   await expect(page.locator('.training-chapter')).toHaveCount(8);
   await expect(page.locator('.training-experiment')).toHaveCount(CHALLENGES.length);
@@ -82,7 +82,7 @@ try {
   await page.locator('.training-experiment').first().click();
   await expect(page.getByRole('button', { name: '返回课程首页', exact: true })).toBeVisible({ timeout: 20000 });
   await expect(nav('实训平台')).toHaveClass(/active/);
-  await nav('实训平台').click(); await page.reload({ waitUntil: 'domcontentloaded' });
+  await clickTopNavItem(page, '实训平台'); await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.locator('.training-platform')).toBeVisible();
   await page.screenshot({ path: 'qa-artifacts/training-desktop.png', fullPage: true });
   await nav('AI助教').click();
@@ -177,7 +177,7 @@ try {
   await teacher.route('**/api/teacher/classes',async route=>{classesStarted();await classGate;await route.continue();});
   await gotoApp(teacher, app);
   await classRequest;
-  await teacher.locator('.topbar-nav-primary').getByRole('button',{name:'实训平台',exact:true}).click();
+  await clickTopNavItem(teacher, '实训平台');
   await expect(teacher.getByRole('heading',{name:'实训平台',exact:true})).toBeVisible();
   const loadedOverview=teacher.waitForResponse(response=>/\/api\/teacher\/classes\/\d+\/overview$/.test(response.url()));
   releaseClasses();await loadedOverview;
@@ -188,7 +188,7 @@ try {
   await expect(teacher.locator('.teacher-reference-shell')).toBeVisible({ timeout: 20000 });
   assert.deepEqual((await teacher.locator('.topbar-nav-primary > button').allInnerTexts()).map(text=>text.trim()), [...labels, '教师看板']);
   await expect(teacher.locator('.topbar-nav').getByRole('button', { name: '教师看板', exact: true })).toBeVisible();
-  await teacher.locator('.topbar-nav').getByRole('button', { name: '实训平台', exact: true }).click();
+  await clickTopNavItem(teacher, '实训平台');
   await expect(teacher.locator('.training-chapter')).toHaveCount(8);
   const teacherHistory = teacher.waitForResponse(response => response.url().endsWith('/api/teacher/study-assistant/history'));
   await teacher.locator('.topbar-nav').getByRole('button', { name: 'AI助教', exact: true }).click();

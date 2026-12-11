@@ -126,6 +126,10 @@ export function useLabState({
   }
 
   function selectChallenge(challengeId, { force = false } = {}) {
+    if (courseLabOf(challengeId)) {
+      selectCourseLab(challengeId);
+      return true;
+    }
     const challenge = CHALLENGES.find((item) => item.id === challengeId);
     if (!challenge) return false;
     // 未解锁 ≠ 打不开。教师设置里写的是「默认不允许跳关：未完成前置关卡时不能**提交**后续关卡」，
@@ -134,6 +138,7 @@ export function useLabState({
     // 结果 13 关之后的实验整个点不开。
     const locked = !force && !allowSkipLocked && progress[challengeId]?.status === "locked";
     const nextBlueprint = buildPlacementBlueprint(challenge);
+    setSelectedCourseLabId(null);
     setSelectedChallengeId(challengeId);
     setConnections(progress[challengeId]?.status === "completed" ? challenge.requiredConnections : []);
     setPlacedComponents(progress[challengeId]?.status === "completed" ? buildReferencePlacedComponents(challenge) : []);
@@ -232,8 +237,6 @@ export function useLabState({
     await persistStudentAttempt(selectedChallengeId, normalized);
     return normalized;
   }
-
-  function exitCourseLab() { setSelectedCourseLabId(null); }
 
   function resetChallenge() {
     snapshot();
@@ -357,7 +360,7 @@ export function useLabState({
     selectChallenge, handleInputChange, runStep, runAll, allowSkipLocked,
     submitBlocked, submitBlockedReason, prerequisiteTitle,
     submitChallenge, completeOverviewChallenge, handleCircuitFlowResult, resetChallenge, fillReferenceStructure,
-    selectedCourseLabId, currentCourseLab: selectedCourseLabId ? courseLabOf(selectedCourseLabId) : null, selectCourseLab, exitCourseLab, handleCourseLabResult,
+    selectedCourseLabId, currentCourseLab: selectedCourseLabId ? courseLabOf(selectedCourseLabId) : null, selectCourseLab, handleCourseLabResult,
     handleDrop, handlePaletteDragStart, handlePlacedComponentDragStart,
     handleWireDragStart, handleWireDragMove, handleWireHoverChange, handleWireDragEnd,
     handleRemoveConnection,

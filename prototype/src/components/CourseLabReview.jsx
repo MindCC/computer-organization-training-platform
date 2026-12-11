@@ -92,6 +92,10 @@ export function CourseLabReview({ classId, submissions = [] }) {
                     const progress = progressByCell.get(key);
                     if (archive) return <td key={id}>
                       <strong>已提交</strong>
+                      {archive.scoreDetails && <>
+                        <small>{archive.score}/100 · 接线 {archive.scoreDetails.wiring}/10 · 讲义 {archive.scoreDetails.example}/60 · 独立 {archive.scoreDetails.independent}/30</small>
+                        {archive.scoreDetails.activeMs != null && <small>可见活动用时 {(archive.scoreDetails.activeMs / 60000).toFixed(1)} 分钟</small>}
+                      </>}
                       <a className="cl-review-ok" href={api.courseLabReportFileUrl(archive.id)} download>
                         <DownloadSimple size={14} />下载报告
                       </a>

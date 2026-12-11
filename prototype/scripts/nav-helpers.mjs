@@ -12,11 +12,12 @@ export async function clickTopNavItem(page, label) {
     await page.getByRole('button', { name: '进入硬件互动装机', exact: true }).click();
     return;
   }
+  if (label === '实训平台') label = '实训总览';
   const item = page.locator(".topbar-nav-item").filter({ hasText: label }).first();
-  if (!(await item.isVisible().catch(() => false))) {
-    const secondary = page.locator('.topbar-nav-secondary', {has:item}).first();
-    if (await secondary.count()) {
-      const controls = await secondary.getAttribute('id');
+  await item.waitFor({ state: 'attached' });
+  if (!(await item.isVisible())) {
+    const controls = await item.evaluate(button => button.closest('.topbar-nav-secondary')?.id);
+    if (controls) {
       await page.locator(`.topbar-nav-primary [aria-controls="${controls}"]`).click();
       await item.waitFor({state:'visible'});
       await item.click();

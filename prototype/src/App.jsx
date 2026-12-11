@@ -119,6 +119,7 @@ const CoursewareView = lazy(() => import("./components/CoursewareView.jsx")
 const HardwareGamePage = lazy(() => import("./components/HardwareGamePage.jsx")
   .then((module) => ({ default: module.HardwareGamePage })));
 const TrainingPlatform = lazy(() => import('./components/TrainingPlatform.jsx').then(module => ({ default: module.TrainingPlatform })));
+const CourseLabCatalogue = lazy(() => import('./components/CourseLabCatalogue.jsx').then(module => ({ default: module.CourseLabCatalogue })));
 const AiAssistantPage = lazy(() => import('./components/ai/AiAssistantPage.jsx').then(module => ({ default: module.AiAssistantPage })));
 const LabPage = lazy(() => import("./components/LabPage.jsx")
   .then((module) => ({ default: module.LabPage })));
@@ -137,7 +138,10 @@ const navGroups = [
   },
   {
     id: 'training', label: '实训平台',
-    items: [{ id: 'training', label: '实训平台', icon: Cpu }],
+    items: [
+      { id: 'training', label: '实训总览', icon: Cpu },
+      { id: 'course-labs', label: '讲义实验', icon: Notebook },
+    ],
   },
   {
     id: "learn", label: "课程学习",
@@ -643,11 +647,12 @@ export function App() {
   const [initialViewSession] = useState(() => readViewSession());
   // 恢复结论落地前不要写回，避免同样的覆盖
   const restoreSettledRef = useRef(false);
-  useViewHistory({user:auth.user,enabled:auth.status!=='loading'&&auth.status!=='error'&&!showLogin,route:{view:activeView,teacherWorkspace:activeView==='teacher'?teacherWorkspace:null,challengeId:activeView==='lab'?lab.selectedChallengeId:null,caseId:activeView==='hardware-game'?selectedHardwareCaseId:null,demoId:activeView==='demo'?demoId:null,studyTarget:activeView==='assignments'?studyTarget:null},restore:route=>{
+  const activeLabId = activeView === 'lab' ? lab.selectedCourseLabId ?? lab.selectedChallengeId : null;
+  useViewHistory({user:auth.user,enabled:auth.status!=='loading'&&auth.status!=='error'&&!showLogin,route:{view:activeView,teacherWorkspace:activeView==='teacher'?teacherWorkspace:null,challengeId:activeLabId,caseId:activeView==='hardware-game'?selectedHardwareCaseId:null,demoId:activeView==='demo'?demoId:null,studyTarget:activeView==='assignments'?studyTarget:null},restore:route=>{
     if(route.view==='question-bank'&&auth.user?.role==='teacher')route={...route,view:'teacher',teacherWorkspace:'question-bank'};
-    if(!['home','teacher','training','ai-assistant','lab','hardware-game','records','mistakes','notes','assignments','courseware','demos','demo','classroom','question-bank','exam-practice'].includes(route.view))return false;
+    if(!['home','teacher','training','course-labs','ai-assistant','lab','hardware-game','records','mistakes','notes','assignments','courseware','demos','demo','classroom','question-bank','exam-practice'].includes(route.view))return false;
     if(!auth.user&&!['home','courseware','demos','demo'].includes(route.view))return false;
-    if(auth.user?.role==='teacher'&&!['teacher','home','training','ai-assistant','courseware','demos','demo','hardware-game','records','mistakes','lab','assignments','notes','question-bank','exam-practice'].includes(route.view))return false;
+    if(auth.user?.role==='teacher'&&!['teacher','home','training','course-labs','ai-assistant','courseware','demos','demo','hardware-game','records','mistakes','lab','assignments','notes','question-bank','exam-practice'].includes(route.view))return false;
     if(auth.user?.role==='student'&&['teacher','question-bank'].includes(route.view))return false;
     if(route.view==='lab'&&!lab.selectChallenge(route.challengeId))return false;
     if(route.view==='hardware-game'&&!HARDWARE_GAME_CASES.some(item=>item.id===route.caseId))return false;
@@ -703,8 +708,8 @@ export function App() {
   // 否则会把教师/学生带到错误的落地页。
   useEffect(() => {
     if (auth.status === "loading" || auth.status === "error" || showLogin || !restoreSettledRef.current) return;
-    writeViewSession({ view: activeView, challengeId: activeView === "lab" ? lab.selectedChallengeId : null, teacherWorkspace: activeView === 'teacher' ? teacherWorkspace : undefined });
-  }, [auth.user?.id, auth.status, activeView, teacherWorkspace, lab.selectedChallengeId, showLogin]);
+    writeViewSession({ view: activeView, challengeId: activeLabId, teacherWorkspace: activeView === 'teacher' ? teacherWorkspace : undefined });
+  }, [auth.user?.id, auth.status, activeView, teacherWorkspace, activeLabId, showLogin]);
 
   // 学情加载完成后再恢复实验台关卡；目标关卡仍锁定则退回首页。
   // 必须把 activeView 纳入依赖：pendingLabRestoreRef 是在 setAuth/progress 之后才赋值的，
@@ -1071,7 +1076,8 @@ export function App() {
       .map((group) => ({ ...group, items: group.items.filter((item) => navItemVisibleForRole(item, role)) }))
       .filter((group) => group.items.length > 0);
     const isActiveNavItem = (id) => activeView === id
-      || (["lab", "hardware-game"].includes(activeView) && id === "training")
+      || (activeView === 'lab' && id === (lab.currentCourseLab ? 'course-labs' : 'training'))
+      || (activeView === 'hardware-game' && id === 'training')
       || (activeView === "demo" && id === (demoId === "courseware" ? "courseware" : "demos"));
     return (
       <header ref={platformTopbarRef} className="topbar grouped-topbar">
@@ -1174,6 +1180,7 @@ export function App() {
           {activeView === "records" && auth.user?.role !== 'teacher' ? <StudentRecords key={auth.user?.id} userId={auth.user?.id} summary={summary} progress={progress} activityLog={activityLog} changeView={changeView} selectChallenge={navigateToChallenge} openStudyTarget={openStudyTarget} /> : null}
           {activeView === "demos" ? <InteractiveDemos openDemo={openDemo} navigateToChallenge={navigateToChallenge} /> : null}
           {activeView === 'training' ? <TrainingPlatform routeGroups={routeGroups} navigateToChallenge={navigateToChallenge} onOpenHardware={() => changeView('hardware-game')} /> : null}
+          {activeView === 'course-labs' ? <CourseLabCatalogue onOpenLab={navigateToChallenge} /> : null}
           {activeView === 'ai-assistant' && ['teacher', 'student'].includes(auth.user?.role) ? <AiAssistantPage key={auth.user.id} userId={auth.user.id} readOnly={auth.user.profile?.demoAccount===true||auth.user.profile?.readOnly===true} /> : null}
           {activeView === "demo" ? <DemoPage demoId={demoId} role={auth.user?.role} changeView={changeView} openStudyTarget={openStudyTarget} /> : null}
           {activeView === "mistakes" && auth.user?.role !== 'teacher' ? <MistakeBookPage key={auth.user?.id} navigateToChallenge={navigateToChallenge} changeView={changeView} openStudyTarget={openStudyTarget} studentName={auth.user?.displayName ?? ""} /> : null}
@@ -1238,7 +1245,7 @@ export function App() {
   }
 
   function renderCompanion() {
-    if(activeView==='ai-assistant')return null;
+    if (activeView === 'ai-assistant' || (activeView === 'lab' && lab.currentCourseLab)) return null;
     const role=auth.user?.role;
     if(role!=='student'&&(role!=='teacher'||['teacher','question-bank'].includes(activeView)||(['records','mistakes'].includes(activeView)&&teacherReviewStudent!=='mine')))return null;
     const title=activeView==='lab'?lab.currentChallenge?.title:navGroups.flatMap(group=>group.items).find(item=>item.id===activeView)?.label;

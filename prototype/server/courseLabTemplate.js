@@ -8,6 +8,9 @@ import { reportDate } from "../src/labs/labReport.js";
 import { escapeXml, renderBlocks } from "../src/shared/docxBuilder.js";
 import { COURSE_LAB_REPORT_COPY } from "./courseLabReportCopy.js";
 import { courseLabReferenceFigure } from "./courseLabReferenceFigures.js";
+import { COURSE_CANVAS_GUIDES } from "../src/labs/freeform/courseCanvasGuide.js";
+import { PROBES } from "../src/labs/freeform/coursePredictions.js";
+import { COURSE_CANVAS_PRACTICE } from "../src/labs/freeform/courseCanvasPractice.js";
 
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const OFFICE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -126,7 +129,7 @@ function fillAlu(nodes, snapshot, answers, insert) {
     fillCell(cells[3], entry.logicLabel, { replaceRuby: true });
     fillCell(cells[4], reading(1));
   });
-  insert(39, paragraph(`置数与读回实测：DR1 ${bitString(snapshot.registers.dr1)}，DR2 ${bitString(snapshot.registers.dr2)}。`));
+  insert(39, paragraph(`置数与读回实测：DR1 ${bitString(snapshot.readback.dr1 ? 0x65 : snapshot.registers.dr1)}，DR2 ${bitString(snapshot.readback.dr2 ? 0xa7 : snapshot.registers.dr2)}。`));
   insert(43, paragraph("输出列记录学生按 F7～F0 填写的灯态。"));
   insert(48, paragraph(`减法灯态（M=0，S=0110，Cn=0）：${answers.tableEntries?.["alu-subtraction"] ?? "未填写"}。`) + paragraph(answers.principle));
 }
@@ -255,7 +258,16 @@ export async function fillCourseLabTemplate(snapshot, answers, { diagram, memory
       renderBlocks([{ type: "circuit", width: picture.width, height: picture.height, maxHeight, relationId, drawingId, imageName, description: caption }]);
   }
   const wireCount = snapshot.actualWires?.length ?? snapshot.wired.length;
-  insert(8, paragraph(`本次实验得分 ${snapshot.score}/100`));
+  const checklist = COURSE_CANVAS_GUIDES[snapshot.labId].map((step, index) =>
+    paragraph(`${index + 1}. ${step.title}`, { keepNext: true }) +
+    (step.probe ? paragraph("思考　" + PROBES[step.probe].question, { keepNext: true }) : "") +
+    paragraph(step.actions.map((action, number) => `（${number + 1}）${action}`).join('\n') + `\n核对　${step.check}`)).join('');
+  const scoring = snapshot.scoreDetails;
+  const breakdown = scoring ? paragraph(`接线 ${scoring.wiring}/10　讲义实验 ${scoring.example}/60　独立题 ${scoring.independent}/30`) +
+    (scoring.table ? paragraph(`讲义灯态　${scoring.table.correct}/${scoring.table.total} 格正确，得 ${scoring.table.points}/30。`) : "") +
+    paragraph(`独立题分项　操作 ${scoring.operation}/15　实测填写 ${scoring.readout}/10　故障判断 ${scoring.diagnosis}/5`) : "";
+  insert(8, paragraph(`本次实验得分 ${snapshot.score}/100`) + breakdown +
+    paragraph('平台操作清单', { keepNext: true }) + checklist);
   const reference = await courseLabReferenceFigure(snapshot.labId);
   replace(map.reference, figure({ picture: reference, caption: reference.caption,
     imageName: "reference-circuit.png", relationId: "rIdLabReferenceCircuit", drawingId: 30002, maxHeight: 3100000 }));
@@ -271,6 +283,15 @@ export async function fillCourseLabTemplate(snapshot, answers, { diagram, memory
   if (snapshot.labId === "dsvlab-memory") fillMemory(snapshot, answers, insert, memoryFigure);
   if (snapshot.labId === "dsvlab-datapath") fillDatapath(nodes, snapshot, answers, insert, replace, memoryFigure);
   if (snapshot.labId === "dsvlab-cpu") fillCpu(snapshot, answers, insert, replace);
+  const practice = answers.memoryPractice ?? answers.independentPractice;
+  if (practice) {
+    const task = COURSE_CANVAS_PRACTICE[snapshot.labId];
+    const selection = task.options.find(([id]) => id === practice.diagnosis);
+    body.insertBefore(fragment(paragraph(snapshot.labId === "dsvlab-memory" ? "6116 独立练习" : "独立练习", { caption: true, keepNext: true }) +
+      paragraph(task.task) + paragraph(`${task.field} ${practice.bits || "未填写"}。查看了 ${practice.hintLevel} 级提示。`) +
+      paragraph(task.question, { keepNext: true }) + paragraph(selection?.[1] ?? "未作答") +
+      (practice.explanation ? paragraph(practice.explanation) : "")), nodes[map.summaryTitle]);
+  }
   for (const node of children(body, "p")) {
     if (/^(?:操作步骤|具体步骤|操作内容|测试说明)[：:]?$/u.test(node.textContent.trim())) keepWithNext(node);
   }

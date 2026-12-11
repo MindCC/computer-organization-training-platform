@@ -26,7 +26,8 @@ export function staticAssets(distDir) {
     res.type(path.extname(file));
     res.set('Content-Encoding', encoding);
     cacheHeaders(res, file);
-    res.sendFile(`${file}.${encoding === 'br' ? 'br' : 'gz'}`, error => { if (error) next(error); });
+    const compressedFile = `${path.relative(root, file)}.${encoding === 'br' ? 'br' : 'gz'}`;
+    res.sendFile(compressedFile, { root }, error => { if (error) next(error); });
   });
   router.use(express.static(root, { setHeaders: cacheHeaders }));
   return router;
