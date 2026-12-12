@@ -22,18 +22,18 @@ test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试�
       return renderedPdf;
     } });
     const labId = "dsvlab-memory";
-    const request = { labId, submissionId: "sample-memory-run", answers: { principle: "地址先锁存", summary: "按地址读回" } };
+    const request = { labId, submissionId: "sample-memory-run", answers: {} };
     assert.deepEqual(service.getStudentContext(student.id, labId).submissionClass, { id: courseClass.id, name: "测试班" });
     await assert.rejects(() => service.submitReport({ studentId: student.id, ...request, actions: [], score: 100, passed: true }), error => error.status === 422);
     const actions = courseLabOf(labId).wires.map(wire => ({ type: "wire", id: wire.id }));
     const overview = () => service.classReportOverview({ classId: courseClass.id, ownsClass: () => true });
-    const sync = (steps, completedFields = [false, false]) =>
+    const sync = (steps, completedFields = [false]) =>
       service.saveProgress({ studentId: student.id, labId, actions: steps, completedFields });
     assert.deepEqual(overview().students.map(row => row.id), [student.id]);
     assert.deepEqual(overview().progress, []);
     assert.throws(() => service.classReportOverview({ classId: courseClass.id, ownsClass: () => false }), { status: 404 });
     assert.throws(() => service.saveProgress({ studentId: student.id, labId, classId: -1, actions: [], completedFields: [] }), { status: 404 });
-    assert.throws(() => sync([], ["草稿原文", false]), { status: 400 });
+    assert.throws(() => sync([], ["草稿原文"]), { status: 400 });
     for (const [steps, stage] of [[actions.slice(0, 1), "wiring"], [actions, "experiment"]]) {
       sync(steps);
       assert.equal(overview().progress[0].stage, stage);
@@ -57,10 +57,10 @@ test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试�
       control("ce", 1); control("swBus", 0); switches(address); pulse("P2");
       control("swBus", 1); control("we", 1); control("ce", 0);
     }
-    sync(actions, [true, false]);
+    sync(actions, [false]);
     assert.equal(overview().progress[0].stage, "writing");
-    assert.equal(overview().progress[0].filled, 1);
-    sync(actions, [true, true]);
+    assert.equal(overview().progress[0].filled, 0);
+    sync(actions, [true]);
     assert.equal(overview().progress[0].stage, "ready");
     const legacy = db.prepare(`INSERT INTO course_lab_reports
       (student_id, class_id, lab_id, filename, size, score, passed, content, request_id, request_hash)
@@ -84,7 +84,7 @@ test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试�
     const zip = await JSZip.loadAsync(filledTemplate);
     const xml = await zip.file("word/document.xml").async("string");
     const text = new DOMParser().parseFromString(xml, "application/xml").documentElement.textContent;
-    for (const expected of ["《计算机组成原理》实验报告", "2026001", "测试班", "11H", "12H", "13H", "独立读回实测", "按地址读回", "本次实验连线图", "存储器内容（根据本次实测生成）", "查看存储器", "提交并导出 PDF", "本次实验得分 100/100"]) assert.ok(text.includes(expected), expected);
+    for (const expected of ["《计算机组成原理》实验报告", "2026001", "测试班", "11H", "12H", "13H", "独立读回实测", "本次实验连线图", "存储器内容（根据本次实测生成）", "查看存储器", "提交并导出 PDF", "本次实验得分 100/100"]) assert.ok(text.includes(expected), expected);
     assert.doesNotMatch(text, /多思|存储器芯片读写|选A|截图留存|完成实验报告完成实验报告|排版必须美观/);
     assert.ok(zip.file("word/header1.xml"));
     assert.ok(text.includes("6116 选址、写入与读出信号流图"));
@@ -103,9 +103,9 @@ test("讲义实验只自动归入唯一的有效班级", async () => {
     const teacher = createUser(db, { username: "teach", displayName: "教师", role: "teacher", passwordHash: "unused" });
     const student = createUser(db, { username: "2026001", displayName: "测试学生", role: "student", passwordHash: "unused" });
     const service = createCourseLabReportService({ db });
-    const request = { studentId: student.id, labId: "dsvlab-memory", actions: [], completedFields: [false, false] };
+    const request = { studentId: student.id, labId: "dsvlab-memory", actions: [], completedFields: [false] };
     assert.equal(service.getStudentContext(student.id, request.labId).submissionClass, null);
-    assert.throws(() => service.saveProgress(request), { status: 400 });
+    assert.throws(() => service.saveProgress({ ...request, completedFields: [] }), { status: 400 });
 
     const first = createClass(db, teacher.id, "一班");
     const second = createClass(db, teacher.id, "二班");
@@ -115,7 +115,7 @@ test("讲义实验只自动归入唯一的有效班级", async () => {
     assert.equal(service.getStudentContext(student.id, request.labId).submissionClass, null);
     assert.throws(() => service.saveProgress({ ...request, classId: first.id }), { status: 409 });
     await assert.rejects(service.submitReport({
-      ...request, classId: first.id, submissionId: "multiple-classes", answers: { principle: "实验原理", summary: "实验总结" },
+      ...request, classId: first.id, submissionId: "multiple-classes", answers: {},
     }), { status: 409 });
 
     db.prepare("UPDATE classes SET status='archived' WHERE id=?").run(first.id);

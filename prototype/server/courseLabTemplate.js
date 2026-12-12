@@ -131,7 +131,7 @@ function fillAlu(nodes, snapshot, answers, insert) {
   });
   insert(39, paragraph(`置数与读回实测：DR1 ${bitString(snapshot.readback.dr1 ? 0x65 : snapshot.registers.dr1)}，DR2 ${bitString(snapshot.readback.dr2 ? 0xa7 : snapshot.registers.dr2)}。`));
   insert(43, paragraph("输出列记录学生按 F7～F0 填写的灯态。"));
-  insert(48, paragraph(`减法灯态（M=0，S=0110，Cn=0）：${answers.tableEntries?.["alu-subtraction"] ?? "未填写"}。`) + paragraph(answers.principle));
+  insert(48, paragraph(`减法灯态（M=0，S=0110，Cn=0）：${answers.tableEntries?.["alu-subtraction"] ?? "未填写"}。`));
 }
 
 function fillMemory(snapshot, answers, insert, memoryFigure) {
@@ -144,8 +144,7 @@ function fillMemory(snapshot, answers, insert, memoryFigure) {
     table([["地址", "P1 写入值", "P2 选址次数"]], samples.map(([address, write]) => [address, hex(write?.value), write?.p2 ?? "—"]), [2200, 2400, 2850]) +
     memoryFigure);
   insert(56, paragraph("独立读回实测", { caption: true, keepNext: true }) +
-    table([["地址", "数据灯读数", "P2 选址次数"]], samples.map(([address, , read]) => [address, hex(read?.value), read?.p2 ?? "—"]), [2200, 2400, 2850]) +
-    paragraph(answers.principle));
+    table([["地址", "数据灯读数", "P2 选址次数"]], samples.map(([address, , read]) => [address, hex(read?.value), read?.p2 ?? "—"]), [2200, 2400, 2850]));
 }
 
 function fillDatapath(nodes, snapshot, answers, insert, replace, memoryFigure) {
@@ -166,13 +165,10 @@ function fillDatapath(nodes, snapshot, answers, insert, replace, memoryFigure) {
       paragraph(`各周期总线实测：${readings}。${index === 0 ? `DR1 写回：${hex(final?.dr1[1])}。` :
         `00H 单元写回：${hex(final?.ram[1])}。`}`));
   });
-  insert(52, memoryFigure + paragraph(answers.principle));
+  insert(52, memoryFigure);
 }
 
 function fillCpu(snapshot, answers, insert, replace) {
-  for (const [position, field] of [[21, "microprogram"], [23, "controllerParts"], [25, "controllerProcess"], [27, "principle"]]) {
-    insert(position, paragraph(answers[field]));
-  }
   const measured = new Map(snapshot.trace.map(row => [row.label, row.word.toString(2).padStart(24, "0")]));
   const rows = Array.from({ length: 15 }, (_, address) => {
     const label = address.toString(8).padStart(2, "0");
@@ -182,7 +178,6 @@ function fillCpu(snapshot, answers, insert, replace) {
   replace(37, paragraph("表 7-2　微程序二进制代码表", { caption: true, keepNext: true }) +
     table(header, rows, [610, ...Array(24).fill(350)], { verticalHeader: true }) +
     paragraph("校核：原表中微地址 12 的后继印为 15。按同一讲义的流程图及控存实测，STA 从 12 进入 14，再经 15 回到 02，表内按实测填写。"));
-  insert(41, paragraph(`取指顺序预测：${answers.prediction ?? "未填写"}`));
   const paths = [];
   let path = [snapshot.trace[0]?.label];
   for (const row of snapshot.trace) {

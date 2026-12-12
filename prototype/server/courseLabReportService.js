@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { getStudentProgress, recordStudentAttempt } from "./db.js";
-import { CPU_REPORT_EXPLANATIONS, CPU_REPORT_ROWS, replayCourseLab } from "../src/labs/courseLabReplay.js";
+import { CPU_REPORT_ROWS, replayCourseLab } from "../src/labs/courseLabReplay.js";
 import { buildLabSnapshot, reportFileName } from "../src/labs/labReport.js";
 import { escapeXml } from "../src/shared/docxBuilder.js";
 import { courseLabOf } from "../src/labs/labCatalog.js";
@@ -118,7 +118,7 @@ export function createCourseLabReportService({ db, renderPdf = renderCourseLabPd
     const { lab, state, history, actions: normalizedActions } = canvas ? {
       lab: courseLabOf(labId), state: courseCanvasMeasurements(canvas), history: canvas.history, actions: canvas.actions,
     } : replayCourseLab(labId, actions);
-    const answers = { principle: answerText(input?.principle), summary: answerText(input?.summary) };
+    const answers = {};
     const practiceKey = labId === "dsvlab-memory" ? "memoryPractice" : "independentPractice";
     if (canvas && input?.[practiceKey] != null) {
       const task = COURSE_CANVAS_PRACTICE[labId];
@@ -140,10 +140,6 @@ export function createCourseLabReportService({ db, renderPdf = renderCourseLabPd
       }));
     }
     if (labId === "dsvlab-cpu") {
-      answers.prediction = answerText(input?.prediction);
-      if (canvas) {
-        for (const field of Object.keys(CPU_REPORT_EXPLANATIONS)) answers[field] = answerText(input?.[field]);
-      }
       answers.microWords = Object.fromEntries(CPU_REPORT_ROWS.map(address => {
         const bits = input?.microWords?.[address];
         if (typeof bits !== "string" || !/^[01]{24}$/.test(bits)) throw error(400, `请填写微地址 ${address} 的 24 位控制字。`);
@@ -247,8 +243,8 @@ export function createCourseLabReportService({ db, renderPdf = renderCourseLabPd
 
   function saveProgress({ studentId, labId, classId, actions, completedFields, surface }) {
     const { id: assignedClassId } = requireSubmissionClass(classesFor.all(studentId), classId);
-    let fieldTotal = 2;
-    if (labId === "dsvlab-cpu") fieldTotal += 1 + CPU_REPORT_ROWS.length + (surface === "canvas" ? Object.keys(CPU_REPORT_EXPLANATIONS).length : 0);
+    let fieldTotal = 1;
+    if (labId === "dsvlab-cpu") fieldTotal += CPU_REPORT_ROWS.length;
     if (surface === "canvas" && labId === "dsvlab-alu") fieldTotal += ALU_REPORT_KEYS.length;
     if (!Array.isArray(completedFields) || completedFields.length !== fieldTotal
       || completedFields.some(field => typeof field !== "boolean")) throw error(400, "报告填写进度无效。");

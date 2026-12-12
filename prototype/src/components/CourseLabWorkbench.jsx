@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../apiClient.js";
 import { hex8 } from "../labs/chips.js";
 import { addressLabel } from "../labs/cpuLab.js";
-import { CPU_REPORT_EXPLANATIONS, CPU_REPORT_ROWS } from "../labs/courseLabReplay.js";
+import { CPU_REPORT_ROWS } from "../labs/courseLabReplay.js";
 import {
   applyCourseCanvasAction, canvasBusText, courseCanvasMeasurements, courseCanvasProgress, courseCanvasWiringGuide,
   CANVAS_ACTION_LIMIT, createCourseCanvas, memoryGuideObservation, replayCourseCanvas,
@@ -11,7 +11,7 @@ import { createRandomId } from "../shared/randomId.js";
 import { useQuestionObservation } from "./learning/useQuestionObservation.js";
 import { FreeformLab } from "./freeform/FreeformLab.jsx";
 import { LabPaneResize } from "./LabPaneResize.jsx";
-import { CourseLabGuide, CourseLabGuideDetails, CoursePracticeGuide, CourseWiringGuide, PredictionReview } from "./CourseLabGuide.jsx";
+import { CourseLabGuide, CourseLabGuideDetails, CoursePracticeGuide, CourseWiringGuide } from "./CourseLabGuide.jsx";
 import { ReferenceImagePanel } from "./freeform/ReferenceImagePanel.jsx";
 import { LabGoalPanel } from "./freeform/LabGoalPanel.jsx";
 import { CourseLabWorksheet } from "./CourseLabWorksheet.jsx";
@@ -22,7 +22,7 @@ import { coursePracticeError, courseWiringPoints, EMPTY_PRACTICE } from "../labs
 import "./courseLab.css";
 import "./freeform/freeform.css";
 
-const emptyAnswers = () => ({ principle: "", summary: "", prediction: "", microWords: {}, tableEntries: {} });
+const emptyAnswers = () => ({ microWords: {}, tableEntries: {} });
 const boardConfirmations = {
   reference: { title: "载入示例接线？", text: "会替换当前接线并清除本次实测，接线分直接扣掉 10 分（满分 10 分全部不计）。已填写的报告文字会保留。", accept: "载入示例接线" },
   "clear-wires": { title: "清空导线，自己接线？", text: "会清除本次实测。元件位置和已填写的报告文字会保留。数据通路会保留题目自带的预接线。", accept: "清空并开始接线" },
@@ -68,7 +68,6 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const [guideIndex, setGuideIndex] = useState(0);
   const [guideFocus, setGuideFocus] = useState(null);
   const [focusDeviceIds, setFocusDeviceIds] = useState([]);
-  const [needsPrediction, setNeedsPrediction] = useState(false);
   const [showExample, setShowExample] = useState(false);
   const [wiringHelp, setWiringHelp] = useState(false);
   const [wiringSelection, setWiringSelection] = useState(null);
@@ -79,7 +78,6 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const canvasWorkspace = useRef(null);
   const reportSection = useRef(null);
   const reportStart = useRef(null);
-  const predictionField = useRef(null);
   const completionDialog = useRef(null);
   const boardDialog = useRef(null);
   const submitButton = useRef(null);
@@ -112,10 +110,13 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const edits = cpu ? answers.microWords : answers.tableEntries;
   const mismatches = mismatchedWorksheetCells(worksheet, edits);
   const downloadLabel = report?.filename.endsWith(".pdf") ? "下载 PDF 报告" : "下载原报告";
-  const flags = [Boolean(answers.principle.trim()), Boolean(answers.summary.trim()),
-    ...(alu ? ALU_REPORT_KEYS.map(key => /^[01]{8}$/.test(edits[key] ?? "")) : []),
-    ...(cpu ? [Boolean(answers.prediction.trim()), ...Object.keys(CPU_REPORT_EXPLANATIONS).map(field => Boolean(answers[field]?.trim())),
-      ...CPU_REPORT_ROWS.map(address => /^[01]{24}$/.test(answers.microWords[address] ?? ""))] : [])].map(Number).join("");
+  // 主观题已移除：必填项只保留客观表格
+  const tableFlags = cpu
+    ? CPU_REPORT_ROWS.map(address => /^[01]{24}$/.test(answers.microWords[address] ?? ""))
+    : alu
+      ? ALU_REPORT_KEYS.map(key => /^[01]{8}$/.test(edits[key] ?? ""))
+      : [true];
+  const flags = tableFlags.map(Number).join("");
 
   useEffect(() => {
     if (submitBlocked) return;
@@ -207,11 +208,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
       return;
     }
     if (action.type !== "reference") setBoardNotice("");
-    if (starting && cpu && !answers.prediction.trim()) {
-      setNeedsPrediction(true);
-      warnTimer("请先填写取指预测");
-      return;
-    }
+
     setMessage("");
     setDraft(current => {
       try {
@@ -229,7 +226,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
         return current;
       }
     });
-  }, [actions.length, answers.prediction, cpu, lab.id, run.circuit.powered, run.circuit.wires.length, probe]);
+  }, [actions.length, cpu, lab.id, run.circuit.powered, run.circuit.wires.length, probe]);
 
   function confirmBoardChange() {
     if (boardChange === "reset") {
@@ -385,7 +382,6 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
             }}
             locating={Boolean(guideFocus?.ids.length)} onLocate={() => setGuideFocus({ ids: guideFocus?.ids.length ? [] : guideSteps[guideIndex].targets })}
             onLocateDevice={locateDevice}
-            notice={needsPrediction && !answers.prediction.trim() ? "填写取指顺序预测后才能点 Start。" : ""}
             onJump={goToGuideSection}
             practiceAction={(progress.passed || practiceStarted) && <button className="ghost-button" type="button"
               onClick={() => changePracticeStage(false)}>{practiceStarted ? "返回独立练习" : "开始独立练习"}</button>} /></>}
@@ -417,21 +413,6 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
         <fieldset className="cl-course-fieldset cl-answers" disabled={busy}>
           <CourseLabWorksheet worksheet={worksheet} entries={edits} cpu={cpu} alu={alu}
             onEdit={values => changeAnswer(cpu ? "microWords" : "tableEntries", values)} />
-          {cpu && <>
-            {Object.entries(CPU_REPORT_EXPLANATIONS).map(([field, label]) => <label key={field}>{label}
-              <textarea maxLength={3000} rows={2} value={answers[field] ?? ""} onChange={event => changeAnswer(field, event.target.value)} />
-            </label>)}
-            <label>取指顺序预测<textarea ref={predictionField} maxLength={3000} value={answers.prediction} onChange={event => {
-              changeAnswer("prediction", event.target.value);
-              if (event.target.value.trim()) setNeedsPrediction(false);
-            }} /></label>
-          </>}
-          <PredictionReview steps={guideSteps} predictions={predictions} />
-          <label>{lab.id === "dsvlab-alu" ? "原理说明与减法手算" : cpu ? "原理说明（电路结构）" : "原理说明"}
-            <span className="cl-memory-prompt">{LESSONS[lab.id].reflection}</span>
-            <textarea maxLength={3000} rows={3} value={answers.principle} onChange={event => changeAnswer("principle", event.target.value)} />
-          </label>
-          <label>实验总结<textarea maxLength={3000} rows={3} value={answers.summary} onChange={event => changeAnswer("summary", event.target.value)} /></label>
         </fieldset>
           <CourseLabGuideDetails labId={lab.id} steps={guideSteps} datapath={lab.id === "dsvlab-datapath"} detailsRef={guideDetails} worksheet={worksheet}
             onLocateDevice={locateDevice} />
