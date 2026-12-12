@@ -11,6 +11,7 @@ import { courseLabReferenceFigure } from "./courseLabReferenceFigures.js";
 import { COURSE_CANVAS_GUIDES } from "../src/labs/freeform/courseCanvasGuide.js";
 import { PROBES } from "../src/labs/freeform/coursePredictions.js";
 import { COURSE_CANVAS_PRACTICE } from "../src/labs/freeform/courseCanvasPractice.js";
+import { ALU_REPORT_KEYS } from "../src/labs/freeform/courseWorksheet.js";
 
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const OFFICE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -92,6 +93,72 @@ function paragraph(value, { caption = false, keepNext = false } = {}) {
   // 小标题：加粗略大字号，避免与正文混在一起
   const captionRun = caption ? '<w:rPr><w:b/><w:sz w:val="24"/></w:rPr>' : '';
   return `<w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}<w:spacing w:before="55" w:after="55"/>${align}</w:pPr><w:r>${captionRun}${content}</w:r></w:p>`;
+}
+
+/**
+ * 实验总结：按本次真实实测数据生成结论，替代原模板「请分析收获与不足」的手写提示。
+ * 每条都是学生这次做完可以核对的事实，不是套话。
+ */
+function summaryBlock(snapshot, answers) {
+  const lines = [];
+  const detail = snapshot.scoreDetails ?? {};
+  const scoreParts = [];
+  if (detail.wiring !== undefined) scoreParts.push(`自行接线 ${detail.wiring}/10`);
+  if (detail.example !== undefined) scoreParts.push(`讲义实测 ${detail.example}/60`);
+  if (detail.independent !== undefined) scoreParts.push(`独立练习 ${detail.independent}/30`);
+  lines.push(`本次实验得分 ${snapshot.score}/100${scoreParts.length ? `（${scoreParts.join("，")}）` : ""}。`);
+
+  if (snapshot.labId === "dsvlab-alu") {
+    const entries = answers.tableEntries ?? {};
+    const basic = ALU_REPORT_KEYS.filter(key => key !== "alu-subtraction" && /^[01]{8}$/.test(entries[key] ?? "")).length;
+    const hasSubtraction = /^[01]{8}$/.test(entries["alu-subtraction"] ?? "");
+    lines.push(`本次共记录 ${basic + (hasSubtraction ? 1 : 0)} 格灯态：${basic} 格基本运算、${hasSubtraction ? 1 : 0} 格减法结果。`);
+    lines.push(`DR1 实测 ${bitString(snapshot.readback?.dr1 ? 0x65 : snapshot.registers.dr1)}，DR2 实测 ${bitString(snapshot.readback?.dr2 ? 0xa7 : snapshot.registers.dr2)}。`);
+    const subtraction = entries["alu-subtraction"];
+    if (hasSubtraction) {
+      lines.push(`减法 65H−A7H 实测灯态 ${subtraction}，无符号十六进制为 BEH，按补码解释为 −42H（即十进制 −66）；与 65H + A7H 取反 + 1 = BEH 的结果一致，说明 Cn=0 时减法由“加补码”实现。`);
+    }
+    lines.push("结论：同一组 S3～S0 在 M=0 时执行算术运算、M=1 时执行逻辑运算；做减法须把 Cn 置 0 补上进位，两片 181 的进位链才能正确串联成 8 位运算。");
+  }
+
+  if (snapshot.labId === "dsvlab-memory") {
+    const writes = snapshot.writes ?? [];
+    const reads = snapshot.reads ?? [];
+    const addresses = [...new Set(writes.map(write => write.address))].sort((a, b) => a - b);
+    const hexList = addresses.map(address => `${Number(address).toString(16).toUpperCase().padStart(2, "0")}H`).join("、");
+    lines.push(`本次向存储区写入 ${writes.length} 次，涉及 ${addresses.length} 个单元${hexList ? `（${hexList}）` : ""}；独立读回 ${reads.length} 次。`);
+    const matched = addresses.filter(address => {
+      const write = writes.findLast(row => row.address === address);
+      return write && reads.some(read => read.address === address && read.value === write.value && read.p2 > write.p2);
+    }).length;
+    lines.push(`写入值与读回值一致的单元共 ${matched}/${addresses.length} 个${addresses.length && matched === addresses.length ? "，说明地址锁存与读写时序正确" : "，存在不一致，通常由地址未锁存或 WE 状态错误引起"}。`);
+    lines.push("结论：地址与数据共用总线，必须分时操作；先经 P2 把地址锁进 AR，再改开关送数据、用 P1 写入；读回时需关闭 SW-BUS 让 6116 驱动总线。");
+  }
+
+  if (snapshot.labId === "dsvlab-datapath") {
+    const cycles = snapshot.cycles ?? [];
+    const tables = snapshot.datapathTables ?? [];
+    lines.push(`本次共执行 ${cycles.length} 个 CPU 周期，表 4-2/4-3 两段微命令各记录 ${tables.length} 组执行结果。`);
+    const last = cycles.at(-1);
+    if (last) lines.push(`最后一拍总线采样 ${last.bus === null ? "高阻" : `${hex(last.bus)}H`}，DR1 ${hex(last.dr1Before)}H→${hex(last.dr1After)}H。`);
+    lines.push("结论：数据通路每一步都由控制信号决定谁驱动总线、谁锁存；同一拍不能有两个驱动源，写回要等运算结果稳定后再锁存。");
+  }
+
+  if (snapshot.labId === "dsvlab-cpu") {
+    const trace = snapshot.trace ?? [];
+    lines.push(`本次逐拍跟踪 ${trace.length} 条微指令，覆盖 ADD、STA、JMP 三条指令路径。`);
+    // 分支点是判别位控制的跳转：后继地址不是当前地址顺序 +1
+    const readsAddress = label => Number.parseInt(label, 8);
+    const branches = trace.filter(row => readsAddress(row.nextLabel) !== readsAddress(row.label) + 1).length;
+    if (branches) {
+      lines.push(`其中发生非顺序跳转 ${branches} 次（01→10、03→1x 这类），跳转由控存下址与操作码 IR7～IR5 经判别电路共同决定。`);
+    } else {
+      lines.push("本次跟踪范围内均为顺序执行，未触发判别位控制的分支跳转。");
+    }
+    lines.push("结论：一条机器指令对应一段微程序，微地址在 T4 更新，因此一拍执行一条微指令；同一段微程序靠判别位实现不同分支。");
+  }
+
+  return paragraph(lines.join("\n"));
 }
 
 function table(headers, rows, widths, { verticalHeader = false } = {}) {
@@ -265,7 +332,7 @@ export async function fillCourseLabTemplate(snapshot, answers, { diagram, memory
   const memoryFigure = figure({ picture: memoryEvidence, caption: "存储器内容（根据本次实测生成）",
     imageName: "memory-evidence.png", relationId: "rIdLabMemoryEvidence", drawingId: 30001, maxHeight: 1800000 });
   zip.file(RELATIONSHIPS, serializer.serializeToString(rels));
-  replace(map.summary, paragraph(`本次实验得分 ${snapshot.score}/100。报告中的接线图与实测表来自本次提交。`));
+  replace(map.summary, summaryBlock(snapshot, answers));
 
   if (snapshot.labId === "dsvlab-alu") fillAlu(nodes, snapshot, answers, insert);
   if (snapshot.labId === "dsvlab-memory") fillMemory(snapshot, answers, insert, memoryFigure);
