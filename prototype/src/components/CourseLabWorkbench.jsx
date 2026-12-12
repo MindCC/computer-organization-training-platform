@@ -12,6 +12,7 @@ import { useQuestionObservation } from "./learning/useQuestionObservation.js";
 import { FreeformLab } from "./freeform/FreeformLab.jsx";
 import { LabPaneResize } from "./LabPaneResize.jsx";
 import { CourseLabGuide, CourseLabGuideDetails, CoursePracticeGuide, CourseWiringGuide, PredictionReview } from "./CourseLabGuide.jsx";
+import { ReferenceImagePanel } from "./freeform/ReferenceImagePanel.jsx";
 import { CourseLabWorksheet } from "./CourseLabWorksheet.jsx";
 import { COURSE_CANVAS_GUIDES } from "../labs/freeform/courseCanvasGuide.js";
 import { LESSONS, observePrediction } from "../labs/freeform/coursePredictions.js";
@@ -65,6 +66,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const [progressWarning, setProgressWarning] = useState(false);
   const [guideIndex, setGuideIndex] = useState(0);
   const [guideFocus, setGuideFocus] = useState(null);
+  const [focusDeviceIds, setFocusDeviceIds] = useState([]);
   const [needsPrediction, setNeedsPrediction] = useState(false);
   const [showExample, setShowExample] = useState(false);
   const [wiringHelp, setWiringHelp] = useState(false);
@@ -348,10 +350,13 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
       </header>
       <div className="cl-workarea" data-report-open={reportVisible} style={reportWidth ? { '--cl-report-width': `${reportWidth}px` } : undefined}>
         <div id="cl-lab-canvas" className="cl-freeform-workspace" ref={canvasWorkspace}>
+        {/* 画布选中器件时同步给讲义对照图 */}
+
         <FreeformLab height="max(560px, calc(100dvh - 175px))" canvasRun={run} onCanvasAction={act}
           onCanvasReset={() => { if (!inFlight.current) setBoardChange("reset"); }}
           guideFocus={guideFocus} timerFeedback={timerFeedback} boardNotice={boardNotice}
-          wiringHelp={wiringHelp} onWiringHelp={toggleWiringHelp} wiringPair={wiringPair} wiringFocus={wiringFocus} wrongWires={wiringGuide?.wrong} />
+          wiringHelp={wiringHelp} onWiringHelp={toggleWiringHelp} wiringPair={wiringPair} wiringFocus={wiringFocus} wrongWires={wiringGuide?.wrong}
+          onSelectDevice={id => setFocusDeviceIds(id ? [id] : [])} />
         </div>
         {reportVisible && <LabPaneResize label="调整步骤与报告栏宽度" controls="cl-report-pane"
           minWidth={255} maxShare={0.44} onResize={setReportWidth} />}
@@ -367,7 +372,8 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
           : practiceVisible ? <CoursePracticeGuide labId={lab.id} answers={practiceAnswers} error={practiceError}
             onChange={changes => changeAnswer(practiceKey, { ...practiceAnswers, ...changes })}
             onReviewExample={() => changePracticeStage(true)} onLocateDevice={locateDevice} onReport={() => goToGuideSection("report")} />
-          : <CourseLabGuide labId={lab.id} steps={guideSteps} index={guideIndex} observation={observation}
+          : <><ReferenceImagePanel labId={lab.id} focusIds={guideFocus?.ids?.length ? guideFocus.ids : focusDeviceIds} onPickDevice={id => { setFocusDeviceIds([id]); locateDevice([id]); }} />
+          <CourseLabGuide labId={lab.id} steps={guideSteps} index={guideIndex} observation={observation}
             predictions={predictions} run={run} progress={progress}
             onPredict={choice => setDraft(current => ({ ...current, predictions: { ...current.predictions,
               [probe]: choice == null ? undefined : { choice, traceOffset: current.run.trace.length } } }))}
@@ -381,7 +387,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
             notice={needsPrediction && !answers.prediction.trim() ? "填写取指顺序预测后才能点 Start。" : ""}
             onJump={goToGuideSection}
             practiceAction={(progress.passed || practiceStarted) && <button className="ghost-button" type="button"
-              onClick={() => changePracticeStage(false)}>{practiceStarted ? "返回独立练习" : "开始独立练习"}</button>} />}
+              onClick={() => changePracticeStage(false)}>{practiceStarted ? "返回独立练习" : "开始独立练习"}</button>} /></>}
         <div className="cl-report-start">
           <h3 ref={reportStart} tabIndex={-1}>本次实验报告</h3>
           <button className="ghost-button" type="button" onClick={wiringHelp ? toggleWiringHelp : showGuide}>

@@ -417,3 +417,17 @@
 .course-lab .alu-idle { color: #93a2b3; }
 .course-lab .alu-capture { padding: 2px 8px; font-size: 10px; border: 1px solid var(--line, #dce5eb); border-radius: 5px; background: #fff; cursor: pointer; }
 .course-lab .alu-capture:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ── 讲义对照图：把多思原图放进步骤栏，点器件时描出它在讲义里的位置 ── */
+.cl-reference { border: 1px solid #d7e2e4; border-radius: 12px; background: #f8fafb; margin-bottom: 12px; overflow: hidden; }
+.cl-reference > summary { cursor: pointer; padding: 10px 12px; font-size: 13px; font-weight: 600; color: #25485f; background: #eef4f6; }
+.cl-reference > summary::marker { color: #7b919c; }
+.cl-reference-canvas { padding: 10px; background: #fff; }
+.cl-reference-frame { position: relative; width: 100%; overflow: hidden; border-radius: 8px; background: #fff; }
+.cl-reference-frame img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.cl-reference-box { position: absolute; padding: 0; margin: 0; border: 1.5px dashed transparent; border-radius: 4px; background: transparent; cursor: pointer; transition: border-color 120ms ease, background 120ms ease; }
+.cl-reference-box:hover { border-color: #087b70; background: rgba(8, 123, 112, 0.08); }
+.cl-reference-box.is-active { border: 2px solid #d1495b; background: rgba(209, 73, 91, 0.12); }
+.cl-reference-box span { position: absolute; top: -1px; left: -1px; padding: 1px 5px; border-radius: 3px; background: #d1495b; color: #fff; font-size: 10px; font-weight: 700; line-height: 1.5; }
+.cl-reference-box:focus-visible { outline: 2px solid #087b70; outline-offset: 2px; }
+.cl-reference-note { margin: 8px 12px 12px; color: #52707c; font-size: 12px; line-height: 1.6; }

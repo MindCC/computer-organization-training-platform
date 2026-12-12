@@ -98,7 +98,7 @@ function levelText(level) {
 }
 
 function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircuitChange, storageKey = "freeform-lab", canvasRun, onCanvasAction, onCanvasReset, guideFocus, timerFeedback,
-  wiringHelp, onWiringHelp, wiringPair, wiringFocus, wrongWires, boardNotice }) {
+  wiringHelp, onWiringHelp, wiringPair, wiringFocus, wrongWires, boardNotice, onSelectDevice }) {
   const [practiceCircuit, setCircuit] = useState(() => initialCircuit ?? createCircuit());
   const [practiceResult, setResult] = useState(() => simulate(practiceCircuit));
   const circuit = canvasRun?.circuit ?? practiceCircuit;
@@ -635,12 +635,12 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
             connectionLineStyle={nextWireColor ? { stroke: WIRE_COLORS[nextWireColor], strokeWidth: 2.5 } : undefined}
             onEdgesChange={onEdgesChange}
             onEdgesDelete={onEdgesDelete}
-            onNodeClick={(event, node) => setSelectedId(node.id)}
+            onNodeClick={(event, node) => { setSelectedId(node.id); onSelectDevice?.(node.id); }}
             onNodeDragStart={memoryBoard ? () => setHoveredPin(null) : undefined}
             onNodeDragStop={onNodeDragStop}
             onNodesChange={onNodesChange}
             onNodesDelete={onNodesDelete}
-            onPaneClick={() => setSelectedId(null)}
+            onPaneClick={() => { setSelectedId(null); onSelectDevice?.(null); }}
             proOptions={{ hideAttribution: true }}
           >
             <Background color="#d6e0e9" gap={16} />
