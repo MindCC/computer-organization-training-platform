@@ -13,6 +13,7 @@ import { FreeformDeviceNode } from "./DeviceNode.jsx";
 import { MemoryDialog } from "./MemoryDialog.jsx";
 import { MemoryWire } from "./MemoryWire.jsx";
 import { PhysicalWire } from "./PhysicalWire.jsx";
+import { DeviceTourOverlay } from "./DeviceTourOverlay.jsx";
 import { addressLabel } from "../../labs/cpuLab.js";
 import { hex8 } from "../../labs/chips.js";
 import { memoryLane, memorySignal, MEMORY_WIRE_GROUPS } from "../../labs/freeform/memoryWiring.js";
@@ -107,6 +108,8 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
   const memoryBoard = canvasRun?.labId === "dsvlab-memory";
   const [positions, setPositions] = useState({});
   const [selectedId, setSelectedId] = useState(null);
+  const tourCanvasRef = useRef(null);
+  const tourLabId = canvasRun?.run?.labId ?? canvasRun?.labId ?? circuit.labId ?? null;
   const [selectedWires, setSelectedWires] = useState(() => new Set());
   const [nextWireColor, setNextWireColor] = useState("");
   const [wireGroup, setWireGroup] = useState("all");
@@ -605,6 +608,7 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
 
         <div
           className={`ff-canvas${memoryBoard ? " ff-canvas-memory" : ""}`}
+          ref={tourCanvasRef}
           onPointerMove={memoryBoard ? tracePointedPin : undefined}
           onPointerLeave={memoryBoard ? () => setHoveredPin(null) : undefined}
           onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }}
@@ -646,6 +650,7 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
             <Background color="#d6e0e9" gap={16} />
             <Controls showInteractive={false} />
           </ReactFlow>
+          {tourLabId ? <DeviceTourOverlay labId={tourLabId} containerRef={tourCanvasRef} onFinish={() => {}} /> : null}
         </div>
       </div>
 
