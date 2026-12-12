@@ -13,6 +13,7 @@ import { FreeformLab } from "./freeform/FreeformLab.jsx";
 import { LabPaneResize } from "./LabPaneResize.jsx";
 import { CourseLabGuide, CourseLabGuideDetails, CoursePracticeGuide, CourseWiringGuide, PredictionReview } from "./CourseLabGuide.jsx";
 import { ReferenceImagePanel } from "./freeform/ReferenceImagePanel.jsx";
+import { LabGoalPanel } from "./freeform/LabGoalPanel.jsx";
 import { CourseLabWorksheet } from "./CourseLabWorksheet.jsx";
 import { COURSE_CANVAS_GUIDES } from "../labs/freeform/courseCanvasGuide.js";
 import { LESSONS, observePrediction } from "../labs/freeform/coursePredictions.js";
@@ -372,7 +373,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
           : practiceVisible ? <CoursePracticeGuide labId={lab.id} answers={practiceAnswers} error={practiceError}
             onChange={changes => changeAnswer(practiceKey, { ...practiceAnswers, ...changes })}
             onReviewExample={() => changePracticeStage(true)} onLocateDevice={locateDevice} onReport={() => goToGuideSection("report")} />
-          : <><ReferenceImagePanel labId={lab.id} focusIds={guideFocus?.ids?.length ? guideFocus.ids : focusDeviceIds} onPickDevice={id => { setFocusDeviceIds([id]); locateDevice([id]); }} />
+          : <><LabGoalPanel labId={lab.id} /><ReferenceImagePanel labId={lab.id} focusIds={guideFocus?.ids?.length ? guideFocus.ids : focusDeviceIds} onPickDevice={id => { setFocusDeviceIds([id]); locateDevice([id]); }} />
           <CourseLabGuide labId={lab.id} steps={guideSteps} index={guideIndex} observation={observation}
             predictions={predictions} run={run} progress={progress}
             onPredict={choice => setDraft(current => ({ ...current, predictions: { ...current.predictions,

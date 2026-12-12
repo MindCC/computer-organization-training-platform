@@ -431,3 +431,14 @@
 .cl-reference-box span { position: absolute; top: -1px; left: -1px; padding: 1px 5px; border-radius: 3px; background: #d1495b; color: #fff; font-size: 10px; font-weight: 700; line-height: 1.5; }
 .cl-reference-box:focus-visible { outline: 2px solid #087b70; outline-offset: 2px; }
 .cl-reference-note { margin: 8px 12px 12px; color: #52707c; font-size: 12px; line-height: 1.6; }
+
+/* ── 实验目标常驻面板（步骤栏顶部） ── */
+.cl-goal-panel { border: 1px solid #d7e2e4; border-radius: 12px; background: #f8fafb; margin-bottom: 12px; overflow: hidden; }
+.cl-goal-panel > summary { cursor: pointer; padding: 10px 12px; font-size: 13px; font-weight: 600; color: #25485f; background: #eef4f6; }
+.cl-goal-panel > summary::marker { color: #7b919c; }
+.cl-goal-body { padding: 10px 12px 12px; }
+.cl-goal-body section { margin-bottom: 10px; }
+.cl-goal-label { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 999px; background: #e2efec; color: #086057; font-size: 11px; font-weight: 600; }
+.cl-goal-body ol { margin: 0; padding-left: 18px; color: #33505a; font-size: 12.5px; line-height: 1.7; }
+.cl-goal-body li { margin-bottom: 3px; }
+.cl-goal-pass { margin: 0; padding: 8px 10px; border-left: 3px solid #087b70; border-radius: 6px; background: #f0f7f5; color: #35585f; font-size: 12px; line-height: 1.6; }
