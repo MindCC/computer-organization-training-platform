@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from "react";
 import { datapathGuideTables, guideDeviceMentions } from "../labs/freeform/courseCanvasGuide.js";
 import { COURSE_CANVAS_PRACTICE } from "../labs/freeform/courseCanvasPractice.js";
 import { LESSONS, PROBES } from "../labs/freeform/coursePredictions.js";
-import { addressLabel } from "../labs/cpuLab.js";
+import { addressLabel, CONTROL_STORE, decodeControlWord } from "../labs/cpuLab.js";
 import { bitString } from "../labs/chips.js";
 
 function DeviceLink({ ids, onLocate, children }) {
@@ -78,6 +78,108 @@ const jumpLabels = {
   prediction: "填写取指顺序预测", report: "前往实验记录",
 };
 
+function predictionAddresses(value) {
+  return value.trim().split(/[\s→,，、>\-]+/).filter(Boolean);
+}
+
+function FetchLookup({ address, onSelect, step }) {
+  const word = decodeControlWord(CONTROL_STORE[parseInt(address, 8)]);
+  const bits = bitString(word.microAddress, 4);
+  const low = word.branch ? "000" : bits.slice(1);
+  const sources = word.branch ? ["IR7", "IR6", "IR5"] : ["Q2", "Q1", "Q0"];
+  const weights = [4, 2, 1];
+  return <div className="cl-fetch-lookup">
+    <strong>{step} · 从 {address} 出发，下一拍去哪？</strong>
+    <div className="cl-fetch-bits">
+      <label>查微地址
+        <select value={address} onChange={event => onSelect(event.target.value)}>
+          {CONTROL_STORE.map((_, index) => <option key={index}>{addressLabel(index)}</option>)}
+        </select>
+      </label>
+      <output>该行 Q4={word.p1}　Q3～Q0={bits}</output>
+    </div>
+    <p>{word.branch
+      ? "Q4 亮，走分支。第一位仍看 Q3，第二位改看三个指令开关。本题 IR7～IR5 保持 000。"
+      : "Q4 灭，直接看 Q3～Q0。亮记 1，灭记 0。"}</p>
+    <table className="cl-fetch-place" aria-label="下一地址的两位八进制数">
+      <thead><tr><th>第一位照写</th><th colSpan={3}>第二位只加值为 1 的列</th></tr></thead>
+      <tbody><tr>
+        <td>Q3 <b>{bits[0]}</b></td>
+        {sources.map((label, i) => <td key={label} className={low[i] === "1" ? "is-on" : ""}>
+          {label} <b>{low[i]}</b>
+        </td>)}
+      </tr><tr>
+        <td>写 {bits[0]}</td>
+        {weights.map((weight, i) => <td key={weight} className={low[i] === "1" ? "is-on" : ""}>
+          {low[i] === "1" ? "加 " + weight : "不加 " + weight}
+        </td>)}
+      </tr></tbody>
+    </table>
+    <p>第一位是 <b>{bits[0]}</b>，第二位是 <b>{weights.map((w, i) => w * Number(low[i])).join(" + ")} = ？</b></p>
+    {address === "01" && <details><summary>展开看 01 这一拍怎么算</summary>
+      <p>0010 拆成 0 和 010。左边的 0 照写。右边只有中间的 Q1 亮，所以只加 2。把 0 和 2 并排写成 02，在 01 后面空一格写 02。下一拍就查 02。</p>
+    </details>}
+  </div>;
+}
+
+export function FetchPrediction({ fieldRef, value, onChange, onVerify, onLocateDevice }) {
+  const [manual, setManual] = useState(null);
+  const entries = predictionAddresses(value);
+  const invalid = entries.findIndex(item => !/^[01][0-7]$/.test(item) || parseInt(item, 8) >= CONTROL_STORE.length);
+  const count = entries.length;
+  const complete = count === 6 && invalid < 0;
+  const partial = invalid >= 0 && invalid === count - 1 && /^[01]$/.test(entries[invalid]);
+  const written = partial ? count - 1 : count;
+  const current = written >= 2 ? entries[written - 1] : "01";
+  const address = manual ?? current;
+  const example = <>
+    <p>微地址就是控存的行号。解除清零后，每点一次 Start 走一拍。<b>先别点</b>，先算它会跳到哪一行。</p>
+    <p>看 <DeviceLink ids={["LED4", "LED3", "LED2", "LED1", "LED0"]} onLocate={onLocateDevice}>画布上的 Q4～Q0</DeviceLink>。Q4 灭，按 Q3、Q2、Q1、Q0 的顺序读出 0001。拆成 <b className="cl-fetch-group">0 | 001</b>，左边照写 0，右边只有 Q0 亮，记 1。所以 <b>00→01</b>。</p>
+  </>;
+  return <section className="cl-fetch" aria-label="取指推演">
+    {written < 2 ? <>
+      <strong>第一拍示范</strong>
+      {example}
+      <p><b>先输入 00 01</b>，中间空一格。查表不会改变画布。</p>
+    </> : <details><summary>回看第一拍示范</summary>{example}</details>}
+    {written >= 2 && !complete && <p><b>查表不会改变画布。</b>画布停在 00 时，按下表这一行推算。共写 6 个两位八进制地址，重复也写。</p>}
+    {invalid >= 0 && !partial ? <p role="status">第 {invalid + 1} 个地址要写两位。可查的行号是 00～07、10～16，地址之间用空格或箭头隔开。</p>
+      : count > 6 ? <p role="status">只预测 5 拍，连起点一共写 6 个地址。</p>
+      : complete ? <p role="status">已写完 5 拍。点「回到画布验证」，按步骤解除清零，再逐拍对照。</p>
+      : <FetchLookup address={address} onSelect={setManual}
+          step={address !== current ? "手动查表" : "第 " + Math.max(2, written) + " 拍"} />}
+    <label htmlFor="fetch-prediction">取指顺序预测</label>
+    <input id="fetch-prediction" ref={fieldRef} maxLength={24} value={value} onChange={event => {
+      setManual(null);
+      onChange(event.target.value);
+    }} placeholder="00 01 …" aria-describedby="fetch-next" />
+    <p id="fetch-next">{complete ? "验证时请保留你的预测。" : "空一格写两位，自动查表。写齐 6 个地址才能逐拍对照。"}</p>
+    <div className="cl-fetch-finish">
+      <span>已写 {written}/6 个地址（含起点）</span>
+      <button type="button" className="ghost-button" disabled={!value.trim()} onClick={onVerify}>回到画布验证</button>
+    </div>
+  </section>;
+}
+
+function FetchComparison({ prediction, run }) {
+  const start = run.trace.findLastIndex(row => row.label === "00");
+  // 清零不会删除报告中的历史记录。解除清零后，等寄存器离开 00 再对照新一轮。
+  const atStart = run.result.pinValue("SWMR", 0) === 0 || run.result.byteValue("U_uAR", "Q", 4) === 0;
+  const observed = start < 0 || atStart ? [] : run.trace.slice(start, start + 5);
+  const addresses = ["00", ...observed.map(row => row.nextLabel)];
+  const expected = predictionAddresses(prediction);
+  const comparable = expected.length === 6 && expected.every(item => /^[01][0-7]$/.test(item));
+  const difference = comparable && observed.length ? addresses.findIndex((label, i) => label !== expected[i]) : -1;
+  return <div className="cl-fetch-comparison">
+    <p>我的预测　{prediction}</p>
+    <p>实测 {observed.length}/5 拍　{observed.length ? addresses.join("→") : "等待第 1 拍"}</p>
+    {!comparable && <p>用空格或箭头分隔 6 个两位八进制地址，就能逐拍对比。</p>}
+    {difference === 0 && <p>清零后的起点是 00，第一拍从这里出发。</p>}
+    {difference > 0 && <p>第 {difference} 拍首次不同。你预测到 {expected[difference]}，实际到 {addresses[difference]}。回查 {addresses[difference - 1]} 的 Q4 和地址位。</p>}
+    {comparable && difference < 0 && observed.length === 5 && <p>5 拍都与预测一致。</p>}
+  </div>;
+}
+
 function Prediction({ id, trial, onPredict, run, progress }) {
   const probe = PROBES[id];
   const observed = trial?.observed;
@@ -113,7 +215,7 @@ export function PredictionReview({ steps, predictions }) {
   if (!verified.length) return null;
   return <details className="cl-lesson-plan">
     <summary>回看我的预测和实测（{verified.length}）</summary>
-    <p>挑一组写进实验总结。你原先怎么想？哪盏灯或哪一拍支持你现在的判断？</p>
+    <p>对照预测和实测。想一想哪盏灯或哪一拍支持你的判断。</p>
     {verified.map(({ probe }) => {
       const { choice, observed } = predictions[probe];
       const { question, choices } = PROBES[probe];
@@ -133,7 +235,7 @@ function LessonPlan({ labId, steps, predictions, onSelect }) {
     <summary>90 分钟课堂安排{trials.length > 0 && ` · 已验证 ${verified}/${trials.length}`}</summary>
     <ol>{lesson.plan.map(([minutes, text]) => <li key={text}><strong>{minutes} 分钟</strong>　{text}</li>)}</ol>
     <p><strong>加做对照实验</strong>　{lesson.challenge}</p>
-    {trials.length > 0 && <p>点题目回看。选一项预测，在实验总结里用实测结果解释原因。</p>}
+    {trials.length > 0 && <p>点题目回看，在画布上对照本题对应的灯或节拍记录。</p>}
     {trials.map(step => {
       const trial = predictions?.[step.probe];
       const state = !trial ? "待预测" : !trial.observed ? "待验证" :
@@ -145,7 +247,7 @@ function LessonPlan({ labId, steps, predictions, onSelect }) {
 }
 
 export function CourseLabGuide({ labId, steps, index, onSelect, locating, onLocate, onLocateDevice, onJump, notice, practiceAction,
-  observation, predictions, onPredict, run, progress }) {
+  observation, predictions, onPredict, run, progress, fetchPrediction }) {
   const step = steps[index];
   const locate = step.targets?.length > 0 && <button className="ghost-button" type="button" aria-pressed={locating} onClick={onLocate}>
     {locating ? "恢复全图" : "定位本步元件"}
@@ -156,6 +258,7 @@ export function CourseLabGuide({ labId, steps, index, onSelect, locating, onLoca
       <LessonPlan key={index} labId={labId} steps={steps} predictions={predictions} onSelect={onSelect} />
       <h3>{step.title}</h3>
       <StepText step={step} labId={labId} onLocateDevice={onLocateDevice} guided />
+      {step.probe === "fetch" && fetchPrediction.trim() && <FetchComparison prediction={fetchPrediction} run={run} />}
       {step.probe && <Prediction id={step.probe} trial={predictions?.[step.probe]} onPredict={onPredict} run={run} progress={progress} />}
       {observation && <MemoryComparison key={step.experiment + observation.pulse} stage={step.experiment} observation={observation} onLocateDevice={onLocateDevice} />}
       {!step.experiment && locate}
@@ -211,8 +314,8 @@ export function CourseWiringGuide({ pair, sections = [], missing, connected, tot
 
 export function CoursePracticeGuide({ labId, answers, error, onChange, onReviewExample, onLocateDevice, onReport }) {
   const task = COURSE_CANVAS_PRACTICE[labId];
-  const { bits, hintLevel, checked, explanation, diagnosis } = answers;
-  const completed = checked && !error;
+  const { bits, hintLevel, checked, diagnosis } = answers;
+  const completed = checked && !error && Boolean(diagnosis);
   return (
     <aside className="cl-canvas-guide cl-memory-practice" aria-label="独立练习" tabIndex={-1}>
       <div className="cl-guide-heading"><strong>独立练习</strong><span>{completed ? "实测已核对" : "示例已完成"}</span></div>
@@ -232,12 +335,9 @@ export function CoursePracticeGuide({ labId, answers, error, onChange, onReviewE
             onChange={() => onChange({ diagnosis: id })} />{label}
         </label>)}
       </fieldset>
-      <label>{labId === "dsvlab-memory" ? "读回操作说明（选填）" : "操作说明（选填）"}
-        <textarea rows={2} maxLength={300} value={explanation}
-          onChange={event => onChange({ explanation: event.target.value, checked: false })} />
-      </label>
       {checked && <p className={`cl-memory-result${completed ? " ok" : ""}`} role="status">
-        {error || (labId === "dsvlab-memory" ? "已核对写入、重新选址和读回。故障判断题在提交时计分。" : "已核对独立操作和实测结果。故障判断题在提交时计分。")}
+        {error || (!diagnosis ? "实测已核对。还没选故障判断，直接提交会少得 5 分。" :
+          labId === "dsvlab-memory" ? "已核对写入、重新选址和读回。故障判断题在提交时计分。" : "已核对独立操作和实测结果。故障判断题在提交时计分。")}
       </p>}
       <div className="cl-guide-nav">
         <button className="primary-button" type="button" onClick={() => onChange({ checked: true })}>核对独立练习</button>
@@ -271,7 +371,7 @@ function DatapathGuideTables({ onLocateDevice, worksheet }) {
       </div>
       <div className="cl-table-wrap" data-guide-table="cycles">
         <table>
-          <caption>表 4-2、4-3 逐拍设置</caption>
+          <caption>表 4-2 加法示例与表 4-3 减法实测</caption>
           <thead><tr><th scope="col">表／拍</th><th scope="col">操作</th><th scope="col">SW7～SW0</th>
             {connections.map(row => <th key={row.key} scope="col" title={row.switchName}>
               <DeviceLink ids={[row.switchId]} onLocate={onLocateDevice}>{row.signal}</DeviceLink>
@@ -279,7 +379,8 @@ function DatapathGuideTables({ onLocateDevice, worksheet }) {
             <th scope="col">实测总线</th></tr></thead>
           <tbody>{cycles.map((row, index) => <tr key={`${row.table}:${row.step}`}>
             <th scope="row">{row.table}／{row.step}</th><td>{row.action}</td><td>{row.data || "无需拨数据位"}</td>
-            {[...row.switches].map((value, index) => <td key={connections[index].key}>{value}</td>)}
+            {[...(row.table === "4-2" ? row.switches : worksheet.rows[index][1].value || "—".repeat(connections.length))]
+              .map((value, bit) => <td key={connections[bit].key}>{value}</td>)}
             <td>{worksheet.rows[index][2]}</td>
           </tr>)}</tbody>
         </table>

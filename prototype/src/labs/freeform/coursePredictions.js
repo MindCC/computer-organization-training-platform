@@ -1,6 +1,6 @@
 import { bitString, hex8 } from "../chips.js";
-import { decodeControlWord, EXPECTED_BRANCHES } from "../cpuLab.js";
-import { DATAPATH_ANSWER_KEY, encodeMicro } from "../datapathLab.js";
+import { decodeControlWord, EXPECTED_BRANCHES, matchesCpuBranch } from "../cpuLab.js";
+import { DATAPATH_ANSWER_KEY, matchesDatapathControls } from "../datapathLab.js";
 import { courseCanvasProgress, readBits } from "./courseCanvas.js";
 
 export const LESSONS = {
@@ -15,7 +15,7 @@ export const LESSONS = {
     reflection: "用刚才的灯态举例说明，同一排开关怎样先送地址再送数据？读回时，谁在驱动数据灯？",
   },
   "dsvlab-datapath": {
-    plan: [[15, "补接 13 根控制线，区分送数和锁存开关"], [20, "先写出表 4-2 每拍的来源与去向，再验证前三拍"], [15, "手算加法，对照拍前采样与拍后灯态"], [25, "设计表 4-3、验证写回并完成独立练习"], [15, "复现一次漏锁存，整理时序与报告"]],
+    plan: [[15, "为 13 个控制开关补接 19 根线，区分送数和锁存开关"], [20, "先写出表 4-2 每拍的来源与去向，再验证前三拍"], [15, "手算加法，对照拍前采样与拍后灯态"], [25, "设计表 4-3、验证写回并完成独立练习"], [15, "复现一次漏锁存，整理时序与报告"]],
     challenge: "完成表 4-3 后按表 4-2 第 1 拍设置，唯独让 LDDR1=0。点 Start 比较总线和 DR1。只改 LDDR1=1 再点一次，找出两次的差异。",
     reflection: "选一拍写清谁驱动总线、谁接收、哪个信号允许锁存。用拍前和拍后读数说明采样时机。",
   },
@@ -102,7 +102,7 @@ const rows = { address: DATAPATH_ANSWER_KEY.table42[1], operand: DATAPATH_ANSWER
   sum: DATAPATH_ANSWER_KEY.table42[3], writeback: DATAPATH_ANSWER_KEY.table43[3] };
 
 function observeCycle(id, cycle, result) {
-  if (cycle.word !== encodeMicro(rows[id].micro)) return;
+  if (!matchesDatapathControls(cycle.word, rows[id].micro)) return;
   const c = cycle;
   if (id === "address" && c.dr1Before === 3 && c.bus === 2)
     return `总线 ${hex(c.bus)}，AR ${hex(c.arAfter)}，DR1 ${hex(c.dr1After)}。`;
@@ -122,10 +122,8 @@ export function observePrediction(id, before, after, action, traceOffset) {
   if (probe.path) {
     if (after.trace.length <= before.trace.length) return;
     const start = after.trace.length - probe.path.length;
-    if (start < traceOffset) return;
+    if (start < traceOffset || !matchesCpuBranch(after.trace, start, probe.opcode, probe.path)) return;
     const steps = after.trace.slice(start);
-    if (!steps.every((step, index) => step.label === (index ? probe.path[index - 1] : "03") &&
-      step.nextLabel === probe.path[index] && step.opcode === probe.opcode)) return;
     const write = steps.find(step => decodeControlWord(step.word).ramWrite);
     return `03→${steps.map(step => step.nextLabel).join("→")}，共 ${steps.length} 拍。${write ? "写信号出现在 " + write.label + "。" : ""}`;
   }

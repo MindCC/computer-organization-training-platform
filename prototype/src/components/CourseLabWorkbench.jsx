@@ -11,12 +11,12 @@ import { createRandomId } from "../shared/randomId.js";
 import { useQuestionObservation } from "./learning/useQuestionObservation.js";
 import { FreeformLab } from "./freeform/FreeformLab.jsx";
 import { LabPaneResize } from "./LabPaneResize.jsx";
-import { CourseLabGuide, CourseLabGuideDetails, CoursePracticeGuide, CourseWiringGuide } from "./CourseLabGuide.jsx";
+import { CourseLabGuide, CourseLabGuideDetails, CoursePracticeGuide, CourseWiringGuide, FetchPrediction, PredictionReview } from "./CourseLabGuide.jsx";
 import { ReferenceImagePanel } from "./freeform/ReferenceImagePanel.jsx";
 import { LabGoalPanel } from "./freeform/LabGoalPanel.jsx";
 import { CourseLabWorksheet } from "./CourseLabWorksheet.jsx";
 import { COURSE_CANVAS_GUIDES } from "../labs/freeform/courseCanvasGuide.js";
-import { LESSONS, observePrediction } from "../labs/freeform/coursePredictions.js";
+import { observePrediction } from "../labs/freeform/coursePredictions.js";
 import { ALU_REPORT_KEYS, courseWorksheet, mismatchedWorksheetCells } from "../labs/freeform/courseWorksheet.js";
 import { coursePracticeError, courseWiringPoints, EMPTY_PRACTICE } from "../labs/freeform/courseCanvasPractice.js";
 import "./courseLab.css";
@@ -24,9 +24,9 @@ import "./freeform/freeform.css";
 
 const emptyAnswers = () => ({ microWords: {}, tableEntries: {} });
 const boardConfirmations = {
-  reference: { title: "载入示例接线？", text: "会替换当前接线并清除本次实测，接线分直接扣掉 10 分（满分 10 分全部不计）。已填写的报告文字会保留。", accept: "载入示例接线" },
-  "clear-wires": { title: "清空导线，自己接线？", text: "会清除本次实测。元件位置和已填写的报告文字会保留。数据通路会保留题目自带的预接线。", accept: "清空并开始接线" },
-  reset: { title: "重置实验？", text: "画布回到初始状态，本次实测会清除。已填写的报告文字会保留。", accept: "重置画布" },
+  reference: { title: "载入示例接线？", text: "会替换接线并清除实测。使用示例扣 10 分。清空后自行接齐并重新实测可恢复接线分。", accept: "载入示例接线" },
+  "clear-wires": { title: "清空导线，自己接线？", text: "会清除实测并保留元件位置。数据通路会保留题目预接线。", accept: "清空并开始接线" },
+  reset: { title: "重置实验？", text: "画布回到初始状态，本次实测会清除。", accept: "重置画布" },
 };
 
 function loadDraft(key, labId) {
@@ -48,10 +48,13 @@ function timerResult(before, after) {
     return { text: `µA ${step.label} → ${step.nextLabel}`, recorded: true };
   }
   if (after.result.conflicts.length) return { text: "总线冲突，未记录" };
+  if (after.labId === "dsvlab-cpu" && after.result.pinValue("SWCE", 0) === 1) {
+    return { text: "先把 CE/OE 拨到 0" };
+  }
   if (after.labId === "dsvlab-cpu" && after.result.pinValue("SWMR", 0) === 0) {
     return { text: "先把 CLR 拨到 1" };
   }
-  return { text: "本次未记录" };
+  return { text: "未记录，请检查引脚连通和接线" };
 }
 
 export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, onSubmit }) {
@@ -78,6 +81,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const canvasWorkspace = useRef(null);
   const reportSection = useRef(null);
   const reportStart = useRef(null);
+  const predictionField = useRef(null);
   const completionDialog = useRef(null);
   const boardDialog = useRef(null);
   const submitButton = useRef(null);
@@ -96,6 +100,10 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const practiceVisible = practiceStarted && !showExample;
   const practiceAnswers = answers[practiceKey] ?? EMPTY_PRACTICE;
   const practiceError = practiceStarted && practiceAnswers.checked ? coursePracticeError(run, practiceAnswers) : "";
+  const practiceReminder = !practiceStarted ? "还没开始独立练习，直接提交将失去这 30 分。" :
+    !practiceAnswers.bits ? "独立练习还没填写实测结果。" :
+    !practiceAnswers.diagnosis ? "独立练习还没选故障判断，这一项占 5 分。" :
+    !practiceAnswers.checked ? "独立练习已填写，建议先核对实测。" : practiceError;
   const guideSteps = COURSE_CANVAS_GUIDES[lab.id];
   const progress = useMemo(() => courseCanvasProgress(run), [run]);
   const experiment = guideSteps[guideIndex].experiment;
@@ -109,13 +117,13 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const worksheet = useMemo(() => courseWorksheet(lab.id, evidence), [lab.id, evidence]);
   const edits = cpu ? answers.microWords : answers.tableEntries;
   const mismatches = mismatchedWorksheetCells(worksheet, edits);
-  const downloadLabel = report?.filename.endsWith(".pdf") ? "下载 PDF 报告" : "下载原报告";
+  const downloadLabel = report?.filename.endsWith(".pdf") ? "下载 PDF 报告" : "下载 Word 报告";
   // 主观题已移除：必填项只保留客观表格
   const tableFlags = cpu
     ? CPU_REPORT_ROWS.map(address => /^[01]{24}$/.test(answers.microWords[address] ?? ""))
     : alu
       ? ALU_REPORT_KEYS.map(key => /^[01]{8}$/.test(edits[key] ?? ""))
-      : [true];
+      : [progress.passed];
   const flags = tableFlags.map(Number).join("");
 
   useEffect(() => {
@@ -188,6 +196,8 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
         return;
       }
       setWiringHelp(false);
+      setShowExample(false);
+      if (practiceStarted) setGuideIndex(0);
       setGuideFocus({ ids: [] });
       setBoardNotice("示例接线已载入。检查引脚连通数，再合上总电源。");
     }
@@ -197,6 +207,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
         return;
       }
       setGuideIndex(0);
+      setShowExample(false);
       setGuideFocus(null);
       setWiringHelp(true);
       setWiringSelection(null);
@@ -215,7 +226,8 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
         const next = applyCourseCanvasAction(current.run, action);
         const feedback = starting ? { ...timerResult(current.run, next), sequence: (current.timerFeedback?.sequence ?? 0) + 1 } : null;
         let trials = current.predictions;
-        if (action.type === "reference" || action.type === "clear-wires") trials = undefined;
+        if (action.type === "reference" || action.type === "clear-wires" ||
+            (current.run.wiringSource === "reference" && next.wiringSource === "manual")) trials = undefined;
         const trial = probe && trials?.[probe];
         if (trial && !trial.observed) {
           const observed = observePrediction(probe, current.run, next, action, trial.traceOffset);
@@ -226,12 +238,16 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
         return current;
       }
     });
-  }, [actions.length, cpu, lab.id, run.circuit.powered, run.circuit.wires.length, probe]);
+  }, [actions.length, lab.id, run.circuit.powered, run.circuit.wires.length, probe, practiceStarted]);
 
   function confirmBoardChange() {
     if (boardChange === "reset") {
       setDraft(current => ({ ...current, run: createCourseCanvas(lab.id), predictions: undefined, requestId: null, timerFeedback: null }));
       setGuideIndex(0);
+      setGuideFocus(null);
+      setShowExample(false);
+      setWiringHelp(false);
+      if (reportVisible) requestAnimationFrame(showGuide);
       setWiringSelection(null);
       setBoardNotice("");
       setMessage("");
@@ -272,6 +288,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
       changeAnswer(practiceKey, EMPTY_PRACTICE);
     }
     setShowExample(reviewExample);
+    setWiringHelp(false);
     if (guideFocus?.ids.length) setGuideFocus({ ids: [] });
     requestAnimationFrame(showGuide);
   }
@@ -281,8 +298,10 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
     requestAnimationFrame(() => {
       const scroll = reportSection.current.querySelector(".cl-report-scroll");
       if (section === "prediction") {
-        predictionField.current?.focus({ preventScroll: true });
-        scroll.scrollTop = predictionField.current?.offsetTop - 30;
+        if (!predictionField.current) return;
+        predictionField.current.focus({ preventScroll: true });
+        const sectionTop = predictionField.current.closest(".cl-fetch").getBoundingClientRect().top;
+        scroll.scrollTop += sectionTop - scroll.getBoundingClientRect().top - 8;
         return;
       }
       if (section === "report") {
@@ -307,10 +326,11 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
     try {
       const { captureCourseCanvas } = await import("./freeform/captureCourseCanvas.js");
       const boardImage = await captureCourseCanvas(canvasWorkspace.current, run.circuit);
-      const { [practiceKey]: practice, ...reportAnswers } = answers;
+      const practice = answers[practiceKey];
+      const reportAnswers = { microWords: answers.microWords, tableEntries: answers.tableEntries };
       if (practiceStarted && practice) {
-        const { bits, explanation, hintLevel, diagnosis } = practice;
-        reportAnswers[practiceKey] = { bits, explanation, hintLevel, diagnosis };
+        const { bits, hintLevel, diagnosis } = practice;
+        reportAnswers[practiceKey] = { bits, hintLevel, diagnosis };
       }
       const saved = await api.saveCourseLabReport({ surface: "canvas", labId: lab.id, actions, answers: reportAnswers, submissionId, boardImage, activeMs });
       setReport(saved.report);
@@ -372,7 +392,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
             onReviewExample={() => changePracticeStage(true)} onLocateDevice={locateDevice} onReport={() => goToGuideSection("report")} />
           : <><LabGoalPanel labId={lab.id} /><ReferenceImagePanel labId={lab.id} focusIds={guideFocus?.ids?.length ? guideFocus.ids : focusDeviceIds} onPickDevice={id => { setFocusDeviceIds([id]); locateDevice([id]); }} />
           <CourseLabGuide labId={lab.id} steps={guideSteps} index={guideIndex} observation={observation}
-            predictions={predictions} run={run} progress={progress}
+            predictions={predictions} run={run} progress={progress} fetchPrediction={answers.prediction ?? ""}
             onPredict={choice => setDraft(current => ({ ...current, predictions: { ...current.predictions,
               [probe]: choice == null ? undefined : { choice, traceOffset: current.run.trace.length } } }))}
             onSelect={index => {
@@ -411,8 +431,18 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
           </table>}
         </div>
         <fieldset className="cl-course-fieldset cl-answers" disabled={busy}>
+          {cpu && <FetchPrediction fieldRef={predictionField} value={answers.prediction ?? ""} onLocateDevice={locateDevice}
+            onChange={value => changeAnswer("prediction", value)}
+            onVerify={() => {
+              setWiringHelp(false);
+              setShowExample(true);
+              setGuideIndex(guideSteps.findIndex(step => step.probe === "fetch"));
+              if (guideFocus?.ids.length) setGuideFocus({ ids: [] });
+              requestAnimationFrame(showGuide);
+            }} />}
           <CourseLabWorksheet worksheet={worksheet} entries={edits} cpu={cpu} alu={alu}
             onEdit={values => changeAnswer(cpu ? "microWords" : "tableEntries", values)} />
+          <PredictionReview steps={guideSteps} predictions={predictions} />
         </fieldset>
           <CourseLabGuideDetails labId={lab.id} steps={guideSteps} datapath={lab.id === "dsvlab-datapath"} detailsRef={guideDetails} worksheet={worksheet}
             onLocateDevice={locateDevice} />
@@ -423,11 +453,16 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
             {studentContext.classes.length ? "账号有多个授课班级，请联系老师确认后提交。" : "请联系老师将账号加入授课班级。"}
           </p>}
           {progressWarning && <p role="status">班级进度正在重新同步。</p>}
+          {progress.passed && practiceReminder && <p className="cl-practice-reminder">
+            {practiceReminder} {!practiceVisible && <button className="cl-guide-full" type="button" onClick={() => changePracticeStage(false)}>
+              {practiceStarted ? "继续独立题" : "去做独立题"}
+            </button>}
+          </p>}
           {mismatches.length > 0 && <p role="status">{mismatches[0].label}与实测不一致，请核对标红的格子。</p>}
           {message && <p role="status">{message}</p>}
           <div className="cl-actions">
             <button ref={submitButton} className="primary-button" disabled={submitBlocked || busy || !progress.passed || !submissionClass || flags.includes("0") || mismatches.length > 0} onClick={submit} type="button">
-              {busy ? "正在生成 PDF" : "提交并导出 PDF"}
+              {busy ? "正在生成 Word" : "提交并导出 Word"}
             </button>
             {report && <a className="ghost-button" href={report.downloadUrl} download>{downloadLabel}</a>}
           </div>
@@ -446,7 +481,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
       {showCompletion && <dialog ref={completionDialog} className="cl-completion-dialog" aria-labelledby="cl-completion-title"
         onClose={() => { setShowCompletion(false); submitButton.current?.focus(); }}>
         <h2 id="cl-completion-title">实验提交成功</h2>
-        <p>实验报告已存档。</p>
+        <p>实验报告已存档。{report.passed ? "本次成绩已通过。" : "本次成绩未通过，请核对实测和作答后重新提交。"}</p>
         <dl>
           <div><dt>学号</dt><dd>{studentContext.studentNo}</dd></div>
           <div><dt>姓名</dt><dd>{studentContext.displayName}</dd></div>

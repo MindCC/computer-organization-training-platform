@@ -1,7 +1,7 @@
 import { hex8, ls181Pair } from "../chips.js";
 import { courseLabOf } from "../labCatalog.js";
 import { addressLabel, cpuLabProgress, MICRO_OP_TEXT } from "../cpuLab.js";
-import { DATAPATH_ANSWER_KEY, MICRO_FIELDS } from "../datapathLab.js";
+import { DATAPATH_ANSWER_KEY, encodeMicro, matchesDatapathControls, MICRO_FIELDS } from "../datapathLab.js";
 import {
   addWire, blueprintOf, buildNets, clockStep, firePulse, moveComponent, normalizeWireColor, readCell, removeWire, setWireColor,
   runTimerCycle, simulate, toggleSwitch,
@@ -182,7 +182,6 @@ function measureMemory(run, next, edges) {
 
 const reg = (circuit, id) => circuit.components.find(item => item.id === id)?.state.q;
 const ramCells = circuit => circuit.components.find(item => item.id === "RAM1")?.state.cells;
-const microWord = micro => MICRO_FIELDS.reduce((word, field) => word | (micro[field.key] << field.bit), 0);
 const readMicro = result => Object.fromEntries(MICRO_FIELDS.map(({ key }) => [key, switchValue(result, DATAPATH_CONTROL_SWITCHES[key])]));
 
 function measureDatapath(run, next) {
@@ -193,7 +192,7 @@ function measureDatapath(run, next) {
   const ramWrite = ramCells(circuit) !== ramCells(run.circuit);
   const busFrom = micro.swBus === 0 ? "SW" : micro.aluBus === 0 ? "ALU" : micro.ce === 0 && micro.we === 0 ? "RAM6116" : "高阻";
   const cycle = {
-    index: run.cycles.length + 1, word: microWord(micro), micro, bus, busFrom,
+    index: run.cycles.length + 1, word: encodeMicro(micro), micro, bus, busFrom,
     arBefore, arAfter: reg(circuit, "AR"),
     dr1Before: reg(run.circuit, "DR1"), dr1After: reg(circuit, "DR1"),
     dr2Before: reg(run.circuit, "DR2"), dr2After: reg(circuit, "DR2"),
@@ -227,12 +226,13 @@ export function applyCourseCanvasAction(run, input) {
     const reference = createCourseCanvas(run.labId, { reference: true });
     return { ...reference, actions: [action], history: ["载入讲义参考接线，电源关闭。"] };
   }
-  if (type === "clear-wires") {
+  function resetWiring(history) {
     const reset = createCourseCanvas(run.labId);
     const positions = new Map(before.components.map(({ id, x, y }) => [id, { x, y }]));
     const circuit = { ...reset.circuit, components: reset.circuit.components.map(device => ({ ...device, ...positions.get(device.id) })) };
-    return { ...reset, circuit, result: simulate(circuit), actions: [...run.actions, action], history: ["清空导线，开始自行接线。"] };
+    return { ...reset, circuit, result: simulate(circuit), actions: [...run.actions, action], history: [history] };
   }
+  if (type === "clear-wires") return resetWiring("清空导线，开始自行接线。");
   if (type === "start-memory-practice" || type === "start-independent-practice") {
     if ((type === "start-memory-practice" && run.labId !== "dsvlab-memory") || run.practiceStart || !courseCanvasProgress(run).passed) throw invalid();
     return { ...run, practiceStart: { loads: run.loads.length, cycles: run.cycles.length, trace: run.trace.length },
@@ -241,6 +241,12 @@ export function applyCourseCanvasAction(run, input) {
   if (type === "connect" || type === "disconnect") {
     const wire = before.wires.find(item => wireKey(item) === wireKey(action));
     circuit = type === "connect" ? addWire(before, a, b, color) : wire ? removeWire(before, wire.id) : before;
+    if (type === "disconnect" && wire && run.wiringSource === "reference") {
+      const prewired = new Set(createCourseCanvas(run.labId).circuit.wires.map(wireKey));
+      if (circuit.wires.every(item => prewired.has(wireKey(item)))) {
+        return resetWiring("已拆除示例接线，清除旧实测。自行接齐后重新实测。");
+      }
+    }
     text = `${type === "connect" ? "连接" : "断开"} ${labelPin(before, a)} ↔ ${labelPin(before, b)}`;
   } else if (type === "power") {
     circuit = { ...before, powered: !before.powered };
@@ -265,9 +271,6 @@ export function applyCourseCanvasAction(run, input) {
   }
   if (!result) ({ circuit, result } = clockStep(circuit));
   let next = { ...run, circuit, result, actions: [...run.actions, action], history: [...run.history, text] };
-  // 示例接线本身不计接线分。学生把示例线一根根删光后再接，
-  // 劳动等同于从头自己接线，所以画布上一根线都不剩时恢复手动计分。
-  if (run.wiringSource === "reference" && circuit.wires.length === 0) next = { ...next, wiringSource: "manual" };
   const wiring = wiringOf(run.labId, circuit, result.netOf);
   if (!circuit.powered || !result.converged || result.conflicts.length || wiring.shorted || wiring.connected !== wiring.total) return next;
   if (run.labId === "dsvlab-alu") next = measureAlu(run, next, edges);
@@ -282,22 +285,32 @@ export function replayCourseCanvas(labId, actions) {
   return actions.reduce(applyCourseCanvasAction, createCourseCanvas(labId));
 }
 
+// 每拍同时核对微命令、总线来源和锁存结果。相同的差值不能证明操作数正确。
+const datapathChecks = [
+  [DATAPATH_ANSWER_KEY.table42, [
+    c => c.busFrom === "SW" && c.bus === 3 && c.dr1After === 3,
+    c => c.busFrom === "SW" && c.bus === 2 && c.arAfter === 2 && c.dr1After === 3,
+    c => c.busFrom === "RAM6116" && c.arBefore === 2 && c.bus === 8 && c.dr2After === 8 && c.dr1After === 3,
+    c => c.busFrom === "ALU" && c.dr1Before === 3 && c.dr2Before === 8 && c.bus === 11 && c.dr1After === 11,
+  ]],
+  [DATAPATH_ANSWER_KEY.table43, [
+    c => c.busFrom === "SW" && c.bus === 0x17 && c.dr1After === 0x17,
+    c => c.busFrom === "SW" && c.bus === 8 && c.dr2After === 8 && c.dr1After === 0x17,
+    c => c.busFrom === "SW" && c.bus === 0 && c.arAfter === 0 && c.dr1After === 0x17 && c.dr2After === 8,
+    c => c.busFrom === "ALU" && c.dr1Before === 0x17 && c.dr2Before === 8 &&
+      c.bus === 0x0f && c.ramWrite && c.ramAddress === 0 && c.ramAfter === 0x0f,
+  ]],
+].map(([rows, checks]) => rows.map(({ micro }, i) => ({ micro, check: checks[i] })));
+
 function verifiedDatapathCycles(cycles) {
-  const specifications = [
-    [DATAPATH_ANSWER_KEY.table42, [3, 2, 8, 11]],
-    [DATAPATH_ANSWER_KEY.table43, [0x17, 8, 0, 0x0f]],
-  ];
-  return specifications.map(([table, buses], section) => {
-    let cursor = 0;
+  return datapathChecks.map(table => {
     const matched = [];
-    for (const [index, row] of table.entries()) {
-      const word = microWord(row.micro);
-      const found = cycles.findIndex((cycle, candidate) => candidate >= cursor && cycle.word === word && cycle.bus === buses[index]
-        && (index !== 3 || (section ? cycle.ramWrite && cycle.ramAddress === 0 && cycle.ramAfter === 0x0f :
-          cycle.dr1Before === 3 && cycle.dr2Before === 8 && cycle.dr1After === 0x0b)));
-      if (found < 0) return matched;
-      matched.push(cycles[found].index);
-      cursor = found + 1;
+    for (const cycle of cycles) {
+      const index = table.findIndex(row => matchesDatapathControls(cycle.word, row.micro) && row.check(cycle));
+      if (index < 0 || index > matched.length) continue;
+      // 重做中间一拍时，更新这拍及其后续记录。完成后保留讲义结果，独立练习另计。
+      matched.splice(index, matched.length - index, cycle.index);
+      if (matched.length === table.length) break;
     }
     return matched;
   });
@@ -323,12 +336,23 @@ export function courseCanvasProgress(run) {
     }).length;
     total = targets.length;
   } else if (labId === "dsvlab-datapath") {
-    done = verifiedDatapathCycles(run.cycles).filter(indices => indices.length === 4).length;
-    if (done === 2 && readCell(circuit, "RAM1", 0) !== 0x0f) done--;
+    const tables = verifiedDatapathCycles(run.cycles);
+    done = tables.filter(indices => indices.length === 4).length;
+    if (tables[1].length === 4 && readCell(circuit, "RAM1", 0) !== 0x0f) {
+      done--;
+      errors.push("00H 单元已被改写，请重新执行表 4-3。");
+    }
+    if (run.cycles.length) tables.forEach((indices, i) => {
+      if (indices.length < 4) errors.push(`表 4-${i + 2} 待核对第 ${indices.length + 1} 拍的开关、操作数和接收器件。`);
+    });
     total = 2;
   } else {
     const cpu = cpuLabProgress({ trace: run.trace, wired: [] });
     done = Number(cpu.inLoop) + Object.values(cpu.branches).filter(Boolean).length;
+    if (done < 4 && run.trace.length) {
+      const pending = Object.entries({ 取指: cpu.inLoop, ...cpu.branches }).filter(([, ok]) => !ok);
+      errors.push(`待验证：${pending.map(([name]) => name).join("、")}。每个分支走回 02 即可。`);
+    }
     total = 4;
   }
   if (done !== total) errors.push(`本实验有效实测 ${done}/${total}，按讲义在画布元件上完成剩余步骤。`);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ls181Pair } from "../chips.js";
+import { bitString, ls181Pair } from "../chips.js";
 import { blueprintOf, buildNets, clockStep, firePulse, updateComponentState } from "./engine.js";
 import { courseCanvasPreset, DATAPATH_CONTROL_SWITCHES, PRESET_LAB_IDS, presetFor } from "./presets.js";
 import { DATAPATH_ANSWER_KEY } from "../datapathLab.js";
@@ -10,8 +10,10 @@ import { COURSE_CANVAS_GUIDES, datapathGuideTables, guideDeviceMentions } from "
 import { gradeMemoryCanvas, memoryPracticeError, MEMORY_PRACTICE_TARGET } from "./memoryPractice.js";
 import { courseWiringPoints, gradeCourseCanvas } from "./courseCanvasPractice.js";
 import { COURSE_LABS } from "../labCatalog.js";
+import { cpuTracePaths } from "../cpuLab.js";
 import { LESSONS, observePrediction } from "./coursePredictions.js";
 import { PHYSICAL_LAYOUT, PHYSICAL_CHANNELS, pinPoint, planOrthogonalRoute, planPhysicalRoutes } from "./physicalLayout.js";
+import { ALU_REPORT_KEYS, courseWorksheet } from "./courseWorksheet.js";
 
 test("每课安排 90 分钟，预测随操作出现，参考答案只在验证后解释", () => {
   for (const { id, estimatedMinutes } of COURSE_LABS) {
@@ -41,6 +43,8 @@ test("教程定位的元件实际存在，数据通路的接线表与逐拍表�
   }
   const { connections, cycles } = datapathGuideTables();
   assert.equal(connections.length, 13);
+  assert.equal(courseCanvasWiringGuide(createCourseCanvas("dsvlab-datapath")).missing.length, 19);
+  assert.equal(connections.flatMap(row => row.targets).length, 19);
   assert.ok(connections.every(row => row.targets.length > 0));
   assert.deepEqual(guideDeviceMentions("dsvlab-alu", "点击 DR2 旁的 P2。"), [
     "点击 ", { text: "DR2", ids: ["DR2"] }, " 旁的 ", { text: "P2", ids: ["P2"] }, "。",
@@ -171,6 +175,44 @@ function board(labId) {
   act({ type: "power" });
   return { act, set, bits, current: () => run };
 }
+
+test("运算器完成实测仍需自行填灯态，0 到 33 格正确时只按正确率给表格分", () => {
+  const { act, set, bits, current } = board("dsvlab-alu");
+  set("SWSW", 0);
+  bits("SWD", 0x65);
+  act({ type: "pulse", id: "P1" });
+  bits("SWD", 0xa7);
+  act({ type: "pulse", id: "P2" });
+  set("SWSW", 1);
+  set("SWALU", 0);
+  const values = {};
+  for (const m of [0, 1]) {
+    set("SWM", m);
+    for (let i = 0; i < 16; i++) {
+      bits("SWS", i, 4);
+      values[`alu-${m}-${i}`] = bitString(ls181Pair({ a: 0x65, b: 0xa7, m, index: i }).f);
+    }
+  }
+  set("SWM", 0);
+  bits("SWS", 6, 4);
+  set("SWC", 0);
+  values["alu-subtraction"] = "10111110";
+  const run = current();
+  const progress = courseCanvasProgress(run);
+  assert.equal(progress.passed, true);
+  const cells = courseWorksheet(run.labId, courseCanvasMeasurements(run)).rows.flat().filter(cell => typeof cell === "object");
+  assert.equal(cells.length, 33);
+  assert.ok(cells.every(cell => cell.value === ""));
+  for (let correct = 0; correct <= 33; correct++) {
+    const tableEntries = Object.fromEntries(ALU_REPORT_KEYS.map((key, index) => {
+      const bits = values[key];
+      return [key, index < correct ? bits : (bits[0] === "0" ? "1" : "0") + bits.slice(1)];
+    }));
+    const grade = gradeCourseCanvas(run, progress, { tableEntries });
+    assert.equal(grade.table.correct, correct);
+    assert.equal(grade.total, 30 + Math.round(correct * 30 / 33));
+  }
+});
 
 test("运算预测只认新的有效脉冲和指定的单变量变化", () => {
   const { act, set, bits, current } = board("dsvlab-alu");
@@ -332,13 +374,39 @@ test("6116 正式实验从 P2 选址与 P1 边沿取证，提交必须含独立�
   assert.equal(grade({ ...answers, diagnosis: "contention" }).total, 100);
 });
 
-test("数据通路在节拍器的 Start 上执行八个真实周期，最后写 00H", () => {
+test("表 4-3 不能用另一组差值相同的操作数通过，重做后报告取正确的四拍", () => {
+  const { act, set, bits, current } = board("dsvlab-datapath");
+  const rows = DATAPATH_ANSWER_KEY.table43;
+  function step(i, data) {
+    if (data != null) bits("SWD", data);
+    for (const [key, value] of Object.entries(rows[i].micro)) set(DATAPATH_CONTROL_SWITCHES[key], value);
+    act({ type: "start", id: "T1" });
+  }
+  step(0, 0x17);
+  step(1, 8);
+  step(2, 0);
+  step(0, 0x18);
+  step(1, 9);
+  step(3);
+  assert.equal(current().cycles.at(-1).ramAfter, 0x0f);
+  assert.equal(courseCanvasProgress(current()).done, 0);
+  step(0, 0x17);
+  step(1, 8);
+  step(2, 0);
+  step(3);
+  const replay = replayCourseCanvas("dsvlab-datapath", current().actions);
+  assert.equal(courseCanvasProgress(replay).done, 1);
+  assert.deepEqual(courseCanvasMeasurements(replay).datapathTables[1], [7, 8, 9, 10]);
+});
+
+test("数据通路八个周期能写入 00H，并接受未驱动总线时的等价 ALU 设置", () => {
   const { act, set, bits, current } = board("dsvlab-datapath");
   const { table42, table43 } = DATAPATH_ANSWER_KEY;
   for (const [index, row] of [...table42, ...table43].entries()) {
     const value = [3, 2, null, null, 0x17, 8, 0, null][index];
     if (value !== null) bits("SWD", value);
-    for (const [key, value] of Object.entries(row.micro)) set(DATAPATH_CONTROL_SWITCHES[key], value);
+    const micro = index === 4 ? { ...row.micro, s0: 1 - row.micro.s0 } : row.micro;
+    for (const [key, value] of Object.entries(micro)) set(DATAPATH_CONTROL_SWITCHES[key], value);
     const before = current();
     act({ type: "start", id: "T1" });
     const probe = { 1: "address", 2: "operand", 3: "sum", 7: "writeback" }[index];
@@ -362,6 +430,41 @@ test("数据通路在节拍器的 Start 上执行八个真实周期，最后写 
   for (const [key, value] of Object.entries({ ...table42[0].micro, lddr1: 0, lddr2: 1 })) set(DATAPATH_CONTROL_SWITCHES[key], value);
   act({ type: "start", id: "T1" });
   assert.equal(grade().total, 90);
+  const wrongAnswers = { independentPractice: { bits: "00000000", diagnosis: "ldar" } };
+  assert.equal(gradeCourseCanvas(current(), courseCanvasProgress(current()), wrongAnswers).independent, 15);
+});
+
+test("CPU 返回 02 就完成当前分支，只有 03 判别拍采样 IR，清零不能拼出分支", () => {
+  const { act, set, bits, current } = board("dsvlab-cpu");
+  const tick = () => act({ type: "start", id: "T1" });
+  set("SWMR", 1);
+  for (let i = 0; i < 4; i++) tick();
+  assert.equal(courseCanvasProgress(current()).done, 0);
+  tick();
+  assert.equal(courseCanvasProgress(current()).done, 1);
+  tick();
+  bits("IR", 1, 3);
+  const offset = current().trace.length;
+  tick();
+  bits("IR", 2, 3);
+  for (let i = 0; i < 4; i++) tick();
+  const before = current();
+  assert.equal(courseCanvasProgress(before).done, 1);
+  tick();
+  assert.equal(courseCanvasProgress(current()).done, 2);
+  assert.deepEqual(cpuTracePaths(current().trace), [
+    ["00", "01", "02", "03", "10", "02"], ["02", "03", "11", "04", "05", "06", "07", "02"],
+  ]);
+  assert.match(observePrediction("add", before, current(), { type: "start" }, offset), /03→11→04→05→06→07→02/);
+  const trace = current().trace.map(row => row.label === "07" ? { ...row, nextLabel: "00" } : row);
+  assert.equal(courseCanvasProgress({ ...current(), trace }).done, 1);
+  set("SWMR", 0);
+  set("SWMR", 1);
+  tick();
+  assert.equal(courseCanvasProgress(current()).done, 2);
+  assert.deepEqual(cpuTracePaths(current().trace).at(-1), ["00", "01"]);
+  assert.deepEqual(cpuTracePaths(current().trace.slice(0, 4).concat(current().trace.at(-1))),
+    [["00", "01", "02", "03", "10"], ["00", "01"]]);
 });
 
 test("CPU 的 74LS175 和 2716 真实电平决定微地址及 24 位控制字", () => {
@@ -369,7 +472,7 @@ test("CPU 的 74LS175 和 2716 真实电平决定微地址及 24 位控制字", 
   act({ type: "start", id: "T1" });
   assert.equal(current().trace.length, 0, "CLR 未解除，不应计入时序");
   set("SWMR", 1);
-  for (const [opcode, count] of [[0, 6], [1, 7], [2, 5], [3, 4]]) {
+  for (const [opcode, count] of [[0, 5], [1, 7], [2, 5], [3, 4]]) {
     bits("IR", opcode, 3);
     const offset = current().trace.length;
     const probe = ["fetch", "add", "store", "jump"][opcode];
@@ -377,7 +480,7 @@ test("CPU 的 74LS175 和 2716 真实电平决定微地址及 24 位控制字", 
       const before = current();
       act({ type: "start", id: "T1" });
       const actual = observePrediction(probe, before, current(), { type: "start" }, offset);
-      if (index === count - 2) {
+      if (index === count - 1) {
         assert.match(actual, /03→.*→02/);
         if (opcode === 2) assert.match(actual, /写信号出现在 15/);
         else assert.doesNotMatch(actual, /写信号/);
@@ -385,10 +488,11 @@ test("CPU 的 74LS175 和 2716 真实电平决定微地址及 24 位控制字", 
       else assert.ok(!actual);
       assert.ok(!observePrediction(probe, before, current(), { type: "start" }, before.trace.length));
     }
+    assert.equal(courseCanvasProgress(current()).done, opcode + 1);
   }
   const progress = courseCanvasProgress(current());
   assert.deepEqual(progress.errors, []);
-  assert.equal(current().trace.length, 22);
+  assert.equal(current().trace.length, 21);
   act({ type: "start-independent-practice" });
   const independentPractice = { bits: "14", diagnosis: "dispatch" };
   const grade = () => gradeCourseCanvas(current(), courseCanvasProgress(current()), { independentPractice });
@@ -396,6 +500,18 @@ test("CPU 的 74LS175 和 2716 真实电平决定微地址及 24 位控制字", 
   bits("IR", 4, 3);
   for (let index = 0; index < 4; index++) act({ type: "start", id: "T1" });
   assert.equal(grade().total, 90);
+
+  const wires = current().circuit.wires;
+  act({ type: "power" });
+  for (const { a, b } of wires) act({ type: "disconnect", a, b });
+  for (const { a, b } of wires) act({ type: "connect", a, b });
+  act({ type: "power" });
+  const rebuilt = replayCourseCanvas("dsvlab-cpu", current().actions);
+  const rebuiltProgress = courseCanvasProgress(rebuilt);
+  assert.equal(courseWiringPoints(rebuilt, rebuiltProgress), 10);
+  assert.equal(rebuiltProgress.done, 0);
+  assert.equal(rebuiltProgress.passed, false);
+  assert.equal(rebuilt.practiceStart, null);
 });
 
 test("清空示例线后重新手接可恢复接线分，数据通路保留题目预接线", () => {

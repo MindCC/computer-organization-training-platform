@@ -42,7 +42,7 @@ export const COURSE_LABS = Object.freeze([
     objective: "掌握静态 RAM 的读写方法，分清地址寄存器的锁存与存储器写入是两个不同的脉冲动作。",
     estimatedMinutes: 90,
     purposes: ["掌握静态随机存储器 RAM 的工作特性。", "掌握静态随机存储器 RAM 的读写方法。", "熟悉 6116、74LS273、74LS245 的引脚功能与连接方式。"],
-    principles: "6116 是 2K×8 静态 RAM，芯片 ~CE=0 时选中。74LS273（AR）在 P2 上升沿锁存地址，数据经 74LS245 接入总线。面板 WE=1 时由 P1 产生低有效写脉冲。读出时面板 WE=0，开关侧三态门释放总线。",
+    principles: "本实验沿用讲义名称。画布用一片单端口 6116 和一片地址寄存器 AR，同一排开关先送地址再送数据。~CE=0 时芯片选中。P2 锁存地址，WE=1 时点 P1 写入数据。读出时先释放开关侧总线，再设 WE=0。",
     wires: MEMORY_LAB_WIRES,
     help: MEMORY_LAB_HELP,
     createInitial: createMemoryLabState,

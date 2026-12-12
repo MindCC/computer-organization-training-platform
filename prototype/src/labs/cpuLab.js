@@ -305,17 +305,41 @@ export const EXPECTED_BRANCHES = Object.freeze({
   JMP: ["13", "16", "02"],
 });
 
-function includesSequence(labels, sequence) {
-  for (let start = 0; start + sequence.length <= labels.length; start += 1) {
-    if (sequence.every((label, offset) => labels[start + offset] === label)) return start;
+// 一条记录同时包含本拍地址和到达的地址。IR 只在 03 判别拍参与寻址。
+export function matchesCpuBranch(trace, start, opcode, path) {
+  const dispatch = trace[start];
+  if (dispatch?.label !== "03" || (dispatch.opcode ?? dispatch.ir7_5) !== opcode) return false;
+  return path.every((target, i) => {
+    const row = trace[start + i];
+    return row?.label === (i === 0 ? "03" : path[i - 1]) && row.nextLabel === target;
+  });
+}
+
+export function cpuTracePaths(trace) {
+  const paths = [];
+  let path = [];
+  for (const { label, nextLabel } of trace) {
+    if (path.at(-1) !== label) {
+      if (path.length) paths.push(path);
+      path = [label];
+    }
+    path.push(nextLabel);
+    if (nextLabel === "02" && label !== "01") {
+      paths.push(path);
+      path = [];
+    }
   }
-  return -1;
+  if (path.length) paths.push(path);
+  return paths;
 }
 
 export function cpuLabProgress(state) {
   const labels = state.trace.map((cycle) => cycle.label);
-  const branches = Object.fromEntries(Object.entries(EXPECTED_BRANCHES).map(([name, sequence]) => [name, includesSequence(labels, sequence) >= 0]));
-  const inLoop = includesSequence(labels, ["02", "03", "10", "02"]) >= 0;
+  const branches = Object.fromEntries(Object.entries(CPU_OPCODES).filter(([, name]) => EXPECTED_BRANCHES[name])
+    .map(([opcode, name]) => [name, state.trace.some((_, i) =>
+      matchesCpuBranch(state.trace, i, parseInt(opcode, 2), EXPECTED_BRANCHES[name]))]));
+  const inLoop = state.trace.some((row, i) => row.label === "02" && row.nextLabel === "03" &&
+    matchesCpuBranch(state.trace, i + 1, 0, ["10", "02"]));
   return {
     steps: state.trace.length,
     labels,

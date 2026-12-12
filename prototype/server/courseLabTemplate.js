@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
 import JSZip from "jszip";
 import { ALU_FUNCTION_ROWS, bitString, hex8 } from "../src/labs/chips.js";
-import { CPU_FIELDS } from "../src/labs/cpuLab.js";
+import { CPU_FIELDS, cpuTracePaths } from "../src/labs/cpuLab.js";
 import { DATAPATH_ANSWER_KEY, MICRO_FIELDS } from "../src/labs/datapathLab.js";
 import { reportDate } from "../src/labs/labReport.js";
 import { escapeXml, renderBlocks } from "../src/shared/docxBuilder.js";
@@ -178,17 +178,8 @@ function fillCpu(snapshot, answers, insert, replace) {
   replace(37, paragraph("表 7-2　微程序二进制代码表", { caption: true, keepNext: true }) +
     table(header, rows, [610, ...Array(24).fill(350)], { verticalHeader: true }) +
     paragraph("校核：原表中微地址 12 的后继印为 15。按同一讲义的流程图及控存实测，STA 从 12 进入 14，再经 15 回到 02，表内按实测填写。"));
-  const paths = [];
-  let path = [snapshot.trace[0]?.label];
-  for (const row of snapshot.trace) {
-    path.push(row.nextLabel);
-    if (row.nextLabel === "02" && row.label !== "01") {
-      paths.push(path.join(" → "));
-      path = [row.nextLabel];
-    }
-  }
-  if (path.length > 1) paths.push(path.join(" → "));
-  insert(43, paragraph("微地址实测（八进制）", { keepNext: true }) + paths.map(value => paragraph(value)).join(""));
+  const paths = cpuTracePaths(snapshot.trace);
+  insert(43, paragraph("微地址实测（八进制）", { keepNext: true }) + paths.map(path => paragraph(path.join(" → "))).join(""));
 }
 
 export async function fillCourseLabTemplate(snapshot, answers, { diagram, memoryEvidence } = {}) {
@@ -272,7 +263,7 @@ export async function fillCourseLabTemplate(snapshot, answers, { diagram, memory
   const memoryFigure = figure({ picture: memoryEvidence, caption: "存储器内容（根据本次实测生成）",
     imageName: "memory-evidence.png", relationId: "rIdLabMemoryEvidence", drawingId: 30001, maxHeight: 1800000 });
   zip.file(RELATIONSHIPS, serializer.serializeToString(rels));
-  replace(map.summary, paragraph(answers.summary));
+  replace(map.summary, paragraph(`本次实验得分 ${snapshot.score}/100。报告中的接线图与实测表来自本次提交。`));
 
   if (snapshot.labId === "dsvlab-alu") fillAlu(nodes, snapshot, answers, insert);
   if (snapshot.labId === "dsvlab-memory") fillMemory(snapshot, answers, insert, memoryFigure);
@@ -284,8 +275,7 @@ export async function fillCourseLabTemplate(snapshot, answers, { diagram, memory
     const selection = task.options.find(([id]) => id === practice.diagnosis);
     body.insertBefore(fragment(paragraph(snapshot.labId === "dsvlab-memory" ? "6116 独立练习" : "独立练习", { caption: true, keepNext: true }) +
       paragraph(task.task) + paragraph(`${task.field} ${practice.bits || "未填写"}。查看了 ${practice.hintLevel} 级提示。`) +
-      paragraph(task.question, { keepNext: true }) + paragraph(selection?.[1] ?? "未作答") +
-      (practice.explanation ? paragraph(practice.explanation) : "")), nodes[map.summaryTitle]);
+      paragraph(task.question, { keepNext: true }) + paragraph(selection?.[1] ?? "未作答")), nodes[map.summaryTitle]);
   }
   for (const node of children(body, "p")) {
     if (/^(?:操作步骤|具体步骤|操作内容|测试说明)[：:]?$/u.test(node.textContent.trim())) keepWithNext(node);

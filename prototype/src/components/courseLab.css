@@ -323,6 +323,23 @@
 .course-lab .cl-empty { font-size: 11px; color: #9aa8b5; margin: 0; }
 
 .course-lab .cl-answers { display: flex; flex-direction: column; gap: 8px; }
+.cl-fetch, .cl-fetch-comparison { font-size: 12px; line-height: 1.55; color: #233b51; overflow-wrap: anywhere; }
+.cl-fetch p, .cl-fetch-comparison p { margin: 4px 0; }
+.cl-fetch-lookup, .cl-fetch-comparison { margin: 8px 0; background: #f1f7fb; padding: 8px 10px; border-left: 3px solid #4986ad; }
+.cl-fetch-bits, .cl-fetch-finish { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 5px; }
+.course-lab .cl-answers .cl-fetch-bits label { flex-direction: row; align-items: center; gap: 5px; color: #233b51; }
+.cl-fetch-bits select { border: 1px solid #aac4dd; border-radius: 5px; background: white; padding: 4px 6px; color: inherit; }
+.cl-fetch-bits output { font-weight: 700; font-variant-numeric: tabular-nums; }
+.cl-fetch-place { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; background: white; }
+.course-lab .cl-fetch-place :is(td, th) { padding: 2px; border: 1px solid #cddfea; text-align: center; color: #334d64; font-size: 12px; white-space: normal; position: static; }
+.course-lab .cl-fetch-place tr > :first-child { background: #e3effc; color: #154a80; width: 30%; }
+.course-lab .cl-fetch-place td.is-on { background: #dcf6e9; color: #005a40; font-weight: 700; }
+.cl-fetch-place b { font-size: 14px; }
+.cl-fetch summary { color: #155f9d; cursor: pointer; }
+.cl-fetch-group { white-space: nowrap; }
+.cl-fetch input { display: block; width: 100%; margin-top: 3px; box-sizing: border-box; }
+.cl-fetch-finish { justify-content: space-between; }
+.course-lab .cl-fetch-finish .ghost-button { min-height: 30px; font-size: 12px; line-height: 1.4; padding: 4px 8px; }
 .course-lab .cl-answers label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted, #66768a); }
 .course-lab .cl-answers textarea {
   border: 1px solid var(--line, #dce5eb); border-radius: 7px; padding: 7px 9px; font-size: 12px; line-height: 1.55;

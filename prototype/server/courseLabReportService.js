@@ -10,17 +10,9 @@ import { courseCanvasMeasurements, courseCanvasProgress, replayCourseCanvas } fr
 import { ALU_REPORT_KEYS, courseWorksheet, mismatchedWorksheetCells } from "../src/labs/freeform/courseWorksheet.js";
 import { COURSE_CANVAS_PRACTICE, gradeCourseCanvas } from "../src/labs/freeform/courseCanvasPractice.js";
 import { fillCourseLabTemplate } from "./courseLabTemplate.js";
-import { renderCourseLabPdf } from "./courseLabPdf.js";
 
 const error = (status, message) => Object.assign(new Error(message), { status });
 const notFound = () => error(404, "报告不存在");
-
-function answerText(value) {
-  if (typeof value !== "string" || !value.trim() || value.length > 3000) {
-    throw error(400, "请填写报告中的所有说明，每项不超过 3000 字。");
-  }
-  return value.trim();
-}
 
 async function circuitDiagram(lab, snapshot) {
   const width = 1100;
@@ -71,7 +63,7 @@ async function memoryEvidenceDiagram(snapshot) {
   return { width, height, bytes: await sharp(Buffer.from(svg)).png().toBuffer() };
 }
 
-export function createCourseLabReportService({ db, renderPdf = renderCourseLabPdf }) {
+export function createCourseLabReportService({ db }) {
   const classesFor = db.prepare(`SELECT c.id, c.name
     FROM class_members cm JOIN classes c ON c.id = cm.class_id
     WHERE cm.student_id = ? AND c.status = 'active' ORDER BY c.name, c.id`);
@@ -112,8 +104,7 @@ export function createCourseLabReportService({ db, renderPdf = renderCourseLabPd
     if (!/^[\w-]{8,80}$/.test(typeof submissionId === "string" ? submissionId : "")) {
       throw error(400, "缺少有效的提交编号。");
     }
-    // A draft saved before the report layout changed can generate the current PDF with the same client submission ID.
-    const archiveRequestId = `pdf-v3:${submissionId}`;
+    const archiveRequestId = `word-v1:${submissionId}`;
     const canvas = surface === "canvas" ? replayCourseCanvas(labId, actions) : null;
     const { lab, state, history, actions: normalizedActions } = canvas ? {
       lab: courseLabOf(labId), state: courseCanvasMeasurements(canvas), history: canvas.history, actions: canvas.actions,
@@ -122,15 +113,15 @@ export function createCourseLabReportService({ db, renderPdf = renderCourseLabPd
     const practiceKey = labId === "dsvlab-memory" ? "memoryPractice" : "independentPractice";
     if (canvas && input?.[practiceKey] != null) {
       const task = COURSE_CANVAS_PRACTICE[labId];
-      const { bits, explanation, hintLevel, diagnosis = "" } = input[practiceKey];
+      const { bits, hintLevel, diagnosis = "" } = input[practiceKey];
       if (!canvas.practiceStart || typeof bits !== "string" || bits.length > task.digits ||
           !(task.octal ? /^[0-7]*$/ : /^[01]*$/).test(bits) ||
-          typeof explanation !== "string" || explanation.length > 300 || !Number.isInteger(hintLevel) ||
+          !Number.isInteger(hintLevel) ||
           hintLevel < 0 || hintLevel > task.hints.length ||
           (diagnosis !== "" && !task.options.some(([id]) => id === diagnosis))) {
         throw error(400, "独立题记录无效，请刷新后重试。");
       }
-      answers[practiceKey] = { bits, explanation: explanation.trim(), hintLevel, ...(diagnosis ? { diagnosis } : {}) };
+      answers[practiceKey] = { bits, hintLevel, diagnosis };
     }
     if (canvas && labId === "dsvlab-alu") {
       answers.tableEntries = Object.fromEntries(ALU_REPORT_KEYS.map(key => {
@@ -193,9 +184,8 @@ export function createCourseLabReportService({ db, renderPdf = renderCourseLabPd
       ["dsvlab-memory", "dsvlab-datapath"].includes(labId) ? memoryEvidenceDiagram(snapshot) : null,
     ]);
     const documentSnapshot = { ...snapshot, score: grade.score, scoreDetails };
-    const filename = reportFileName(documentSnapshot, "pdf");
+    const filename = reportFileName(documentSnapshot);
     const docx = await fillCourseLabTemplate(documentSnapshot, answers, { diagram, memoryEvidence });
-    const pdf = await renderPdf(docx);
 
     return db.transaction(() => {
       const repeated = existingResult();
@@ -216,7 +206,7 @@ export function createCourseLabReportService({ db, renderPdf = renderCourseLabPd
       db.prepare(`INSERT INTO course_lab_reports
         (student_id, class_id, lab_id, filename, size, score, passed, content, attempt_id, request_id, request_hash)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-        studentId, selectedClass.id, labId, filename, pdf.byteLength, grade.score, Number(grade.passed), pdf, attempt.id, archiveRequestId, requestHash,
+        studentId, selectedClass.id, labId, filename, docx.byteLength, grade.score, Number(grade.passed), docx, attempt.id, archiveRequestId, requestHash,
       );
       return { report: dto(byRequest.get(studentId, archiveRequestId)), progress, duplicate: false };
     })();
@@ -243,9 +233,8 @@ export function createCourseLabReportService({ db, renderPdf = renderCourseLabPd
 
   function saveProgress({ studentId, labId, classId, actions, completedFields, surface }) {
     const { id: assignedClassId } = requireSubmissionClass(classesFor.all(studentId), classId);
-    let fieldTotal = 1;
-    if (labId === "dsvlab-cpu") fieldTotal += CPU_REPORT_ROWS.length;
-    if (surface === "canvas" && labId === "dsvlab-alu") fieldTotal += ALU_REPORT_KEYS.length;
+    const fieldTotal = labId === "dsvlab-cpu" ? CPU_REPORT_ROWS.length + Number(surface !== "canvas") :
+      labId === "dsvlab-alu" && surface === "canvas" ? ALU_REPORT_KEYS.length : 1;
     if (!Array.isArray(completedFields) || completedFields.length !== fieldTotal
       || completedFields.some(field => typeof field !== "boolean")) throw error(400, "报告填写进度无效。");
     const progress = surface === "canvas" ? courseCanvasProgress(replayCourseCanvas(labId, actions)) : null;

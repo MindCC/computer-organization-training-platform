@@ -1,7 +1,7 @@
 import { Router } from "express";
 
 /**
- * 服务端重放学生操作，保存报告进度和提交时生成的 PDF。
+ * 服务端重放学生操作，保存报告进度和提交时生成的 Word 文档。
  */
 export function createCourseLabReportRouter({ service, requireRole, audit, teacherOwnsClass }) {
   const router = Router();

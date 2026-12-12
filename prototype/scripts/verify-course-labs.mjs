@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PDFParse } from "pdf-parse";
+import JSZip from "jszip";
+import { DOMParser } from "@xmldom/xmldom";
 import sharp from "sharp";
 import { chromium, expect } from "@playwright/test";
 import { gotoApp, fillLoginForm, submitLoginForm } from "./lib/qaLogin.mjs";
 import { COURSE_LAB_MENU } from "./lib/qaCourseLab.mjs";
 import { createCourseLabRecording } from "./lib/courseLabRecording.mjs";
-import { CPU_REPORT_EXPLANATIONS, CPU_REPORT_ROWS } from "../src/labs/courseLabReplay.js";
+import { CPU_REPORT_ROWS } from "../src/labs/courseLabReplay.js";
 import { DATAPATH_ANSWER_KEY } from "../src/labs/datapathLab.js";
 import { blueprintOf } from "../src/labs/freeform/engine.js";
 import { courseCanvasPreset, DATAPATH_CONTROL_SWITCHES } from "../src/labs/freeform/presets.js";
@@ -57,12 +59,6 @@ const aluCell = reportList.getByRole("row").filter({ hasText: "demo2026001" }).g
 const labels = ["ALU", "6116", "数据通路", "CPU"];
 const reportTitles = ["运算器组成", "双端口存储器", "数据通路", "CPU组成与机器指令的执行实验"];
 const fullStudentName = "演示学生1";
-const notes = [
-  ["低位 74LS181 的 Cn+4 接到高位的 Cn。65H−A7H 等于 −42H，取低 8 位为 BEH。", "通过数据灯读回 65H、A7H，采集 32 项算术与逻辑结果，再验证减法。"],
-  ["LDAR 使能后 P2 把地址锁进 AR，P1 通过写控制门驱动 6116 写入。读出前关闭开关侧的 74LS245。", "重新锁存 01H、02H、03H 后，通过 6116 依次读回 11H、12H、13H。"],
-  ["微命令开关接到节拍控制门与总线使能端。6116 读时驱动总线，写时接收当前总线值。", "实际走完表 4-2、4-3 的八个周期，测得 0BH，并在 00H 存入 0FH。"],
-  ["74LS175 输出给 2716 寻址，控制存储器的后继位和判别逻辑共同生成下一微地址。", "用节拍发生器的 Start 验证取指、ADD、STA、JMP，并从实测控制字填写表 7-2。"],
-];
 
 async function openTeacher(classId) {
   await gotoApp(teacher, base);
@@ -119,6 +115,8 @@ async function completeIndependent(panel, label, value, choice) {
   const field = panel.getByLabel(label);
   await expect(field).toHaveValue("");
   await field.fill(value);
+  await panel.getByRole("button", { name: "核对独立练习" }).click();
+  await expect(panel.getByRole("status")).toContainText("还没选故障判断");
   await panel.getByRole("radio", { name: choice }).check();
   await panel.getByRole("button", { name: "核对独立练习" }).click();
   await expect(panel.getByRole("status")).toContainText("已核对独立操作和实测结果");
@@ -129,9 +127,9 @@ async function alu() {
   const [output, high, low, dr1, dr2, input, highLamp, highSwitch, controlBank] = await Promise.all(
     ["U245A", "ALU2", "ALU1", "DR1", "DR2", "U245S", "LED7", "SWD7", "SWS3"].map(locate),
   );
-  assert.ok(highLamp.y < output.y && output.y < low.y && output.y < high.y && high.x < low.x);
-  assert.ok(high.y < dr1.y && low.y < dr2.y && dr1.x < dr2.x && dr2.y < input.y && input.y < highSwitch.y);
-  assert.ok(controlBank.x > low.x + low.width);
+  assert.ok(highLamp.y < output.y && output.y < low.y && output.y < high.y && low.x < high.x);
+  assert.ok(low.y < dr1.y && high.y < dr2.y && dr1.x < dr2.x && dr2.y < input.y && input.y < highSwitch.y);
+  assert.ok(controlBank.x > high.x);
   const readLamps = () => lab.locator('[data-device-id^="LED"] .ff-led-lens').evaluateAll(lamps => {
     const digits = new Map(lamps.map(lamp => [lamp.closest("[data-device-id]").dataset.deviceId, lamp.textContent]));
     return Array.from({ length: 8 }, (_, i) => digits.get(`LED${7 - i}`)).join("");
@@ -419,6 +417,12 @@ async function memory() {
     await mark(`地址 0${index}H 数据灯实测 ${output}。`);
   }
   await expect(measurement).toContainText("3/3");
+  await expect(lab.locator(".cl-practice-reminder")).toContainText("30 分");
+  const firstWrite = lab.getByLabel("01H 写入值", { exact: true });
+  await expect(firstWrite).toHaveValue("11");
+  await firstWrite.fill("");
+  await firstWrite.blur();
+  await expect(firstWrite).toHaveValue("11");
   await startPractice.click();
   const independent = lab.getByRole("complementary", { name: "独立练习" });
   const bits = independent.getByLabel("实测灯态（D7 到 D0）");
@@ -427,7 +431,6 @@ async function memory() {
   await expect(bits).toHaveValue("");
   await bits.fill("00101101");
   await independent.getByRole("radio", { name: "总线发生冲突，数据灯的读数无效" }).check();
-  await independent.getByLabel("读回操作说明（选填）").fill("避免数据开关和 6116 同时驱动总线。");
   await check.click();
   await expect(status).toContainText("还没核对到");
   await independent.getByRole("button", { name: "查看第一级提示" }).click();
@@ -450,6 +453,15 @@ async function memory() {
 
 async function datapath() {
   const { table42, table43 } = DATAPATH_ANSWER_KEY;
+  let cycleCount = 0;
+  async function executeCycle(row, data) {
+    if (data !== null) await switches("SWD", data);
+    for (const [key, value] of Object.entries(row.micro)) await switchTo(DATAPATH_CONTROL_SWITCHES[key], value);
+    if (cycleCount === 0) await control("T1").press("Enter");
+    else await control("T1").click();
+    cycleCount++;
+    await expect(timerStatus).toHaveText(`已记录周期 ${cycleCount}`);
+  }
   await nextStep();
   await nextStep();
   for (const [index, row] of [...table42, ...table43].entries()) {
@@ -460,11 +472,18 @@ async function datapath() {
     if (index === 7) await predict("点 Start 产生写脉冲");
     const value = [3, 2, null, null, 0x17, 8, 0, null][index];
     await mark(`表 ${index < 4 ? "4-2" : "4-3"} 第 ${index % 4 + 1} 拍｜${row.action}。先拨微命令，再点节拍发生器的 Start。`);
-    if (value !== null) await switches("SWD", value);
-    for (const [key, value] of Object.entries(row.micro)) await switchTo(DATAPATH_CONTROL_SWITCHES[key], value);
-    if (index === 0) await control("T1").press("Enter");
-    else await control("T1").click();
-    await expect(timerStatus).toHaveText(`已记录周期 ${index + 1}`);
+    if (index === 7 && !recording) {
+      await executeCycle(table43[0], 0x18);
+      await executeCycle(table43[1], 9);
+      await executeCycle(table43[3], null);
+      await expect(bus).toContainText("0FH");
+      await expect(measurement).toContainText("1/2");
+      await expect(trial.getByRole("status")).not.toContainText("和预测一致");
+      await executeCycle(table43[0], 0x17);
+      await executeCycle(table43[1], 8);
+      await executeCycle(table43[2], 0);
+    }
+    await executeCycle(row, value);
     if (index === 1) await verifyTrial("AR 02H，DR1 03H");
     if (index === 2) await verifyTrial("DR2 08H", false);
     if (index === 3) {
@@ -472,7 +491,7 @@ async function datapath() {
       await page.screenshot({ path: path.join(artifacts, "数据通路-拍后总线.png") });
     }
     if (index === 7) await verifyTrial("→0FH");
-    await expect(lab.getByText(`已从画布节拍发生器记录 ${index + 1} 个周期。`)).toBeAttached();
+    await expect(lab.getByText(`已从画布节拍发生器记录 ${cycleCount} 个周期。`)).toBeAttached();
     if (index === 0) await page.screenshot({ path: path.join(artifacts, "数据通路-Start周期反馈.png") });
     if (index === 3) await expect(lab.getByText("本拍总线采样 0BH，DR1 03H→0BH。", { exact: true })).toBeAttached();
   }
@@ -490,29 +509,97 @@ async function datapath() {
 
 async function cpu() {
   await control("T1").click();
-  await expect(timerStatus).toHaveText("请先填写取指预测");
-  await expect(tutorial.getByRole("status")).toContainText("填写取指顺序预测");
+  await expect(timerStatus).toHaveText("先把 CLR 拨到 1");
+  await nextStep();
+  await expect(tutorial.getByRole("heading")).toHaveText("清零并预测取指顺序");
+  await expect(tutorial).toContainText("00→01");
   await tutorial.getByRole("button", { name: "填写取指顺序预测" }).click();
-  await expect(lab.getByLabel("取指顺序预测")).toBeFocused();
-  await lab.getByLabel("取指顺序预测").fill("000 时 00→01→02→03→10→02，001、010、011 分别选择 ADD、STA、JMP。");
-  await expect(tutorial.getByRole("status")).toHaveCount(0);
+  const prediction = lab.getByLabel("取指顺序预测", { exact: true });
+  await expect(prediction).toBeFocused();
+  await expect(prediction).toBeInViewport();
+  const helper = lab.getByRole("region", { name: "取指推演" });
+  const lookup = helper.getByRole("combobox", { name: "查微地址" });
+  await expect(helper.getByText("第一拍示范", { exact: true })).toBeInViewport();
+  await expect(lookup).toHaveValue("01");
+  await expect(helper).toContainText("0010");
+  await expect(helper).not.toContainText("00→01→02");
+  await expect(helper.getByText("第二位只加值为 1 的列")).toBeInViewport();
+  await expect(helper).toContainText("0 + 2 + 0");
+  await page.screenshot({ path: path.join(artifacts, "CPU-取指推演.png") });
+  await helper.getByText("展开看 01 这一拍怎么算").click();
+  await expect(helper.getByText(/只有中间的 Q1 亮/)).toBeVisible();
+  await helper.getByText("展开看 01 这一拍怎么算").click();
+  for (const [address, bits] of [["02", "0011"], ["03", "1000"], ["10", "0010"]]) {
+    await lookup.selectOption(address);
+    await expect(helper.locator("output")).toContainText(bits);
+    if (address === "03") await expect(helper).toContainText("Q4=1");
+  }
+  await expect(prediction).toHaveValue("");
+  await expect(lab.locator(".cl-feedback tbody tr")).toHaveCount(0);
+  await expect(measurement).toContainText("0/4");
+  await expect(lab.getByRole("button", { name: "填入实测" })).toBeDisabled();
+  await prediction.fill("00 01 17");
+  await expect(helper).toContainText("可查的行号");
+  await prediction.fill("00→01");
+  await expect(lookup).toHaveValue("01");
+  await prediction.pressSequentially("→0");
+  await expect(lookup).toHaveValue("01");
+  await prediction.pressSequentially("2");
+  await expect(lookup).toHaveValue("02");
+  await expect(helper).toContainText("0 + 2 + 1");
+  await prediction.fill("00 01 02 03");
+  await expect(lookup).toHaveValue("03");
+  await expect(helper.getByText(/画布停在 00 时/)).toBeInViewport();
+  await expect(helper.getByRole("button", { name: "回到画布验证" })).toBeInViewport();
+  await expect(helper).toContainText("第二位改看三个指令开关");
+  await expect(helper).toContainText("0 + 0 + 0");
+  await page.screenshot({ path: path.join(artifacts, "CPU-分支推演.png") });
+  await prediction.pressSequentially(" 10");
+  await expect(lookup).toHaveValue("10");
+  await expect(prediction).toHaveValue("00 01 02 03 10");
+  await prediction.pressSequentially(" 02");
+  await expect(helper).toContainText("已写完 5 拍");
+  await expect(lab.locator(".cl-feedback tbody tr")).toHaveCount(0);
+  await helper.getByRole("button", { name: "回到画布验证" }).click();
+  await expect(tutorial.getByRole("heading")).toHaveText("验证取指与第一次分支");
+  await expect(tutorial).toContainText("00 01 02 03 10 02");
+  await expect(tutorial.locator(".cl-guide-notice")).toHaveCount(0);
   await control("T1").click();
   await expect(timerStatus).toHaveText("先把 CLR 拨到 1");
   await mark("控存 2716 选中，CLR=0 时 74LS175 保持 00。先拨 CLR=1。", control("SWMR"));
   await switchTo("SWMR", 1);
-  await nextStep();
-  await nextStep();
-  for (const [opcode, count, label] of [[0, 6, "000 取指"], [1, 7, "001 ADD"], [2, 5, "010 STA"], [3, 4, "011 JMP"]]) {
-    if (opcode) await nextStep();
+  for (const [opcode, count, label] of [[0, 5, "000 取指"], [1, 7, "001 ADD"], [2, 5, "010 STA"], [3, 4, "011 JMP"]]) {
+    if (opcode) {
+      await nextStep();
+      await expect(bus.locator("strong")).toHaveText("02");
+      await control("T1").click();
+      await expect(bus.locator("strong")).toHaveText("03");
+    }
     await predict(["04", "加 1", "15", "更少"][opcode]);
     await mark(`在判别电路上拨到 ${label}，逐次点击画布上的 Start，跟踪每拍的微地址与 24 位灯。`, control("IR0"));
     await switches("IR", opcode, 3);
-    for (let index = 0; index < count; index++) {
+    for (let index = opcode ? 1 : 0; index < count; index++) {
       await control("T1").click();
       if (opcode === 0 && index === 0) await expect(timerStatus).toHaveText("µA 00 → 01");
+      if (opcode === 0 && index === 4) await expect(tutorial).toContainText("00→01→02→03→10→02");
       if (recording) await page.waitForTimeout(390);
     }
+    await expect(bus.locator("strong")).toHaveText("02");
+    await expect(measurement).toContainText(`${opcode + 1}/4`);
+    if (opcode === 0) await expect(tutorial).toContainText("5 拍都与预测一致");
     await verifyTrial(["03→10→02", "03→11→04", "写信号出现在 15", "03→13→16→02"][opcode], opcode !== 0);
+    if (opcode === 0 && !recording) {
+      await switchTo("SWMR", 0);
+      await expect(tutorial).toContainText("等待第 1 拍");
+      await switchTo("SWMR", 1);
+      await expect(tutorial).toContainText("等待第 1 拍");
+      await expect(tutorial).not.toContainText("5 拍都与预测一致");
+      for (let beat = 1; beat <= 5; beat++) {
+        await control("T1").click();
+        await expect(tutorial).toContainText("实测 " + beat + "/5 拍");
+      }
+      await expect(tutorial).toContainText("5 拍都与预测一致");
+    }
     if (opcode === 2) await page.screenshot({ path: path.join(artifacts, "CPU-写命令.png") });
   }
   await expect(tutorial.locator(".cl-lesson-plan summary")).toContainText("已验证 4/4");
@@ -527,12 +614,6 @@ async function cpu() {
   }
   await lab.getByRole("button", { name: "填入实测" }).click();
   for (const address of CPU_REPORT_ROWS) await expect(lab.getByLabel(`微地址 ${address} 控制字`)).toHaveValue(words.get(address));
-  const explanations = ["一条微指令规定一个微周期的微操作和后继地址，完成一条机器指令需要一个微程序。",
-    "控存 2716、微地址寄存器 74LS175、判别逻辑和节拍发生器共同组成控制器。",
-    "寄存器寻址控存，节拍使后继微地址锁存，P(1) 决定是否按操作码分支。"];
-  for (const [index, label] of Object.values(CPU_REPORT_EXPLANATIONS).entries()) {
-    await lab.getByLabel(label, { exact: true }).fill(explanations[index]);
-  }
   const practice = await startIndependent();
   if (await bus.locator("strong").textContent() === "02") await control("T1").click();
   await expect(bus.locator("strong")).toHaveText("03");
@@ -567,12 +648,14 @@ try {
     const { submissionClass } = await (await pendingContext).json();
     assert.ok(submissionClass?.id);
     await expect(lab.locator(".ff-canvas")).toBeVisible();
+    const skipTour = page.getByRole("button", { name: "跳过导览" });
+    if (await skipTour.isVisible()) await skipTour.click();
     await expect(lab.locator(".cl-console")).toHaveCount(0);
     await expect(companion).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("study-companion-request")));
     await expect(page.getByRole("dialog", { name: "小芯随行答疑" })).toHaveCount(0);
     await expect(lab.getByLabel("提交班级")).toHaveCount(0);
-    const submit = lab.getByRole("button", { name: "提交并导出 PDF", exact: true });
+    const submit = lab.getByRole("button", { name: "提交并导出 Word", exact: true });
     await expect(submit).toBeDisabled();
     await expect(completion).toHaveCount(0);
     if (!index) {
@@ -651,7 +734,7 @@ try {
     if (index === 2) {
       await tutorial.getByRole("button", { name: "查看控制引脚表" }).click();
       const controlsTable = lab.getByRole("table", { name: "表 4-1 控制开关接线" });
-      const cyclesTable = lab.getByRole("table", { name: "表 4-2、4-3 逐拍设置" });
+      const cyclesTable = lab.getByRole("table", { name: "表 4-2、4-3 微命令" });
       await expect(controlsTable.locator("tbody tr")).toHaveCount(13);
       await expect(cyclesTable.locator("tbody tr")).toHaveCount(8);
       await expect(cyclesTable.locator("tbody tr").last()).not.toContainText("0FH");
@@ -691,14 +774,12 @@ try {
       } else if (index === 1) {
         await reference.click();
         await expect(lab.locator(".cl-hero-stats")).toContainText("接线分扣 10 分");
-        await lab.getByLabel("实验总结").fill("接线前已填写的内容");
         const clear = lab.getByRole("button", { name: "清空导线，自己接线" });
         await clear.click();
         await lab.getByRole("dialog", { name: /清空导线，自己接线/ }).getByRole("button", { name: "清空并开始接线" }).click();
         await expect(lab.getByRole("complementary", { name: "接线向导" })).toBeVisible();
         await expect(lab.locator(".react-flow__edge:not(.ff-wiring-preview)")).toHaveCount(0);
         await expect(lab.locator(".cl-hero-stats")).toContainText("接线分待核对");
-        await expect(lab.getByLabel("实验总结")).toHaveValue("接线前已填写的内容");
         await reference.click();
         await verifyMemoryDragging();
         await reference.click();
@@ -714,8 +795,7 @@ try {
       await expect(cell).toHaveValue("00000000");
       await page.screenshot({ path: path.join(artifacts, "实验一-画布旁填写实测表.png") });
     }
-    if (!index) await checkProgress("撰写报告");
-    await mark("填写原理和总结，提交当前的接线和芯片实测值。", lab.getByLabel("原理说明"));
+    await mark("核对实测表，提交当前的接线和芯片实测值。", lab.locator(".cl-report-worksheet"));
     if (index !== 1) {
       const review = lab.locator(".cl-answers .cl-lesson-plan");
       await expect(review.locator("summary")).toContainText("回看我的预测和实测（4）");
@@ -723,8 +803,6 @@ try {
       await expect(review.locator(".cl-memory-observe")).toHaveCount(4);
       await review.locator("summary").click();
     }
-    await lab.getByLabel("原理说明").fill(notes[index][0]);
-    await lab.getByLabel("实验总结").fill(notes[index][1]);
     if (!index) {
       await checkProgress("待提交");
       await teacherVideo.mark("学生已做完元件操作并填写报告，等待提交。", aluCell, { chapter: true, pause: 2100 });
@@ -771,9 +849,9 @@ try {
     await expect(completion.locator("dl div").filter({ hasText: "项目名称" }).locator("dd")).toHaveText(await lab.locator(".cl-hero h2").textContent());
     if (index === 0) await expect(completion).toContainText("89/100");
     if (index === 1) await page.screenshot({ path: path.join(artifacts, "6116-实验完成弹窗.png") });
-    await expect(completion.getByRole("link", { name: "下载 PDF 报告" })).toHaveAttribute("href", report.downloadUrl);
+    await expect(completion.getByRole("link", { name: "下载 Word 报告" })).toHaveAttribute("href", report.downloadUrl);
     const directDownload = await download;
-    const expectedFilename = `${currentStudent.username}-${fullStudentName}-0${index + 1}-${reportTitles[index]}.pdf`;
+    const expectedFilename = `${currentStudent.username}-${fullStudentName}-0${index + 1}-${reportTitles[index]}.docx`;
     assert.equal(report.filename, expectedFilename);
     assert.equal(directDownload.suggestedFilename(), expectedFilename);
     const target = path.join(artifacts, expectedFilename);
@@ -781,32 +859,39 @@ try {
     await completion.getByRole("button", { name: "返回实验" }).click();
     await expect(completion).toHaveCount(0);
     await expect(submit).toBeFocused();
-    await expect(lab.getByRole("link", { name: "下载 PDF 报告" })).toHaveAttribute("href", report.downloadUrl);
+    await expect(lab.getByRole("link", { name: "下载 Word 报告" })).toHaveAttribute("href", report.downloadUrl);
     const bytes = await readFile(target);
-    assert.equal(bytes.subarray(0, 5).toString(), "%PDF-");
-    const pdf = new PDFParse({ data: bytes });
-    const { text: rawText, total, pages } = await pdf.getText();
-    const text = rawText.replace(/\s+/g, "");
-    if (index !== 1) assert.ok(text.includes("思考"), "PDF 操作清单应包含课堂思考题");
-    for (const expected of ["计算机组成原理", "信息工程学院", fullStudentName, currentStudent.username, "实验总结", "提交时的画布截图", "讲义操作与提交", "提交并导出PDF", "平台操作清单", "总电源", `本次实验得分${report.score}/100`]) assert.ok(text.includes(expected), expected);
+    const zip = await JSZip.loadAsync(bytes);
+    const xml = await zip.file("word/document.xml").async("string");
+    const text = new DOMParser().parseFromString(xml, "application/xml").documentElement.textContent.replace(/\s+/g, "");
+    assert.ok(zip.file("word/media/circuit.png"));
+    assert.ok(zip.file("word/media/reference-circuit.png"));
+    if (index !== 1) assert.ok(text.includes("思考"), "Word 操作清单应包含课堂思考题");
+    for (const expected of ["计算机组成原理", "信息工程学院", fullStudentName, currentStudent.username, "实验总结", "提交时的画布截图", "讲义操作与提交", "提交并导出Word", "平台操作清单", "总电源", `本次实验得分${report.score}/100`]) assert.ok(text.includes(expected), expected);
     const referenceCaption = ["8位运算器信号流图", "6116选址、写入与读出信号流图", "数据通路与微命令信号流图", "微程序控制器信号流图"][index];
     assert.equal(text.split(referenceCaption).length, 2, referenceCaption);
     assert.doesNotMatch(text, /选择(?:提交)?班级|多思|circuit5|存储器芯片读写|第[12]关|截图留存|选A|排版必须美观|讲义参考布局|讲义参考图/i);
-    assert.match(pages.at(-1).text, /[\p{L}]/u, "报告末页不应只有页码");
     if (index === 0) {
       for (const expected of ["00000000", "00001100", "10111110", "89/100", "01010010", "讲义灯态32/33格正确"]) assert.ok(text.includes(expected), expected);
       assert.match(text, /0001A或B00000000\(A或B\)取反00011000/);
     }
     if (index === 1) for (const expected of ["11H", "12H", "13H", "独立读回实测", "根据本次实测生成", "查看存储器",
-      "6116独立练习", "00101101", "查看了1级提示", "避免数据开关和6116同时驱动总线",
+      "6116独立练习", "00101101", "查看了1级提示", "总线发生冲突",
       "接线0/10讲义实验60/60独立题30/30", "故障判断5/5"]) assert.ok(text.includes(expected), expected);
     if (index === 2) for (const expected of ["表4-2", "表4-3", "DR1写回：0BH", "00H单元写回：0FH", "根据本次实测生成", "点击Start，使DR1+DR2经总线写回DR1", "用T4锁存对应寄存器", "00101010", "独立题30/30"]) assert.ok(text.includes(expected), expected);
-    if (index === 3) for (const expected of ["表7-2", "STA从12进入14", "微地址实测", "LDDR1", "LDDR2", "~LOAD", "实测分支入口（两位八进制）14", "独立题30/30"]) assert.ok(text.includes(expected), expected);
-    if (recording) await studentVideo.showPdf(await pdf.getScreenshot({ partial: [1, total], imageDataUrl: true, scale: 1.3 }));
-    await pdf.destroy();
+    if (index === 3) for (const expected of ["表7-2", "STA从12进入14", "微地址实测", "LDDR1", "LDDR2", "~LOAD", "实测分支入口（两位八进制）14", "独立题30/30", "Q3～Q0"]) assert.ok(text.includes(expected), expected);
+    if (recording) {
+      const { renderCourseLabPdf } = await import("../server/courseLabPdf.js");
+      const pdf = new PDFParse({ data: await renderCourseLabPdf(bytes) });
+      try {
+        await studentVideo.showPdf(await pdf.getScreenshot({ imageDataUrl: true, scale: 1.3 }));
+      } finally {
+        await pdf.destroy();
+      }
+    }
     files.push({ report, bytes });
     await page.getByRole("button", { name: "退出全屏", exact: true }).click();
-    await mark(`核对下载的 PDF｜${labels[index]} 的实测数据已填入讲义报告`, null, { chapter: true });
+    await mark(`核对下载的 Word｜${labels[index]} 的实测数据已填入讲义报告`, null, { chapter: true });
     console.log(`${labels[index]}：元件画布操作、报告提交与表格检查通过。`);
   }
   await teacher.bringToFront();
@@ -842,7 +927,7 @@ try {
   }
   console.log("运算器评分校验通过：使用示例接线，全对 90，一格错误 89，仅完成讲义操作且表格全错 30。");
   await Promise.all([studentVideo.save(), teacherVideo.save()]);
-  console.log("师生下载的四份 PDF 逐字节一致。");
+  console.log("师生下载的四份 Word 报告逐字节一致。");
 } catch (error) {
   await page.screenshot({ path: path.join(artifacts, "failure.png"), fullPage: true }).catch(() => {});
   throw error;

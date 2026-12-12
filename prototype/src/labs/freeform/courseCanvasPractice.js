@@ -1,11 +1,12 @@
 import { bitString, hex8 } from "../chips.js";
+import { matchesCpuBranch } from "../cpuLab.js";
 import { ALU_REPORT_KEYS } from "./courseWorksheet.js";
 import {
   MEMORY_PRACTICE_HINTS, MEMORY_PRACTICE_OPTIONS, MEMORY_PRACTICE_QUESTION, MEMORY_PRACTICE_TARGET, gradeMemoryCanvas,
   measuredMemoryPracticeRead, memoryPracticeError,
 } from "./memoryPractice.js";
 
-export const EMPTY_PRACTICE = Object.freeze({ bits: "", explanation: "", diagnosis: "", hintLevel: 0, checked: false });
+export const EMPTY_PRACTICE = Object.freeze({ bits: "", diagnosis: "", hintLevel: 0, checked: false });
 
 export const COURSE_CANVAS_PRACTICE = {
   "dsvlab-alu": {
@@ -38,7 +39,7 @@ export const COURSE_CANVAS_PRACTICE = {
   },
   "dsvlab-cpu": {
     title: "观察保留操作码的分支",
-    task: "在微地址 03，用 IR7～IR5 输入保留编码 100，逐拍点 Start，观察分支入口并继续走回 02。",
+    task: "若当前地址是 02，先点一次 Start 到 03。在 03 把 IR7～IR5 设为 100，点一次 Start，记下刚到达的入口地址。继续逐拍走回 02。",
     field: "实测分支入口（两位八进制）", digits: 2, octal: true,
     devices: [["U_uAR", "微地址寄存器"], ["IR2", "IR7"], ["IR1", "IR6"], ["IR0", "IR5"], ["T1", "Start"]],
     hints: ["先让微地址走到 03，再改变判别电路的三个输入位。", "看从 03 到哪里，而后继续单步，直到微地址回到 02。"],
@@ -63,9 +64,7 @@ function practiceReadout(run) {
     return cycle ? bitString(cycle.bus) : null;
   }
   const trace = run.trace.slice(run.practiceStart.trace);
-  const step = trace.find((row, index) => row.label === "03" && row.opcode === 0b100 && row.nextLabel === "14" &&
-    trace[index + 1]?.label === "14" && trace[index + 1]?.nextLabel === "15" &&
-    trace[index + 2]?.label === "15" && trace[index + 2]?.nextLabel === "02");
+  const step = trace.find((_, index) => matchesCpuBranch(trace, index, 0b100, ["14", "15", "02"]));
   return step?.nextLabel ?? null;
 }
 

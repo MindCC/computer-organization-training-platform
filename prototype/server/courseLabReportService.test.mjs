@@ -6,7 +6,7 @@ import { createClass, createUser, migrate, openDatabase } from "./db.js";
 import { createCourseLabReportService } from "./courseLabReportService.js";
 import { courseLabOf } from "../src/labs/labCatalog.js";
 
-test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试返回同一条记录", async () => {
+test("讲义报告按原模板填入实测，原子保存成绩与 Word，重试返回同一条记录", async () => {
   const db = openDatabase(":memory:");
   try {
     migrate(db);
@@ -14,13 +14,7 @@ test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试�
     const student = createUser(db, { username: "2026001", displayName: "测试学生", role: "student", passwordHash: "unused" });
     const courseClass = createClass(db, teacher.id, "测试班");
     db.prepare("INSERT INTO class_members (class_id, student_id) VALUES (?, ?)").run(courseClass.id, student.id);
-    let filledTemplate;
-    const renderedPdf = Buffer.from("%PDF-1.7\ncourse lab test fixture");
-    const service = createCourseLabReportService({ db, renderPdf: async docx => {
-      assert.equal(filledTemplate, undefined, "重试不应重新生成 PDF");
-      filledTemplate = docx;
-      return renderedPdf;
-    } });
+    const service = createCourseLabReportService({ db });
     const labId = "dsvlab-memory";
     const request = { labId, submissionId: "sample-memory-run", answers: {} };
     assert.deepEqual(service.getStudentContext(student.id, labId).submissionClass, { id: courseClass.id, name: "测试班" });
@@ -64,8 +58,8 @@ test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试�
     assert.equal(overview().progress[0].stage, "ready");
     const legacy = db.prepare(`INSERT INTO course_lab_reports
       (student_id, class_id, lab_id, filename, size, score, passed, content, request_id, request_hash)
-      VALUES (?, ?, ?, '旧版报告.docx', 3, 100, 1, ?, ?, 'legacy')`)
-      .run(student.id, courseClass.id, labId, Buffer.from("old"), request.submissionId);
+      VALUES (?, ?, ?, '旧版报告.pdf', 3, 100, 1, ?, ?, 'legacy')`)
+      .run(student.id, courseClass.id, labId, Buffer.from("old"), `pdf-v3:${request.submissionId}`);
     const first = await service.submitReport({ studentId: student.id, ...request, actions });
     assert.equal(first.report.classId, courseClass.id);
     assert.notEqual(first.report.id, Number(legacy.lastInsertRowid));
@@ -78,13 +72,12 @@ test("讲义报告按原模板填入实测，原子保存成绩与 PDF，重试�
     assert.throws(() => getReport(() => false), { status: 404 });
     const content = getReport(id => id === courseClass.id).content;
     assert.deepEqual(content, service.readReport({ reportId: first.report.id, userId: student.id, role: "student" }).content);
-    assert.deepEqual(content, renderedPdf);
-    assert.equal(service.readReport({ reportId: legacy.lastInsertRowid, userId: student.id, role: "student" }).filename, "旧版报告.docx");
-    assert.equal(first.report.filename, "2026001-测试学生-02-双端口存储器.pdf");
-    const zip = await JSZip.loadAsync(filledTemplate);
+    assert.equal(service.readReport({ reportId: legacy.lastInsertRowid, userId: student.id, role: "student" }).filename, "旧版报告.pdf");
+    assert.equal(first.report.filename, "2026001-测试学生-02-双端口存储器.docx");
+    const zip = await JSZip.loadAsync(content);
     const xml = await zip.file("word/document.xml").async("string");
     const text = new DOMParser().parseFromString(xml, "application/xml").documentElement.textContent;
-    for (const expected of ["《计算机组成原理》实验报告", "2026001", "测试班", "11H", "12H", "13H", "独立读回实测", "本次实验连线图", "存储器内容（根据本次实测生成）", "查看存储器", "提交并导出 PDF", "本次实验得分 100/100"]) assert.ok(text.includes(expected), expected);
+    for (const expected of ["《计算机组成原理》实验报告", "2026001", "测试班", "11H", "12H", "13H", "独立读回实测", "本次实验连线图", "存储器内容（根据本次实测生成）", "查看存储器", "提交并导出 Word", "本次实验得分 100/100"]) assert.ok(text.includes(expected), expected);
     assert.doesNotMatch(text, /多思|存储器芯片读写|选A|截图留存|完成实验报告完成实验报告|排版必须美观/);
     assert.ok(zip.file("word/header1.xml"));
     assert.ok(text.includes("6116 选址、写入与读出信号流图"));
