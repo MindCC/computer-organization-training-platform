@@ -19,6 +19,7 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   const [rect, setRect] = useState(null);
   const [rects, setRects] = useState([]);
   const cardRef = useRef(null);
+  const [cardSize, setCardSize] = useState({ width: 340, height: 210 });
   const total = tour?.order.length ?? 0;
   const goal = LAB_GOALS[labId];
   const realLife = LAB_REAL_LIFE[labId];
@@ -110,11 +111,41 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   }
 
   const pad = 10;
-  const cardStyle = rect
-    ? (rect.top + rect.height / 2 > 320
-      ? { left: Math.max(16, Math.min(rect.left, 320)), top: Math.max(16, rect.top - 190) }
-      : { left: Math.max(16, Math.min(rect.left, 320)), top: rect.top + rect.height + 18 })
-    : { left: "50%", top: "50%", transform: "translate(-50%, -50%)" };
+  const gap = 16;
+  // 容器尺寸：卡片必须落在画布内，且不能压住当前高亮的器件
+  const container = containerRef.current?.getBoundingClientRect();
+  const stageWidth = container?.width ?? 900;
+  const stageHeight = container?.height ?? 640;
+  const { width: cardW, height: cardH } = cardSize;
+  const clampX = value => Math.max(gap, Math.min(value, stageWidth - cardW - gap));
+  const clampY = value => Math.max(gap, Math.min(value, stageHeight - cardH - gap));
+  // 与高亮框是否相交（留 12px 安全边）
+  const hits = (left, top) => Boolean(rect) && !(
+    left + cardW + 12 < rect.left ||
+    left > rect.left + rect.width + 12 ||
+    top + cardH + 12 < rect.top ||
+    top > rect.top + rect.height + 12
+  );
+
+  // 候选位置：右侧 → 左侧 → 下方 → 上方 → 右下/左下角；取第一个不压住器件的
+  let cardStyle;
+  if (!rect) {
+    cardStyle = { left: "50%", top: "50%", transform: "translate(-50%, -50%)" };
+  } else {
+    const centerY = rect.top + rect.height / 2 - cardH / 2;
+    const candidates = [
+      { left: rect.left + rect.width + gap * 2, top: clampY(centerY) },
+      { left: rect.left - cardW - gap * 2, top: clampY(centerY) },
+      { left: clampX(rect.left), top: rect.top + rect.height + gap * 2 },
+      { left: clampX(rect.left), top: rect.top - cardH - gap * 2 },
+      { left: clampX(stageWidth - cardW - gap), top: clampY(stageHeight - cardH - gap) },
+      { left: gap, top: clampY(stageHeight - cardH - gap) },
+    ];
+    const chosen = candidates.find(({ left, top }) =>
+      !hits(left, top) && left >= gap && top >= gap && left + cardW <= stageWidth - gap && top + cardH <= stageHeight - gap,
+    ) ?? candidates.find(({ left, top }) => !hits(left, top)) ?? candidates[0];
+    cardStyle = { left: clampX(chosen.left), top: clampY(chosen.top) };
+  }
 
   return (
     <div className="ff-tour" role="dialog" aria-modal="true" aria-label="元件导览">
