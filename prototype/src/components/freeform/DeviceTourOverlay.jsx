@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DEVICE_TOURS } from "../../labs/freeform/deviceTours.js";
 import { LAB_GOALS } from "../../labs/freeform/labGoals.js";
+import { LAB_REAL_LIFE } from "../../labs/freeform/labRealLife.js";
 
 /**
  * 元件导览：蒙版 + 逐个高亮 + 原理讲解。
@@ -20,6 +21,7 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   const cardRef = useRef(null);
   const total = tour?.order.length ?? 0;
   const goal = LAB_GOALS[labId];
+  const realLife = LAB_REAL_LIFE[labId];
 
   const currentId = tour?.order[step];
   const device = currentId ? tour.devices[currentId] : null;
@@ -77,11 +79,13 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   const next = () => {
     if (phase === "devices" && step < total - 1) { setStep(value => value + 1); return; }
     if (phase === "devices") { setPhase("goal"); return; }
-    if (phase === "goal") { setPhase("principle"); return; }
+    if (phase === "goal") { setPhase("real-life"); return; }
+    if (phase === "real-life") { setPhase("principle"); return; }
     finish();
   };
   const prev = () => {
-    if (phase === "principle") { setPhase("goal"); return; }
+    if (phase === "principle") { setPhase("real-life"); return; }
+    if (phase === "real-life") { setPhase("goal"); return; }
     if (phase === "goal") { setPhase("devices"); setStep(total - 1); return; }
     if (step > 0) setStep(value => value - 1);
   };
@@ -159,6 +163,23 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
           <p className="ff-tour-pass">{goal?.pass}</p>
           <footer>
             <button type="button" className="ghost-button" onClick={prev}>回看元件</button>
+            <button type="button" className="primary-button" onClick={next}>看实验原理</button>
+          </footer>
+        </div>
+      ) : phase === "real-life" ? (
+        <div className="ff-tour-card is-real-life" style={cardStyle}>
+          <header>
+            <span className="ff-tour-step">这在生活里有什么用</span>
+            <button type="button" className="ff-tour-skip" onClick={finish}>跳过导览</button>
+          </header>
+          <h4>{realLife?.title ?? "它在你身边的哪里"}</h4>
+          <ul className="ff-tour-life-list">{realLife?.items.map((item, index) => <li key={index}>
+            <strong>{item.scene}</strong>
+            <span>{item.link}</span>
+          </li>)}</ul>
+          <p className="ff-tour-takeaway">{realLife?.takeaway}</p>
+          <footer>
+            <button type="button" className="ghost-button" onClick={prev}>回看实验目标</button>
             <button type="button" className="primary-button" onClick={next}>看实验原理</button>
           </footer>
         </div>

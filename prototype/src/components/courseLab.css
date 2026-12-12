@@ -442,3 +442,10 @@
 .cl-goal-body ol { margin: 0; padding-left: 18px; color: #33505a; font-size: 12.5px; line-height: 1.7; }
 .cl-goal-body li { margin-bottom: 3px; }
 .cl-goal-pass { margin: 0; padding: 8px 10px; border-left: 3px solid #087b70; border-radius: 6px; background: #f0f7f5; color: #35585f; font-size: 12px; line-height: 1.6; }
+
+.cl-goal-life { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #cfdde3; }
+.cl-goal-life ul { margin: 6px 0 8px; padding: 0; list-style: none; display: grid; gap: 7px; }
+.cl-goal-life li { padding: 8px 10px; border-radius: 8px; background: #f4f8fa; border-left: 3px solid #7fa8c9; }
+.cl-goal-life li strong { display: block; color: #1c4d55; font-size: 12.5px; font-weight: 600; margin-bottom: 2px; }
+.cl-goal-life li span { display: block; color: #45626d; font-size: 12px; line-height: 1.6; }
+.cl-goal-life-takeaway { margin: 0; padding: 7px 9px; border-radius: 7px; background: #fff6e8; color: #7a5320; font-size: 12px; line-height: 1.6; }

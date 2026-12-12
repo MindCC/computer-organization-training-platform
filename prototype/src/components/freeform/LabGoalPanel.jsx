@@ -1,4 +1,5 @@
 import { LAB_GOALS } from "../../labs/freeform/labGoals.js";
+import { LAB_REAL_LIFE } from "../../labs/freeform/labRealLife.js";
 
 /**
  * 实验目标面板：常驻右侧步骤栏。
@@ -6,6 +7,7 @@ import { LAB_GOALS } from "../../labs/freeform/labGoals.js";
  */
 export function LabGoalPanel({ labId }) {
   const goal = LAB_GOALS[labId];
+  const realLife = LAB_REAL_LIFE[labId];
   if (!goal) return null;
   return <details className="cl-goal-panel">
     <summary>实验目标 · {goal.title}</summary>
@@ -19,6 +21,11 @@ export function LabGoalPanel({ labId }) {
         <ol>{goal.achieve.map((line, index) => <li key={index}>{line}</li>)}</ol>
       </section>
       <p className="cl-goal-pass">{goal.pass}</p>
+      {realLife ? <section className="cl-goal-life">
+        <span className="cl-goal-label">这在生活里有什么用</span>
+        <ul>{realLife.items.map((item, index) => <li key={index}><strong>{item.scene}</strong><span>{item.link}</span></li>)}</ul>
+        <p className="cl-goal-life-takeaway">{realLife.takeaway}</p>
+      </section> : null}
     </div>
   </details>;
 }
