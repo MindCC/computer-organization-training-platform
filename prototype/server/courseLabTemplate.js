@@ -89,7 +89,9 @@ function keepWithNext(node) {
 function paragraph(value, { caption = false, keepNext = false } = {}) {
   const content = validText(value).split(/\r\n?|\n/).map(line => `<w:t xml:space="preserve">${escapeXml(line)}</w:t>`).join("<w:br/>");
   const align = caption ? '<w:jc w:val="center"/>' : '';
-  return `<w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}<w:spacing w:before="55" w:after="55"/>${align}</w:pPr><w:r>${content}</w:r></w:p>`;
+  // 小标题：加粗略大字号，避免与正文混在一起
+  const captionRun = caption ? '<w:rPr><w:b/><w:sz w:val="24"/></w:rPr>' : '';
+  return `<w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}<w:spacing w:before="55" w:after="55"/>${align}</w:pPr><w:r>${captionRun}${content}</w:r></w:p>`;
 }
 
 function table(headers, rows, widths, { verticalHeader = false } = {}) {
@@ -283,6 +285,11 @@ export async function fillCourseLabTemplate(snapshot, answers, { diagram, memory
   for (let blank = nodes[map.summaryTitle].previousSibling; blank?.localName === "p" && !blank.textContent.trim() &&
     !texts(blank, "drawing").length && !texts(blank, "pict").length; blank = nodes[map.summaryTitle].previousSibling) {
     body.removeChild(blank);
+  }
+
+  // 学生报告不应保留原模板的黄色高亮
+  for (const node of Array.from(doc.getElementsByTagNameNS(WORD, "highlight"))) {
+    node.parentNode?.removeChild(node);
   }
 
   zip.file(DOCUMENT, serializer.serializeToString(doc));
