@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { DEVICE_TOURS } from "../../labs/freeform/deviceTours.js";
 import { LAB_GOALS } from "../../labs/freeform/labGoals.js";
 import { LAB_REAL_LIFE } from "../../labs/freeform/labRealLife.js";
+import { DEVICE_REAL_LIFE } from "../../labs/freeform/deviceRealLife.js";
 
 /**
  * 元件导览：蒙版 + 逐个高亮 + 原理讲解。
@@ -23,6 +24,7 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   const total = tour?.order.length ?? 0;
   const goal = LAB_GOALS[labId];
   const realLife = LAB_REAL_LIFE[labId];
+  const deviceLife = DEVICE_REAL_LIFE[labId]?.[tour?.order[step] ?? ""] ?? "";
 
   const currentId = tour?.order[step];
   const device = currentId ? tour.devices[currentId] : null;
@@ -171,6 +173,7 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
           <p><b>它是什么：</b>{device.what}</p>
           <p><b>在这里干什么：</b>{device.role}</p>
           <p className="ff-tour-warn"><b>容易错的地方：</b>{device.mistake}</p>
+          {deviceLife ? <p className="ff-tour-device-life"><b>生活里的它：</b>{deviceLife}</p> : null}
           <footer>
             <button type="button" className="ghost-button" onClick={prev} disabled={step === 0}>上一个</button>
             <button type="button" className="primary-button" onClick={next}>{step === total - 1 ? "看实验目标" : "下一个元件"}</button>

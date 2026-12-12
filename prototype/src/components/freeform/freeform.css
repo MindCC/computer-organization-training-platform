@@ -576,3 +576,6 @@
 .ff-tour-life-list strong { display: block; color: #1c4d55; font-size: 13px; font-weight: 600; margin-bottom: 3px; }
 .ff-tour-life-list span { display: block; color: #40606b; font-size: 12.5px; line-height: 1.65; }
 .ff-tour-takeaway { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fff6e8; color: #7a5320 !important; font-size: 12.5px; line-height: 1.6; }
+
+.ff-tour-device-life { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: #eef6fb; border-left: 3px solid #4f93c4; color: #2f5568 !important; font-size: 12.5px; line-height: 1.62; }
+.ff-tour-device-life b { color: #1c4d55; }
