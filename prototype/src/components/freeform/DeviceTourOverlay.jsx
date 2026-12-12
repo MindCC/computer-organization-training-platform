@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DEVICE_TOURS } from "../../labs/freeform/deviceTours.js";
+import { LAB_GOALS } from "../../labs/freeform/labGoals.js";
 
 /**
  * 元件导览：蒙版 + 逐个高亮 + 原理讲解。
@@ -18,6 +19,7 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   const [rects, setRects] = useState([]);
   const cardRef = useRef(null);
   const total = tour?.order.length ?? 0;
+  const goal = LAB_GOALS[labId];
 
   const currentId = tour?.order[step];
   const device = currentId ? tour.devices[currentId] : null;
@@ -73,12 +75,14 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   }, [onFinish, dismissalKey]);
 
   const next = () => {
-    if (phase === "devices" && step < total - 1) setStep(value => value + 1);
-    else if (phase === "devices") setPhase("principle");
-    else finish();
+    if (phase === "devices" && step < total - 1) { setStep(value => value + 1); return; }
+    if (phase === "devices") { setPhase("goal"); return; }
+    if (phase === "goal") { setPhase("principle"); return; }
+    finish();
   };
   const prev = () => {
-    if (phase === "principle") { setPhase("devices"); setStep(total - 1); return; }
+    if (phase === "principle") { setPhase("goal"); return; }
+    if (phase === "goal") { setPhase("devices"); setStep(total - 1); return; }
     if (step > 0) setStep(value => value - 1);
   };
 
@@ -134,7 +138,28 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
           <p className="ff-tour-warn"><b>容易错的地方：</b>{device.mistake}</p>
           <footer>
             <button type="button" className="ghost-button" onClick={prev} disabled={step === 0}>上一个</button>
-            <button type="button" className="primary-button" onClick={next}>{step === total - 1 ? "看实验原理" : "下一个元件"}</button>
+            <button type="button" className="primary-button" onClick={next}>{step === total - 1 ? "看实验目标" : "下一个元件"}</button>
+          </footer>
+        </div>
+      ) : phase === "goal" ? (
+        <div className="ff-tour-card is-goal" style={cardStyle}>
+          <header>
+            <span className="ff-tour-step">实验目标</span>
+            <button type="button" className="ff-tour-skip" onClick={finish}>跳过导览</button>
+          </header>
+          <h4>{goal?.title ?? "这次要练什么"}</h4>
+          <div className="ff-tour-goal-block">
+            <span className="ff-tour-goal-label">学完要会</span>
+            <ol className="ff-tour-goal-list">{goal?.learn.map((line, index) => <li key={index}>{line}</li>)}</ol>
+          </div>
+          <div className="ff-tour-goal-block">
+            <span className="ff-tour-goal-label">做完要达到</span>
+            <ol className="ff-tour-goal-list">{goal?.achieve.map((line, index) => <li key={index}>{line}</li>)}</ol>
+          </div>
+          <p className="ff-tour-pass">{goal?.pass}</p>
+          <footer>
+            <button type="button" className="ghost-button" onClick={prev}>回看元件</button>
+            <button type="button" className="primary-button" onClick={next}>看实验原理</button>
           </footer>
         </div>
       ) : (
