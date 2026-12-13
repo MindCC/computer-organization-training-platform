@@ -403,8 +403,14 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
             locating={Boolean(guideFocus?.ids.length)} onLocate={() => setGuideFocus({ ids: guideFocus?.ids.length ? [] : guideSteps[guideIndex].targets })}
             onLocateDevice={locateDevice}
             onJump={goToGuideSection}
-            practiceAction={(progress.passed || practiceStarted) && <button className="ghost-button" type="button"
-              onClick={() => changePracticeStage(false)}>{practiceStarted ? "返回独立练习" : "开始独立练习"}</button>} /></>}
+            practiceAction={<button className="ghost-button" type="button"
+              disabled={!practiceStarted && !progress.passed}
+              title={practiceStarted || progress.passed ? "" : "完成讲义部分的实测与表格后即可开始独立练习"}
+              onClick={() => changePracticeStage(false)}>
+              {practiceStarted ? "返回独立练习（30 分）"
+                : progress.passed ? "开始独立练习（30 分）"
+                : `独立练习 30 分 · 待完成讲义${progress.connected < progress.total ? `（接线 ${progress.connected}/${progress.total}）` : "（实测与表格）"}`}
+            </button>} /></>}
         <div className="cl-report-start">
           <h3 ref={reportStart} tabIndex={-1}>本次实验报告</h3>
           <button className="ghost-button" type="button" onClick={wiringHelp ? toggleWiringHelp : showGuide}>
