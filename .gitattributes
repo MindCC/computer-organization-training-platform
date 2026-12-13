@@ -7,3 +7,19 @@ deploy/*.conf text eol=lf
 preview/** text eol=lf
 preview/home/*.png binary
 prototype/public/demos/** text eol=lf
+
+# 二进制资源：PDF / 图片 / 字体绝不能做行尾转换，否则 checkout 会破坏字节
+# （此前 preview/datasheets/*.pdf 被 CRLF 替换，导致 previewSite.test.mjs 的 hash 对比失败）
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
+*.zip binary
