@@ -12,6 +12,7 @@ import { TeacherQuestSection } from "./teacher/TeacherQuestSection.jsx";
 import { ClassroomCommandCenter } from "./teacher/ClassroomCommandCenter.jsx";
 import { TeacherAssignments } from "./TeacherAssignments.jsx";
 import { TeacherCourseWorkbench } from "./TeacherCourseWorkbench.jsx";
+import { CourseLabReview } from "./CourseLabReview.jsx";
 import { TeacherAssemblyPractice } from './teacher/TeacherAssemblyPractice.jsx';
 import { TeacherLearningMeasurement } from './teacher/TeacherLearningMeasurement.jsx';
 import { TeacherValueAddedEvaluation } from './teacher/TeacherValueAddedEvaluation.jsx';
@@ -150,6 +151,7 @@ export function TeacherStudioDashboard({
             />
           ) : null}
           <TeacherClassSummary classOverview={classOverview} students={students} hardwareSummary={hardwareSummary} />
+          {selectedTeacherClassId ? <CourseLabReview key={`lab-review:${selectedTeacherClassId}`} classId={selectedTeacherClassId} /> : null}
           </div>
 
           <div hidden={workspace !== 'teaching'}>
