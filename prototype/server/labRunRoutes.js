@@ -19,5 +19,9 @@ export function createLabRunRouter({ service, requireRole, audit }) {
   router.get("/teacher/classes/:classId/lab-runs", teacher, send((req, res) => {
     res.json({ runs: service.listTeacherRuns({ teacherId: req.user.id, classId: Number(req.params.classId) }) });
   }));
+  // 四项讲义实验的提交（含冻结快照，可重建与学生对等的 Word 报告）
+  router.get("/teacher/classes/:classId/course-labs", teacher, send((req, res) => {
+    res.json({ submissions: service.listCourseLabSubmissions({ teacherId: req.user.id, classId: Number(req.params.classId) }) });
+  }));
   return router;
 }

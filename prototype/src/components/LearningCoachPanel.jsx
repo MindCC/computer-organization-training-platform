@@ -1,67 +1,32 @@
-import { useEffect, useRef, useState } from 'react';
-import { apiRequest } from '../apiClient.js';
-import { CoachRetest } from './CoachRetest.jsx';
+﻿import { CoachRetest } from './CoachRetest.jsx';
+import { evidenceOf, fingerprintOf, useLearningCoach } from './useLearningCoach.js';
 import './learningCoach.css';
 
-const BASE = '/api/student/learning-coach';
 const TOOL_LABELS = { inspect_circuit: '检测电路', lookup_course_sources: '检索课程依据', propose_remediation: '安排补救学习', model_planner: '模型规划校验' };
 const SOURCE_LABELS = { local: '本地证据诊断', ai: 'AI 工具助教' };
 const STATE_LABELS = { diagnosed: '待修正', repaired: '电路检测通过 · 待复测', retesting: '正在复测', retest_passed: '本次复测通过', retest_failed: '复测仍需巩固' };
-const evidenceOf = draft => draft ? { mode: draft.mode, circuitEdges: draft.edges, ...(draft.mode === 'freeform' ? { circuitNodes: draft.model.nodes } : {}) } : null;
-const fingerprint = evidence => JSON.stringify(evidence ? { mode: evidence.mode, edges: evidence.circuitEdges.map(e => `${e.from.nodeId}.${e.from.portId}->${e.to.nodeId}.${e.to.portId}`).sort(), nodes: evidence.circuitNodes?.map(n => [n.id, n.type, n.ioIndex]).sort() } : null);
 const values = object => Object.entries(object).map(([key, value]) => `${key}=${value === 'unknown' ? '未知' : value}`).join(' · ');
 
 export function CoachReferences({ references }) {
-  return <div className="coach-references">{references.map(ref => <details key={ref.id}><summary>{ref.title}<small>{ref.review === 'teacher' ? '教师已审核发布' : '平台自编 · 待教师审核'}</small></summary><p>{ref.content}</p><small>出处：{ref.origin} · 版本 {ref.version ?? 1}{ref.reviewedAt ? ` · 发布 ${ref.reviewedAt}` : ''}</small></details>)}</div>;
+  return <div className="coach-references">{references.map(ref => <details key={ref.id}><summary>{ref.title}<small>{ref.review === 'teacher' ? '教师已审核发布' : '平台自编 · 待教师审核'}{ref.unavailable ? ' · 原资料已不可用' : ''}</small></summary>{ref.unavailable ? <p>这份课程依据已被撤回或删除，不能再展开原文。</p> : <p>{ref.content}</p>}<small>出处：{ref.origin ?? '—'} · 版本 {ref.version ?? 1}{ref.reviewedAt ? ` · 发布 ${ref.reviewedAt}` : ''}</small></details>)}</div>;
 }
 
-export function LearningCoachPanel({ draft,challenge }) {
-  const challengeId=challenge?.id??draft?.challengeId??'full-adder';
-  const recordPath=BASE+'?challengeId='+encodeURIComponent(challengeId);
-  const [run, setRun] = useState(null), [classes, setClasses] = useState([]), [classId, setClassId] = useState(''), [tasks, setTasks] = useState([]), [taskId, setTaskId] = useState('');
-  const [aiEnabled, setAiEnabled] = useState(false), [consent, setConsent] = useState(false), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [answers, setAnswers] = useState({});
-  const sequence = useRef(0), mounted = useRef(true), currentDraft = useRef(draft);
-  currentDraft.current = draft;
-  async function reload() {
-    const seq = ++sequence.current; setLoading(true); setError('');
-    try {
-      const result = await apiRequest(recordPath);
-      if (!mounted.current || seq !== sequence.current) return;
-      const tasks=result.tasks.filter(t=>t.challengeId===challengeId);
-      setRun(result.latest); setClasses(result.classes); setTasks(tasks); setAiEnabled(result.aiEnabled);
-      const selectedTask = tasks.find(t => String(t.id) === taskId && !t.completedRunId) ?? tasks.find(t => !t.completedRunId);
-      setClassId(current => selectedTask ? String(selectedTask.classId) : result.classes.some(c => String(c.id) === current) ? current : result.classes.length === 1 ? String(result.classes[0].id) : '');
-      setTaskId(String(selectedTask?.id ?? ''));
-      setAnswers({});
-    } catch (failure) { if (mounted.current && seq === sequence.current) setError(failure.message); }
-    finally { if (mounted.current && seq === sequence.current) setLoading(false); }
-  }
-  useEffect(() => { mounted.current = true; reload(); return () => { mounted.current = false; sequence.current++; }; }, []);
-  const evidence = evidenceOf(draft), signature = fingerprint(evidence);
-  const changed = run && signature !== fingerprint(run.diagnosis.evidence);
-  const testing = run?.retest && !run.retest.result;
-  async function act(suffix, body) {
-    const seq = ++sequence.current; setBusy(true); setError('');
-    try {
-      const result = await apiRequest(BASE + suffix, { method: 'POST', body: JSON.stringify(body), timeoutMs: 24000 });
-      if (!mounted.current || seq !== sequence.current) return;
-      setRun(result.run);
-      if (suffix.endsWith('/retest') || suffix === '/diagnose') setAnswers({});
-      if (result.run.status === 'retest_passed') {
-        const data = await apiRequest(recordPath);
-        if (mounted.current && seq === sequence.current) { setTasks(data.tasks.filter(t=>t.challengeId===challengeId)); setTaskId(''); }
-      }
-    } catch (failure) { if (mounted.current && seq === sequence.current) setError(failure.message); }
-    finally { if (mounted.current && seq === sequence.current) setBusy(false); }
-  }
-  const runAction = (action, body = {}) => act(`/runs/${run.id}/${action}`, { revision: run.revision, ...body });
+export function LearningCoachPanel({ draft, challenge }) {
+  const challengeId = challenge?.id ?? draft?.challengeId ?? 'full-adder';
+  // 状态、请求与序号防迟到都在 useLearningCoach 里；面板只做渲染。
+  const {
+    run, classes, classId, tasks, taskId, aiEnabled, consent, loading, busy, error, answers,
+    evidence, changed, testing,
+    setConsent, setAnswers, setClassId, setTaskId,
+    reload, diagnose, runAction, currentDraft,
+  } = useLearningCoach({ challengeId, draft });
   return <section className="learning-coach" aria-label="小芯实验诊断与补练" data-testid="learning-coach">
     <header className="coach-heading"><div><span className="eyebrow">小芯 · 实验诊断与补练</span><h2>找出错因，再验证一次</h2><p>{challenge?.title??'全加器'} · 依据本实验的实际连线检测，复测记录独立保存。</p></div><button type="button" className="ghost-button" disabled={loading || busy} onClick={reload}>刷新已保存诊断</button></header>
     {loading ? <p role="status">正在读取诊断记录…</p> : <>
       <div className="coach-start-controls">
-        {classes.length > 0 && <label>记录到班级<select aria-label="诊断所属班级" value={classId} disabled={busy} onChange={e => { setClassId(e.target.value); setTaskId(''); }}><option value="">仅个人记录</option>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-        {tasks.some(t => !t.completedRunId) && <label>教师补练<select aria-label="选择教师补练" value={taskId} disabled={busy} onChange={e => { setTaskId(e.target.value); const task = tasks.find(t => String(t.id) === e.target.value); if (task) setClassId(String(task.classId)); }}><option value="">自主练习</option>{tasks.filter(t => !t.completedRunId).map(t => <option key={t.id} value={t.id}>{t.title} · {t.className}</option>)}</select></label>}
-        <button type="button" className="primary-button" disabled={busy || !evidence || testing} onClick={() => act('/diagnose', { challengeId, evidence, classId: classId ? Number(classId) : null, taskId: taskId ? Number(taskId) : null, ...(consent ? { consent: 'selected-circuit-evidence' } : {}) })}>{busy ? '处理中…' : run ? '开始新的诊断' : '帮我诊断当前电路'}</button>
+        {classes.length > 0 && <label>记录到班级<select aria-label="诊断所属班级" value={classId} disabled={busy} onChange={e => setClassId(e.target.value)}><option value="">仅个人记录</option>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+        {tasks.some(t => !t.completedRunId) && <label>教师补练<select aria-label="选择教师补练" value={taskId} disabled={busy} onChange={e => setTaskId(e.target.value)}><option value="">自主练习</option>{tasks.filter(t => !t.completedRunId).map(t => <option key={t.id} value={t.id}>{t.title} · {t.className}</option>)}</select></label>}
+        <button type="button" className="primary-button" disabled={busy || !evidence || testing} onClick={() => diagnose()}>{busy ? '处理中…' : run ? '开始新的诊断' : '帮我诊断当前电路'}</button>
       </div>
       <label className="coach-consent"><input type="checkbox" checked={consent} disabled={busy || !aiEnabled} onChange={e => setConsent(e.target.checked)}/>使用 DeepSeek 工具助教：发送本次检测统计、一个失败输入及课程依据，不含身份与历史记录。</label>
       {!aiEnabled && <p className="coach-note">AI 尚未配置，当前使用本地检测与课程提示。</p>}

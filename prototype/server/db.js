@@ -13,6 +13,8 @@ import { migrateStudyWorkspace } from './studyWorkspace.js';
 import { migrateStudyRecommendations } from './studyRecommendationRepository.js';
 import { migrateStudyEngagement } from './studyEngagementRepository.js';
 import { ensureValueAddedEvaluationTables } from './valueAddedEvaluationRepository.js';
+import { migratePhase2 } from './xiaoxin/migratePhase2.js';
+import { migratePhase3 } from './xiaoxin/migratePhase3.js';
 
 const DEFAULT_DATABASE_PATH = path.resolve("data/classroom.sqlite");
 
@@ -102,6 +104,32 @@ export function migrate(db) {
       result_json TEXT NOT NULL DEFAULT '{}',
       elapsed_minutes INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS course_lab_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      class_id INTEGER,
+      lab_id TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      size INTEGER NOT NULL DEFAULT 0,
+      score INTEGER NOT NULL DEFAULT 0,
+      passed INTEGER NOT NULL DEFAULT 0,
+      content BLOB NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS course_lab_progress (
+      class_id INTEGER NOT NULL,
+      student_id INTEGER NOT NULL,
+      lab_id TEXT NOT NULL,
+      stage TEXT NOT NULL,
+      wired INTEGER NOT NULL,
+      wire_total INTEGER NOT NULL,
+      filled INTEGER NOT NULL,
+      field_total INTEGER NOT NULL,
+      PRIMARY KEY (class_id, student_id, lab_id),
+      FOREIGN KEY (class_id, student_id) REFERENCES class_members(class_id, student_id) ON DELETE CASCADE
     );
 
     CREATE TABLE IF NOT EXISTS notes (
@@ -583,6 +611,10 @@ export function migrate(db) {
   ensureColumn(db, "classes", "allow_skip_locked", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, "challenge_attempts", "session_id", "INTEGER REFERENCES classroom_sessions(id)");
   ensureColumn(db, "challenge_attempts", "client_submission_id", "TEXT");
+  ensureColumn(db, "course_lab_reports", "attempt_id", "INTEGER REFERENCES challenge_attempts(id) ON DELETE CASCADE");
+  ensureColumn(db, "course_lab_reports", "request_id", "TEXT");
+  ensureColumn(db, "course_lab_reports", "request_hash", "TEXT");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_course_lab_report_request ON course_lab_reports(student_id, request_id) WHERE request_id IS NOT NULL");
   ensureColumn(db, "sessions", "ip_address", "TEXT");
   ensureColumn(db, "sessions", "user_agent", "TEXT");
   ensureColumn(db, "sessions", "last_active_at", "TEXT");
@@ -634,6 +666,10 @@ export function migrate(db) {
   // 放在前面会因 "no such table" 直接失败）。
   ensureColumn(db, 'kb_documents', 'collection', "TEXT NOT NULL DEFAULT 'general'");
   ensureColumn(db, 'kb_documents', 'paper_year', "INTEGER");
+  // 小芯 V2 第二、三阶段增量表：只增不删、可重复执行；在知识库与诊断表就绪之后挂载，
+  // 因为它们分别依赖 kb_* 与 learning_coach_runs。
+  migratePhase2(db);
+  migratePhase3(db);
   reassignRosterClassFromDemoTeacher(db);
 }
 

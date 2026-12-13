@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Cpu, Circuitry, CheckCircle, CaretDown, CaretRight } from '@phosphor-icons/react';
 import { ExperimentThumbnail } from './ExperimentThumbnail.jsx';
+import { COURSE_LABS } from '../labs/labCatalog.js';
 import './trainingPlatform.css';
 
 // 章节实验列表的展开/收起状态记在本标签页的 sessionStorage（与 viewSession 同一约定），
@@ -17,7 +18,7 @@ function readCollapsedChapters() {
   }
 }
 
-export function TrainingPlatform({ routeGroups, navigateToChallenge, onOpenHardware }) {
+export function TrainingPlatform({ routeGroups, navigateToChallenge, onOpenHardware, onOpenCourseLab }) {
   const chapters = routeGroups.map(group => ({ ...group, items: group.items.filter(item => !item.id.startsWith('game-')) }));
   const experiments = chapters.flatMap(group => group.items);
   const completed = experiments.filter(item => item.status === 'completed').length;
@@ -51,6 +52,19 @@ export function TrainingPlatform({ routeGroups, navigateToChallenge, onOpenHardw
         <p>走进装机店，分析客户需求、选择配置，完成 3D 装配、接线和开机自检。</p>
         <small>配置挑战已完成 {hardware.filter(item => item.status === 'completed').length} / {hardware.length}</small>
         <button type="button" className="primary-button" onClick={onOpenHardware}>进入硬件互动装机 <ArrowRight size={18} /></button>
+      </div>
+    </section>
+    <section className="training-course-labs" aria-labelledby="training-course-labs-title">
+      <header className="training-section-heading">
+        <h2 id="training-course-labs-title"><Circuitry size={22} /> 讲义实验</h2>
+      </header>
+      <div className="training-chapters">
+        {COURSE_LABS.map((lab, index) => (
+          <button key={lab.id} type="button" className="training-course-link ghost-button" onClick={() => onOpenCourseLab(lab.id)}>
+            <span>实验{index + 1} · {lab.reportTitle}</span>
+            <ArrowRight size={18} />
+          </button>
+        ))}
       </div>
     </section>
     <section aria-labelledby="training-experiments-title">

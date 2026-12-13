@@ -166,7 +166,7 @@ export function TeacherStudioDashboard({
           {selectedTeacherClassId ? (
             <details className="teacher-section-disclosure">
               <summary><span><ChalkboardTeacher size={18} />课程建设与项目评价</span><small>课程草稿、小组项目与成果评价</small></summary>
-              <div className="teacher-section-disclosure-body"><TeacherCourseWorkbench key={selectedTeacherClassId} classId={selectedTeacherClassId} students={students} /></div>
+              <div className="teacher-section-disclosure-body"><TeacherCourseWorkbench key={selectedTeacherClassId} classId={selectedTeacherClassId} students={students} readOnly={isDemoTeacher} readOnlyReason={isDemoTeacher ? '当前是只读演示教师账号（demoAccount）：可以查看全部数据，服务端会拒绝任何保存与发布。' : ''} /></div>
             </details>
           ) : null}
           </div>

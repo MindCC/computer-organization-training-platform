@@ -17,7 +17,7 @@ const errors=[];page.on('pageerror',error=>errors.push(error.message));
 try {
   await gotoApp(page,process.env.PROTOTYPE_APP_URL??'http://127.0.0.1:5173');
   await fillLoginForm(page,{username:'demo2026001',password:'Student123!'});await submitLoginForm(page);
-  await expect(page.locator('.project-chapter-board')).toBeVisible();
+  await expect(page.locator('.quest-student-home')).toBeVisible();
   const platformNav=await page.locator('.topbar-nav-item').allTextContents();
   await openChallengeFromHome(page,'认识数据流');
   await expect(page.locator('.topbar')).toHaveCount(1);
@@ -64,6 +64,7 @@ try {
   const switchButton=page.locator('.circuit-input-switch'),lamp=page.locator('.circuit-output-lamp');
   await expect(lamp).toHaveAttribute('aria-label','输出 0');
   await switchButton.click();await expect(lamp).toHaveAttribute('aria-label','输出 1');
+  await page.getByRole('button',{name:'显示数据面板',exact:true}).click();
   await expect(page.locator('.circuit-flow-manual-badge')).toBeVisible();
   await switchButton.press('Space');await expect(lamp).toHaveAttribute('aria-label','输出 0');
   await page.locator('.circuit-flow-case-tabs button').nth(1).click();await expect(lamp).toHaveAttribute('aria-label','输出 1');
@@ -82,7 +83,8 @@ try {
   await page.getByRole('button',{name:'撤销',exact:true}).click();await expect(canvas.locator('.react-flow__edge')).toHaveCount(1);
   await page.getByRole('button',{name:'重做',exact:true}).click();await expect(canvas.locator('.react-flow__edge')).toHaveCount(2);
   await expect(page.locator('.lab-observation')).not.toHaveAttribute('open');
-  await page.locator('.lab-observation summary').click();await expect(page.locator('.lab-assistant-panel')).toBeVisible();
+  await page.locator('.lab-observation summary').click();
+  await expect(page.locator('.lab-observation .realtime-diagnostics')).toBeVisible();
   await page.locator('.lab-observation summary').click();
   await page.locator('.route-fold-btn').filter({hasText:'全展开'}).click();
   // Every fixed circuit still renders, including large multi-port and later-chapter models.
@@ -95,8 +97,12 @@ try {
   }
   await page.locator('.lab-studio-step').filter({hasText:'与门'}).first().click();
   await page.getByRole('button',{name:'填入参考结构',exact:true}).click();
+  const showData = page.getByRole('button', { name: '显示数据面板', exact: true });
+  if (await showData.isVisible()) await showData.click();
   await page.locator('.circuit-flow-case-tabs button').nth(3).click();
   await expect(page.locator('.circuit-output-lamp')).toHaveAttribute('aria-label','输出 1');
+  const closeHints = page.getByRole('button', { name: '关闭提示', exact: true });
+  if (await closeHints.isVisible()) await closeHints.click();
   await page.locator('.circuit-input-switch').nth(0).click();
   await expect(page.locator('.circuit-input-switch').nth(1)).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('.circuit-output-lamp')).toHaveAttribute('aria-label','输出 0');
@@ -129,13 +135,17 @@ try {
   await expect(page.getByRole('region',{name:'芯邻装机店'})).toBeVisible();
   assert.deepEqual(await page.locator('.topbar-nav-item').allTextContents(),platformNav);
   await page.locator('.topbar').screenshot({path:path.join(artifacts,'hardware-shared-topbar.png')});
-  await clickTopNavItem(page,'课程首页');
-  await expect(page.locator('.project-chapter-board')).toBeVisible();
+  const home = page.getByRole('button', { name: '课程首页', exact: true });
+  await home.focus();
+  await home.press('Enter');
+  await page.setViewportSize({width:1366,height:768});
+  await expect(page.locator('.quest-student-home')).toBeVisible();
   await openChallengeFromHome(page,'认识计算机五大部件');
   await expect(page.locator('.lab-overview')).toBeVisible();await expect(page.locator('.topbar')).toHaveCount(1);
   await expect(page.locator('.lab-studio-header')).toHaveCount(0);
   assert.deepEqual(await page.locator('.topbar-nav-item').allTextContents(),platformNav);
   await expect(page.locator('.computer-exploded canvas')).toBeVisible({timeout:60000});
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   const overviewBox=await page.locator('.computer-exploded canvas').boundingBox();
   assert.ok(overviewBox.height>=380,'3D 探索画布保留操作高度');
   assert.ok(overviewBox.y>=(await page.locator('.topbar').boundingBox()).height,'3D 画布不能被顶栏遮挡');

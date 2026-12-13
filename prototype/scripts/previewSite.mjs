@@ -10,7 +10,7 @@
  *   node scripts/previewSite.mjs --check    # 只校验已提交的 ../preview 是否与源文件一致（CI/单测用）
  */
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,6 +30,18 @@ const BRAND_ASSETS = [
   { from: join(PUBLIC_DIR, "home", "logo.png"), to: "home/logo.png" },
 ];
 
+/**
+ * 器件手册随静态演示站一起发布：学生手上没有平台本体时，
+ * 也能在预览版里查到 74LS181 的引脚功能，和讲义对得上号。
+ */
+const DATASHEET_DIR = join(PUBLIC_DIR, "datasheets");
+function datasheetAssets() {
+  if (!existsSync(DATASHEET_DIR)) return [];
+  return readdirSync(DATASHEET_DIR)
+    .filter(name => name.toLowerCase().endsWith(".pdf"))
+    .map(name => ({ from: join(DATASHEET_DIR, name), to: `datasheets/${name}` }));
+}
+
 function sha256(filePath) {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
 }
@@ -46,6 +58,7 @@ export function collectPreviewFiles() {
     { from: join(PUBLIC_DIR, "demos", "exam-lab.css"), to: "demos/exam-lab.css" },
     { from: join(PUBLIC_DIR, "demos", "demo-theme.css"), to: "demos/demo-theme.css" },
     ...BRAND_ASSETS,
+    ...datasheetAssets(),
   ];
   for (const chapter of COURSEWARE.chapters) {
     for (const demo of chapter.demos ?? []) {

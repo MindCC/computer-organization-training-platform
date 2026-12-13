@@ -1,3 +1,5 @@
+.training-course-labs{margin-bottom:32px}
+.training-course-labs .training-course-link{display:flex;justify-content:space-between;align-items:center;white-space:normal;text-align:left;padding:14px 18px}
 .training-platform{max-width:1440px;margin:0 auto;padding:8px 0 32px;color:#152e42}
 .training-heading h1{margin:8px 0 12px;font-size:32px}.training-heading p{color:#637b89;line-height:1.7;margin:0 0 24px}
 .training-hardware{display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:32px;padding:28px;background:#eef7f5;border:1px solid #cce3dc;border-radius:20px;margin-bottom:32px;align-items:center}

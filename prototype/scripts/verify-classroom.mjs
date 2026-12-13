@@ -138,7 +138,7 @@ try {
   }, teacherJar, 200);
 
   const studentJar = {};
-  await requireApi("/api/auth/login", {
+  const studentLogin = await requireApi("/api/auth/login", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ username: STUDENT_USER, password: STUDENT_PASS }),
@@ -235,7 +235,9 @@ try {
   );
   // 学生网格只在「学情统计 → 学习监控」标签下渲染
   await openTeacherWorkspace(teacherPage, TEACHER_WORKSPACE.statistics, TEACHER_WORKSPACE.monitor);
-  await teacherPage.locator(".session-student-name", { hasText: "QA\u5b66\u751f" }).waitFor({
+  // 生产模式按姓名隐私设置展示，和登录响应中的学生展示名保持一致。
+  assert.ok(studentLogin.user.displayName);
+  await teacherPage.locator(".session-student-name", { hasText: studentLogin.user.displayName }).waitFor({
     state: "visible", timeout: TIMEOUT,
   });
   await teacherPage.screenshot({

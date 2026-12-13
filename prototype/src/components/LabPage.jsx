@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Flame, Play, SealCheck, Sparkle, Target, WarningCircle } from "@phosphor-icons/react";
+﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowsIn, ArrowsOut, ArrowLeft, Flame, Play, SealCheck, Sparkle, Target, WarningCircle } from "@phosphor-icons/react";
 import { CHALLENGES, challengeOrderOf } from "../platformLogic.js";
 import { COURSE_CHAPTERS, isParticipationChallenge } from "../courseChapters.js";
 import { getJourneyStepsForChallenge } from "../dataJourney.js";
@@ -27,15 +28,27 @@ import { LogicGateSandbox } from "./LogicGateSandbox.jsx";
 import { GateAssemblyChallenge } from "./GateAssemblyChallenge.jsx";
 import { ChallengeMap } from "./ChallengeMap.jsx";
 import { ParameterExperiment } from "./ParameterExperiment.jsx";
+import { CourseLabWorkbench } from "./CourseLabWorkbench.jsx";
+import { COURSE_LAB_CHALLENGES } from "../courseLabChallenges.js";
 import { freeformSpecOf } from "../circuit/freeformGrading.js";
 import { describeCircuitDraft } from '../circuit/circuitDraftDiagnostics.js';
 import { useCurrentStudyContext } from './ai/currentStudyContext.js';
 import { circuitActionEvidence, safeCircuitAction } from '../circuit/circuitActionEvidence.js';
+import { apiRequest } from '../apiClient.js';
 import './labWorkbench.css';
 
 const CircuitFlowCanvas = lazy(() => import("./CircuitFlowCanvas.jsx").then((m) => ({ default: m.CircuitFlowCanvas })));
 const OverviewExplodedView = lazy(() => import("./OverviewExplodedView.jsx").then((m) => ({ default: m.OverviewExplodedView })));
 const LearningCoachPanel = lazy(() => import('./LearningCoachPanel.jsx').then(m => ({default:m.LearningCoachPanel})));
+const XiaoxinPanel = lazy(() => import('./ai/XiaoxinPanel.jsx').then(m => ({default:m.XiaoxinPanel})));
+const XiaoxinTrigger = lazy(() => import('./ai/XiaoxinPanel.jsx').then(m => ({default:m.XiaoxinTrigger})));
+const SourcePicker = lazy(() => import('./ai/SourcePicker.jsx').then(m => ({default:m.SourcePicker})));
+const XiaoxinPreferences = lazy(() => import('./ai/XiaoxinPreferences.jsx').then(m => ({default:m.XiaoxinPreferences})));
+const XiaoxinNudge = lazy(() => import('./ai/XiaoxinNudge.jsx').then(m => ({default:m.XiaoxinNudge})));
+const CitationList = lazy(() => import('./ai/CitationList.jsx').then(m => ({default:m.CitationList})));
+
+/** 小芯 V2 开关：关闭时实验页保持第一阶段布局（画布下方的原诊断区块）。 */
+const XIAOXIN_V2 = import.meta.env.VITE_XIAOXIN_V2 === 'true';
 const FocusTimer = lazy(() => import('./study/FocusTimer.jsx').then(m => ({default:m.FocusTimer})));
 
 export function LabPage({
@@ -44,17 +57,37 @@ export function LabPage({
   memoryAccessState, statusMessage, changeView,
   classroomLabViewModel,
   courseGuide,
+  student,
 }) {
   const l = lab;
   const cur = l.currentChallenge;
   const cl = classroomLabViewModel;
   const [overviewParameterMode, setOverviewParameterMode] = useState(false);
+  const courseWorkbench = useRef(null);
+  const [courseFullscreen, setCourseFullscreen] = useState(false);
+  const [fullscreenError, setFullscreenError] = useState(false);
   useExplorationShortcuts(overviewParameterMode && cur.id === "computer-components");
+
+  useEffect(() => {
+    const fullscreenChanged = () => setCourseFullscreen(document.fullscreenElement === courseWorkbench.current && Boolean(courseWorkbench.current));
+    document.addEventListener("fullscreenchange", fullscreenChanged);
+    return () => document.removeEventListener("fullscreenchange", fullscreenChanged);
+  }, []);
+
+  async function toggleCourseFullscreen() {
+    setFullscreenError(false);
+    try {
+      if (document.fullscreenElement === courseWorkbench.current) await document.exitFullscreen();
+      else await courseWorkbench.current.requestFullscreen();
+    } catch {
+      setFullscreenError(true);
+    }
+  }
 
   // Keyboard shortcuts: Ctrl+Z undo, Ctrl+Y redo
   useEffect(() => {
     const handler = (e) => {
-      if (cl?.paused || cl?.ended) return;
+      if (cl?.paused || cl?.ended || l.currentCourseLab) return;
       if (e.ctrlKey && e.key === "z" && !e.shiftKey) { e.preventDefault(); l.undoLab?.(); }
       if (e.ctrlKey && e.key === "y") { e.preventDefault(); l.redoLab?.(); }
     };
@@ -85,7 +118,44 @@ export function LabPage({
       </div>
     );
   }
+  // 讲义四项实验：独立工作台（接线 + 控制台 + 观测 + 报告），不占用闯关链。
+  if (l.currentCourseLab) {
+    const courseLab = l.currentCourseLab;
+    return wrapClassroom(
+      <div className="lab-studio lab-course-lab">
+        <div className="lab-experiment-context" aria-label="当前实验">
+          <button className="lab-context-back" onClick={() => l.exitCourseLab()} type="button"><ArrowLeft size={16} />返回课程路线</button>
+          <div className="lab-studio-current">
+            <span>讲义实验 · {courseLab.reportTitle}</span>
+            <strong>{courseLab.title}</strong>
+            <em className={statusTone(l._progress?.[courseLab.id]?.status ?? "not-started")}>{statusText(l._progress?.[courseLab.id]?.status ?? "not-started")}</em>
+          </div>
+          <div className="lab-studio-score">
+            {isParticipationChallenge(courseLab) ? <><strong>参与型</strong><small>完成即通过</small></> : <><span>得分</span><strong>{l._progress?.[courseLab.id]?.bestScore ?? 0}</strong><small>/ 100</small></>}
+          </div>
+        </div>
+        <div className="lab-course-lab-body" ref={courseWorkbench}>
+          <div className="cl-workbench-modes" aria-label="讲义实验操作">
+            <span className="cl-workbench-mode">讲义操作与提交</span>
+            {!cl?.active && document.fullscreenEnabled && <button className="ghost-button cl-fullscreen-button" onClick={toggleCourseFullscreen} type="button">
+              {courseFullscreen ? <ArrowsIn size={16} /> : <ArrowsOut size={16} />}
+              {courseFullscreen ? "退出全屏" : "全屏实验"}
+            </button>}
+          </div>
+          {fullscreenError && <p role="status">浏览器未能切换全屏，请用浏览器的全屏快捷键。</p>}
+          <CourseLabWorkbench
+            key={`${student?.id ?? ""}:${courseLab.id}`}
+            lab={courseLab}
+            onSubmit={(payload) => l.handleCourseLabResult(courseLab.id, payload)}
+            student={student ?? {}}
+            submitBlocked={student?.role !== "student"}
+          />
+        </div>
+      </div>,
+    );
+  }
   if (cur.id === "computer-components") return ComputerOverviewLab();
+
   // 每个课程关卡都必须在 challengeCircuitModel 中登记（由一致性单测保证）。
   // 缺少模型时给出明确提示，而不是退回已删除的旧画布。
   if (!l.currentCircuitModel) {
@@ -108,7 +178,7 @@ export function LabPage({
     return wrapClassroom(
       <div className={`lab-studio lab-overview ${overviewParameterMode ? "parameter-exploration" : ""}`}>
         <ExperimentContext challenge={cur} record={l.currentRecord} onBack={()=>changeView('home')} overview exploration={overviewParameterMode}/>
-        <div className="lab-overview-modebar"><span>{overviewParameterMode ? "用参数探索课程中的计算关系" : "计算机组成 · 3D 探索"}</span><button aria-pressed={overviewParameterMode} className={`sandbox-toggle ${overviewParameterMode ? "active" : ""}`} onClick={() => setOverviewParameterMode(current => !current)} type="button">{overviewParameterMode ? "← 返回 3D 探索" : "参数实验"}</button></div>
+        <div className="lab-overview-modebar"><span>{overviewParameterMode ? "用参数探索课程中的计算关系" : "计算机组成 · 3D 探索"}</span><CourseLabMenu progress={l._progress} onSelect={l.selectCourseLab} /><button aria-pressed={overviewParameterMode} className={`sandbox-toggle ${overviewParameterMode ? "active" : ""}`} onClick={() => setOverviewParameterMode(current => !current)} type="button">{overviewParameterMode ? "← 返回 3D 探索" : "参数实验"}</button></div>
         <div className="lab-overview-parameters" hidden={!overviewParameterMode}><ParameterExperiment chapterId={cur.chapterId}/></div>
         <div className="lab-overview-stage" hidden={overviewParameterMode}>
           <Suspense fallback={<div className="flow-loading">正在加载 3D 概览...</div>}>
@@ -224,6 +294,7 @@ function ReactFlowLab({l,cur,isMobile,memoryAddress,memoryOperation,memoryWriteV
                 <button className={`sandbox-toggle ${!parameterMode && mapMode ? "active" : ""}`} onClick={() => { setParameterMode(false); setMapMode(!mapMode); setSandboxMode(false); setAssemblyMode(false); }} type="button">{mapMode ? "← 返回挑战" : "🗺 依赖地图"}</button>
                 {freeformSpec ? <button className={`sandbox-toggle ${!parameterMode && assemblyMode ? "active" : ""}`} onClick={() => { setParameterMode(false); setAssemblyMode(!assemblyMode); setSandboxMode(false); setMapMode(false); }} type="button">{assemblyMode ? "← 固定连线" : "🔧 自由拼装"}</button> : null}
                 <button className={`sandbox-toggle ${!parameterMode && sandboxMode ? "active" : ""}`} onClick={() => { setParameterMode(false); setSandboxMode(!sandboxMode); setAssemblyMode(false); setMapMode(false); }} type="button">{sandboxMode ? "← 返回闯关" : "🧩 逻辑门沙盒"}</button>
+                <CourseLabMenu progress={l._progress} onSelect={l.selectCourseLab} />
               </div>
             </div>
             <div className="lab-parameter-workbench" hidden={!parameterMode}><ParameterExperiment chapterId={cur.chapterId}/></div>
@@ -247,12 +318,31 @@ function ReactFlowLab({l,cur,isMobile,memoryAddress,memoryOperation,memoryWriteV
               <section className={`realtime-diagnostics ${draftDiagnostics.status}`}><strong>实时数据流检测</strong><p>{draftDiagnostics.summary}</p><div className="diagnostic-test-list">{draftDiagnostics.testRows.map((r) => <div className={r.passed ? "passed" : "needs-work"} key={r.label}><span>{r.label}</span><small>实际：{r.actual}</small></div>)}</div>{draftDiagnostics.issues.length ? <div className="diagnostic-issues">{draftDiagnostics.issues.slice(0, 3).map((i) => <span key={`${i.type}-${i.message}`}>{i.type}</span>)}</div> : null}</section>
             </div></details>
             </>)}
-            {l.currentCircuitModel && !parameterMode && !mapMode && !sandboxMode && <Suspense fallback={<p role="status">正在加载小芯诊断…</p>}><LearningCoachPanel key={cur.id} challenge={cur} draft={draft?.challengeId === cur.id && draft.mode === (assemblyMode ? 'freeform' : 'fixed') ? draft : null}/></Suspense>}
+            {l.currentCircuitModel && !parameterMode && !mapMode && !sandboxMode && (XIAOXIN_V2
+              ? <XiaoxinLabDock key={cur.id} challenge={cur} draft={draft?.challengeId === cur.id && draft.mode === (assemblyMode ? 'freeform' : 'fixed') ? draft : null} />
+              : <Suspense fallback={<p role="status">正在加载小芯诊断…</p>}><LearningCoachPanel key={cur.id} challenge={cur} draft={draft?.challengeId === cur.id && draft.mode === (assemblyMode ? 'freeform' : 'fixed') ? draft : null}/></Suspense>)}
             </div>
           </section>
         </main>
       </div>
     );
+}
+
+/** 讲义四项实验的入口菜单：闯关路线里和 3D 探索页都能点到，新生也能直接进入。 */
+function CourseLabMenu({ progress, onSelect }) {
+  return <details className="lab-course-lab-menu">
+    <summary className="sandbox-toggle">📋 讲义实验</summary>
+    <div className="lab-course-lab-list">
+      <p>按讲义原件照做：自己接线、置数、发脉冲，填完表格即可导出 Word 报告。</p>
+      {COURSE_LAB_CHALLENGES.map((item) => {
+        const record = progress?.[item.id] ?? {};
+        return <button className={statusTone(record.status ?? "not-started")} key={item.id} onClick={() => onSelect(item.id)} type="button">
+          <span>{item.reportTitle}</span>
+          <small>{record.status === "completed" ? "已完成" : "可随时进入"}</small>
+        </button>;
+      })}
+    </div>
+  </details>;
 }
 
 function ExperimentContext({challenge,record,onBack,overview=false,exploration=false}) {
@@ -277,6 +367,122 @@ function useExplorationShortcuts(active) {
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
   }, [active]);
+}
+
+/**
+ * 小芯 V2 实验页面板：单一入口 + 右侧侧栏。诊断内容仍是 LearningCoachPanel 本体，
+ * 资料与偏好只在服务端能力开启时出现标签；能力未开启时安静降级为只有诊断。
+ * 面板只做布局与开合，检测、检索、偏好全部由各自组件调用真实接口。
+ */
+function XiaoxinLabDock({ challenge, draft }) {
+  const [open, setOpen] = useState(false);
+  const [caps, setCaps] = useState({ retrieval: false, preferences: false, nudges: false, labLink: false });
+  const [position, setPosition] = useState(undefined);
+  const triggerRef = useRef(null);
+  const [selection, setSelection] = useState([]);
+
+  useEffect(() => {
+    let alive = true;
+    apiRequest('/api/student/xiaoxin/capabilities')
+      .then(value => { if (alive && value && typeof value === 'object') setCaps({ retrieval: Boolean(value.retrieval), preferences: Boolean(value.preferences), nudges: Boolean(value.nudges), labLink: Boolean(value.labLink) }); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  // 切换实验即清空本次选取，避免旧资料的授权被带到新现场。
+  useEffect(() => { setSelection([]); }, [challenge?.id]);
+
+  // 侧栏打开时给画布让位（01：固定侧栏 360–400px，电路至少保留 660px），关闭后恢复原布局。
+  useEffect(() => {
+    if (!open) return undefined;
+    const wide = window.matchMedia('(min-width: 1060px)');
+    const apply = () => { document.body.classList.toggle('xx-panel-sidebar-open', wide.matches); };
+    apply();
+    wide.addEventListener('change', apply);
+    return () => {
+      wide.removeEventListener('change', apply);
+      document.body.classList.remove('xx-panel-sidebar-open');
+    };
+  }, [open]);
+
+  const tabs = ['diagnosis', ...(caps.retrieval ? ['sources'] : []), ...(caps.preferences ? ['memory'] : [])];
+  const title = challenge?.title ?? '当前实验';
+
+  // 主动提示：只在真实诊断事实存在、学生已停下（面板打开且诊断完成）时向服务端申领一次。
+  // 服务端负责连续性、冷却、偏好与受限阶段判定；前端不作任何推断，也不自动发模型请求。
+  const [nudge, setNudge] = useState(null);
+  const claimTried = useRef(new Set());
+  useEffect(() => {
+    if (!open || !caps.nudges || !challenge?.id) return undefined;
+    let alive = true;
+    const tryClaim = async () => {
+      try {
+        const latest = await apiRequest(`/api/student/learning-coach?challengeId=${encodeURIComponent(challenge.id)}`);
+        const run = latest?.latest;
+        if (!run || !Number.isSafeInteger(run.revision)) return;
+        const key = `${run.id}:${run.revision}`;
+        if (claimTried.current.has(key)) return;
+        claimTried.current.add(key);
+        const result = await apiRequest('/api/student/xiaoxin/nudges/claim', {
+          method: 'POST', body: JSON.stringify({ runId: run.id, revision: run.revision }),
+        });
+        if (alive && result?.offered) setNudge({ runId: run.id, rule: result.rule, scope: result.scope });
+      } catch { /* 服务端拒绝或功能关闭：安静降级，不打扰学生 */ }
+    };
+    const timer = setTimeout(tryClaim, 1200);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [open, caps.nudges, challenge?.id, draft]);
+
+  const decideNudge = async (decision) => {
+    if (!nudge) return;
+    try {
+      await apiRequest('/api/student/xiaoxin/nudges/decision', {
+        method: 'POST', body: JSON.stringify({ runId: nudge.runId, rule: nudge.rule, decision }),
+      });
+    } catch { /* 幂等/冲突都不影响学生继续操作 */ }
+    setNudge(null);
+  };
+
+  return <>
+    {/* 入口与面板挂到 body：工作台祖先含 transform，position:fixed 会相对祖先定位而跑出视口。 */}
+    {createPortal(<Suspense fallback={null}>
+      <XiaoxinTrigger open={open} onToggle={() => setOpen(value => !value)} position={position} setPosition={setPosition} subtitle="实验助教" buttonRef={triggerRef} />
+    </Suspense>, document.body)}
+    {open ? createPortal(<Suspense fallback={null}>
+      <XiaoxinPanel
+        open={open}
+        onOpenChange={setOpen}
+        tabs={tabs}
+        title="小芯"
+        subtitle="实验助教"
+        context={title}
+        returnFocusRef={triggerRef}
+        diagnosis={<>
+          {nudge ? <XiaoxinNudge
+            nudge={nudge}
+            onDecision={decideNudge}
+            onFocus={() => { /* 只打开已保存事实，定位由 labFocus 决定，不自动改线 */ }}
+            onDismissAll={async () => {
+              setNudge(null);
+              try {
+                await apiRequest('/api/student/xiaoxin/preferences/nudge', {
+                  method: 'PUT',
+                  body: JSON.stringify({ scope: 'course', value: 'off', expectedVersion: 0, confirmed: true, source: 'settings' }),
+                });
+              } catch { /* 已有偏好时由偏好面板处理版本冲突 */ }
+            }}
+            disabled={false}
+          /> : null}
+          <Suspense fallback={<p role="status">正在加载小芯诊断…</p>}><LearningCoachPanel challenge={challenge} draft={draft} /></Suspense>
+        </>}
+        sources={caps.retrieval ? <div className="xx-sources-slot">
+          <SourcePicker challengeId={challenge?.id} chapterId={challenge?.chapterId} onSelectionChange={setSelection} />
+          {selection.length ? <CitationList citations={selection} grounding="grounded" note="仅用于本次讲解；不会写入历史记录正文。" /> : null}
+        </div> : null}
+        memory={caps.preferences ? <XiaoxinPreferences challengeLabel={title} /> : null}
+      />
+    </Suspense>, document.body) : null}
+  </>;
 }
 
 function DataJourneyPanel({ steps, activeStep }) { const ci = steps.length > 0 ? activeStep % steps.length : 0; return (<section className="data-journey-panel"><div className="section-heading"><div><span className="eyebrow">数据旅程检查点</span><h2>取指、译码、执行的课堂观察线</h2><p>按步骤观察地址、数据和控制信号如何经过寄存器与总线。</p></div></div><div className="journey-step-grid">{steps.map((s, i) => (<article className={i === ci ? "journey-step-card active" : "journey-step-card"} key={s.id}><div className="journey-step-head"><span>{String(i + 1).padStart(2, "0")}</span><strong>{s.title}</strong></div><code>{s.transfer}</code><p>{s.description}</p><div className="journey-registers">{s.registers.map((r) => <small key={r}>{r}</small>)}</div><div className="journey-checkpoint"><b>{s.checkpoint.question}</b><span>{s.checkpoint.answer}</span></div></article>))}</div></section>); }

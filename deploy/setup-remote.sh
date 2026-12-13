@@ -10,7 +10,7 @@ PROTO_DIR=$APP_DIR/prototype
 DATA_DIR=/var/lib/zcyl
 ETC_DIR=/etc/zcyl
 ENV_FILE=$ETC_DIR/platform.env
-PORT=8787
+PORT=80
 
 log() { printf '\033[36m[setup]\033[0m %s\n' "$*"; }
 die() { printf '\033[31m[setup] %s\033[0m\n' "$*" >&2; exit 1; }
@@ -95,6 +95,15 @@ ReadWritePaths=$DATA_DIR
 [Install]
 WantedBy=multi-user.target
 UNITEOF
+# 非 root 用户监听 80 需要 CAP_NET_BIND_SERVICE
+if [ "$PORT" -lt 1024 ]; then
+  mkdir -p /etc/systemd/system/zcyl-platform.service.d
+  cat > /etc/systemd/system/zcyl-platform.service.d/50-bind-port80.conf <<CAPEOF
+[Service]
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+CAPEOF
+fi
 systemctl daemon-reload
 systemctl enable zcyl-platform >/dev/null 2>&1 || true
 systemctl restart zcyl-platform

@@ -58,7 +58,7 @@ try {
     await expect(nav('互动演示')).toHaveClass(/active/);
     const frame = page.frameLocator('.hosted-demo-frame');
     await expect(frame.locator('body.demo-theme')).toBeVisible();
-    await expect(frame.locator('link[href="demo-theme.css"]')).toHaveCount(1);
+    await expect(frame.locator('link[href^="demo-theme.css"]')).toHaveCount(1);
     const theme = await frame.locator('body').evaluate(body=>({bg:getComputedStyle(body).backgroundImage,heading:getComputedStyle(body.querySelector('h1')).fontSize,panel:getComputedStyle(body.querySelector('.panel, .card')).borderRadius}));
     assert.ok(theme.bg.includes('radial-gradient'), demo.id);
     assert.equal(theme.heading,'44px', demo.id);
@@ -87,7 +87,7 @@ try {
       const step = frame.locator('#stage .inline-steps button').filter({hasText:/下一步|单步|步进/}).first();
       if(await step.isVisible())await step.click();
       else if(await frame.locator('#nextBtn').isVisible())await frame.locator('#nextBtn').click();
-      await expect(frame.locator('#stage')).not.toBeEmpty();
+      await expect(frame.locator('main')).not.toBeEmpty();
     }
     await page.screenshot({path:`qa-artifacts/interactive-demo-${demo.id}-desktop.png`});
     await page.setViewportSize({width:390,height:844});
@@ -124,7 +124,7 @@ try {
     await p.reload({waitUntil:'domcontentloaded'});
     await expect(p.locator('.courseware-chapter-card')).toHaveCount(8);
     await p.locator('a[href="/demos/adder-alu.html"]').click();
-    await expect(p.locator('.topbar-nav-item.active')).toHaveText('互动演示');
+    await expect(p.locator('.topbar-nav-item.active[aria-current="page"]')).toHaveText('互动演示');
     const f=p.frameLocator('.hosted-demo-frame');await expect(f.locator('body.demo-theme')).toBeVisible();
     if(role==='student') {
       await expect(p.getByRole('button',{name:'本章练习',exact:true})).toBeVisible();
@@ -138,8 +138,8 @@ try {
         await expect(f.locator('#quiz-feedback')).toContainText('正确');
         if(index<4)await f.locator('#quiz-next').click();
       }
-      await expect.poll(()=>grades.length).toBe(1);
-      assert.equal(grades[0].demoId,'adder-alu');assert.equal(grades[0].result.correct,5);assert.equal(grades[0].result.score,100);
+      await expect.poll(()=>grades.length).toBe(5);
+      assert.ok(grades.every(grade=>grade.demoId==='adder-alu'&&grade.result.total===1&&grade.result.correct===1&&grade.result.score===100),'每题独立形成一条真实学习证据');
       await p.getByRole('button',{name:'本章练习',exact:true}).click();
       await expect(p.locator('.hosted-demo-frame')).toHaveCount(0);
       await expect(p.getByRole('tab',{name:/第3章/})).toHaveAttribute('aria-selected','true');

@@ -1,4 +1,5 @@
 import { COACH_SOURCES, buildCoachHints, coachError } from './learningCoach.js';
+import { teachingFor } from './xiaoxin/skills.js';
 
 export function migrateLearningCoach(db) {
   db.exec(`
@@ -55,9 +56,16 @@ export function createLearningCoachRepository(db) {
     const publicRetest=retest?{...retest,questions:retest.questions.map(({expected,caseKey,...question})=>question)}:null;
     const events = db.prepare('SELECT kind,payload_json AS payload,created_at AS createdAt FROM learning_coach_events WHERE run_id=? ORDER BY id').all(row.id).map(e => ({ ...e, payload: JSON.parse(e.payload) }));
     return { id: row.id, challengeId:row.challenge_id,challengeTitle:diagnosis.challengeTitle??'全加器',taskId: row.task_id, classId: row.class_id, createdAt: row.created_at, updatedAt: row.updated_at,
-      initialPassed: Boolean(row.initial_passed), initialDiagnosis: JSON.parse(row.initial_json), diagnosis, plan: { ...plan, references: plan.references.map(ref => refs.find(source => source.id === ref.id) ?? ref) },
+      initialPassed: Boolean(row.initial_passed), initialDiagnosis: JSON.parse(row.initial_json), diagnosis, plan: { ...plan, references: plan.references.map(ref => {
+        // 只回读当前仍可用的来源；找不到（撤回/删除/不再发布）就标记不可用，
+        // 绝不用 run 里保存的旧正文兜底，避免撤回后借历史读取原文。
+        const source = refs.find(item => item.id === ref.id);
+        return source ? source : { id: ref.id, title: ref.title ?? '原课程依据', unavailable: true, review: ref.review ?? 'platform', version: ref.version ?? 1 };
+      }) },
       hintLevel: row.hint_level, hints: events.filter(e => e.kind === 'hint').map(e => e.payload.hint ?? buildCoachHints(diagnosis)[e.payload.level - 1]), repaired: Boolean(row.repaired),
       status: row.status, revision: row.revision,
+      // 由已保存诊断与状态派生的教学建议（04 技能注册表）。只控制界面推荐，不参与评分。
+      teaching: teachingFor(row, diagnosis),
       retest: publicRetest ? { ...publicRetest, canSubmit: !retest.result } : null,
       events };
   }

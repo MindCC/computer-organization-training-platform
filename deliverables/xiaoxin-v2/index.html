@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>小芯 · 角色与实验助手设计稿</title><link rel="stylesheet" href="style.css"></head>
+<body><header><div class="bar"><div class="brand"><img src="assets/idle.svg" alt="">芯游记 <small> / 小芯设计稿</small></div><nav><button id="showRole" aria-pressed="true">角色设计</button><button id="showLab" aria-pressed="false">实验侧栏</button></nav></div></header>
+<main>
+<section id="role">
+<div class="hero"><div class="copy"><span class="kicker">CHIPQUEST &nbsp; / &nbsp; 02</span>
+<h1>你好，我是小芯<span>。</span></h1>
+<p>看电路，找反例，陪你把原理弄明白。</p>
+<button id="start" class="solid">体验一次实验诊断　→</button></div>
+<div class="art"><div class="orbit"></div><img src="assets/xiaoxin.png" alt="小芯，戴着玻璃叶芽的白色芯片机器人"></div></div>
+<div class="folio"><div class="row"><h2>小芯的表情</h2><div class="mini">实际尺寸　<img id="tiny" src="assets/idle.svg" width="28" alt=""><img id="small" src="assets/idle.svg" width="44" alt=""><img id="big" src="assets/idle.svg" width="64" alt=""></div></div>
+<div id="faces"></div><div class="caption" aria-live="polite" id="note"></div></div>
+</section>
+<section id="lab" hidden>
+<div class="row topline"><span>第三章　/　运算单元设计</span><button id="reset">重置示例 ↻</button></div>
+<div class="layout"><article><div class="row"><h2>全加器</h2><span class="tag">本地交互样例</span></div>
+<p>比较实际进位与预期进位，找出缺失的条件。</p>
+<div class="board"><svg viewBox="0 0 560 255" aria-label="两级半加器和进位或门示意图" role="img">
+<g fill="none" stroke="#64849a" stroke-width="2.6"><path d="M37 55h54M37 104h54M193 55h69M37 161h191V104h34M364 55h155M193 104h14v103h198M481 191h38"/>
+<path id="wire" d="M364 104h16v71h25" stroke="#ad5f08" stroke-dasharray="5 5"/></g>
+<g fill="#fff" stroke="#8cacbc" stroke-width="1.6"><rect x="91" y="30" width="102" height="101" rx="12"/><rect x="262" y="30" width="102" height="101" rx="12"/><rect x="405" y="153" width="76" height="76" rx="12"/></g>
+<g fill="#173449" font-size="16" font-weight="600" text-anchor="middle"><text x="22" y="61">A</text><text x="22" y="110">B</text><text x="21" y="167">Cin</text><text x="142" y="85">半加器 1</text><text x="313" y="85">半加器 2</text><text x="443" y="197">OR</text><text x="537" y="61">S</text><text x="535" y="197">Cout</text><text x="227" y="45">P</text><text x="302" y="196">C1</text><text x="395" y="140">C2</text></g></svg></div>
+<label class="switch"><input id="connect" type="checkbox">将第二级进位 C2 接入或门</label>
+<div class="row"><h3>输入与输出</h3><small>省略的支路按 0 计算</small></div>
+<table><thead><tr><th>A</th><th>B</th><th>Cin</th><th>S</th><th>Cout</th><th>预期 Cout</th></tr></thead><tbody id="rows"></tbody></table>
+</article>
+<aside><div class="row"><div class="brand"><img id="expression" src="assets/idle.svg" alt="">小芯 <small>实验助教</small></div><span class="tag" id="mode"></span></div>
+<div class="paper"><div id="response" aria-live="polite"></div><div id="actions"></div></div>
+<details><summary>查看检测记录</summary><ol id="trace"></ol></details>
+<div class="disclaimer">仅演示本地逻辑，不调用大模型，不保存成绩。真实工作台以仿真结果为准。</div>
+</aside></div>
+</section></main><script src="preview.js"></script></body></html>

@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiRequest } from '../../apiClient.js';
 import { studyAnswerSourceLabel } from './studyAnswerSource.js';
+import { XiaoxinAvatar } from './XiaoxinAvatar.jsx';
+import { avatar as xiaoxinFace } from './xiaoxinPolicy.js';
 import './lectureQuestionPanel.css';
+
+// 小芯 V2 开关：关闭时讲演入口保持原 webp 与旧文案
+const XIAOXIN_V2 = import.meta.env?.VITE_XIAOXIN_V2 === 'true';
 
 export function LectureQuestionPanel({ chapter, lecture, lectureIndex, hidden }) {
   const id = useId(), alive = useRef(true), pending = useRef(false);
@@ -29,10 +34,14 @@ export function LectureQuestionPanel({ chapter, lecture, lectureIndex, hidden })
     finally { pending.current = false; if (alive.current) setBusy(false); }
   }
 
+  const face = xiaoxinFace({ pending: busy ? 'chat' : null, error: Boolean(error), typing: question.length > 0 });
+
   return <aside id="lecture-question-panel" className="lecture-question-panel" aria-label="本课答疑" hidden={hidden}>
     <header className="lecture-question-heading">
-      <img src="/ai/study-mascot.webp" alt="小芯助教" width="42" height="42" />
-      <div><h2>本课答疑</h2><p>使用平台账号，无需另登 GKK</p></div>
+      {XIAOXIN_V2
+        ? <XiaoxinAvatar state={face} size={42} alt="" />
+        : <img src="/ai/study-mascot.webp" alt="小芯助教" width="42" height="42" />}
+      <div><h2>本课答疑</h2><p>{XIAOXIN_V2 ? '小芯 · 课程答疑' : '使用平台账号，无需另登 GKK'}</p></div>
     </header>
     <div className="lecture-question-context"><strong>{lecture.title}</strong><p>根据本章课程资料讲解。涉及讲演某一页时，可补充该页原文。</p></div>
     <div ref={output} className="lecture-question-output" aria-live="polite">

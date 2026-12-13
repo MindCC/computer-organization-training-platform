@@ -6,6 +6,7 @@
 .lecture-question-panel[hidden] { display:none; }
 .lecture-question-heading { display:flex; align-items:center; gap:10px; padding:10px 16px 8px; }
 .lecture-question-heading img { object-fit:contain; flex:none; }
+.lecture-question-heading .xx-avatar { object-fit:contain; flex:none; }
 .lecture-question-heading h2 { margin:0; font-size:17px; color:#17333d; }
 .lecture-question-heading p { margin:4px 0 0; font-size:12px; color:#526775; }
 .lecture-question-context { padding:0 16px 10px; border-bottom:1px solid #dfe7ee; font-size:13px; }

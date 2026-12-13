@@ -130,12 +130,26 @@
       sending = false;
       if (payload.result.total) link.batchesSubmitted++;
       renderBadge('已连接学情 · ' + (link.user.displayName || link.user.username) + ' · 答题与时长已保存', true);
+      notifyParentEvidence();
       sendPending();
     }).catch(function () {
       sending = false;
       renderBadge('学情待同步 · 联网后自动重试', false);
     });
   }
+  /**
+   * 演示页在 iframe 里用原生 fetch 提交，不经过平台的 apiClient，
+   * 因此要主动通知父窗口「学习证据已变化」，学生首页的火花/今日补学卡片才会实时刷新。
+   */
+  function notifyParentEvidence() {
+    var targets = [window];
+    try { if (window.parent && window.parent !== window) targets.push(window.parent); } catch (_) { /* 跨域时忽略 */ }
+    try { if (window.top && window.top !== window && targets.indexOf(window.top) < 0) targets.push(window.top); } catch (_) { /* 跨域时忽略 */ }
+    targets.forEach(function (target) {
+      try { target.dispatchEvent(new Event('study-evidence-changed')); } catch (_) { /* 旧浏览器忽略 */ }
+    });
+  }
+
   function flush() {
     enqueue([]);
     sendPending();

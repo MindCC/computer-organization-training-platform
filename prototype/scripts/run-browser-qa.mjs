@@ -39,6 +39,9 @@ const allowedVerifiers = new Set([
   "scripts/verify-ui.mjs",
   "scripts/verify-platform-audit.mjs",
   "scripts/verify-lab-workbench.mjs",
+  "scripts/verify-course-labs.mjs",
+  "scripts/verify-course-lab-menu.mjs",
+  "scripts/verify-course-lab-presets.mjs",
   "scripts/verify-workbench-curriculum.mjs",
   "scripts/verify-login-design.mjs",
   "scripts/verify-home-design.mjs",
@@ -71,6 +74,9 @@ const allowedVerifiers = new Set([
   // 定向回归脚本：3D 中间键平移、总览自由探索、教师看板本轮修复
   "scripts/verify-middle-pan.mjs",
   "scripts/verify-teacher-fixes.mjs",
+  "scripts/verify-lab-probe.mjs",
+  // 小芯 V2 三阶段验收：角色/面板、资料与偏好、主动提示、教师策略审核
+  "scripts/verify-xiaoxin-v2.mjs",
 ]);
 const verifier = String(process.argv[2] ?? "").replaceAll("\\", "/");
 const production = process.argv.includes('--production');
@@ -204,6 +210,11 @@ try {
       ENABLE_DEMO_LOGIN: process.argv.includes('--seed-demo') || verifier === 'scripts/verify-demo-teacher.mjs' ? 'true' : 'false',
       SESSION_SECRET: 'isolated-browser-qa-session-secret',
       COOKIE_SECURE: '0',
+      // 小芯 V2 验收：只在显式指定的 verifier 里打开八项开关，不写死进正式环境。
+      ...(verifier === 'scripts/verify-xiaoxin-v2.mjs' ? {
+        XX_RETRIEVAL: 'true', XX_PREFERENCES: 'true', XX_NUDGES: 'true', XX_LAB_LINK: 'true',
+        XX_EVALUATION: 'true', XX_POLICY_REVIEW: 'true', XX_POLICY_APPLY: 'true', XX_EXPERT_REVIEW: 'false',
+      } : {}),
     },
   });
   processes.push(apiProcess);
@@ -226,7 +237,7 @@ try {
       PROTOTYPE_URL: appUrl,
       PROTOTYPE_APP_URL: appUrl,
       PROTOTYPE_API_URL: apiUrl,
-      QA_ARTIFACT_DIR: path.join(root, "qa-artifacts"),
+      QA_ARTIFACT_DIR: process.env.QA_ARTIFACT_DIR ?? path.join(root, "qa-artifacts"),
       QA_LIVE_AI: liveAi ? '1' : '0',
       TEACHER_USERNAME: teacherUsername,
       TEACHER_PASSWORD: teacherPassword,

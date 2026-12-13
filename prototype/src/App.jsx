@@ -629,7 +629,7 @@ export function App() {
   // Trigger quest settlement when a lab submission passes
   useEffect(() => {
     const feedback = lab.feedback;
-    if (!feedback || !feedback.passed) return;
+    if (!feedback || !feedback.passed || feedback.mode === "course-lab") return;
     if (prevFeedbackRef.current === feedback) return;
     prevFeedbackRef.current = feedback;
     const settlement = buildQuestSettlement(lab.selectedChallengeId, feedback, routeGroups);
@@ -643,7 +643,7 @@ export function App() {
   const [initialViewSession] = useState(() => readViewSession());
   // 恢复结论落地前不要写回，避免同样的覆盖
   const restoreSettledRef = useRef(false);
-  useViewHistory({user:auth.user,enabled:auth.status!=='loading'&&auth.status!=='error'&&!showLogin,route:{view:activeView,teacherWorkspace:activeView==='teacher'?teacherWorkspace:null,challengeId:activeView==='lab'?lab.selectedChallengeId:null,caseId:activeView==='hardware-game'?selectedHardwareCaseId:null,demoId:activeView==='demo'?demoId:null,studyTarget:activeView==='assignments'?studyTarget:null},restore:route=>{
+  useViewHistory({user:auth.user,enabled:auth.status!=='loading'&&auth.status!=='error'&&!showLogin,route:{view:activeView,teacherWorkspace:activeView==='teacher'?teacherWorkspace:null,challengeId:activeView==='lab'?lab.selectedCourseLabId??lab.selectedChallengeId:null,caseId:activeView==='hardware-game'?selectedHardwareCaseId:null,demoId:activeView==='demo'?demoId:null,studyTarget:activeView==='assignments'?studyTarget:null},restore:route=>{
     if(route.view==='question-bank'&&auth.user?.role==='teacher')route={...route,view:'teacher',teacherWorkspace:'question-bank'};
     if(!['home','teacher','training','ai-assistant','lab','hardware-game','records','mistakes','notes','assignments','courseware','demos','demo','classroom','question-bank','exam-practice'].includes(route.view))return false;
     if(!auth.user&&!['home','courseware','demos','demo'].includes(route.view))return false;
@@ -703,8 +703,8 @@ export function App() {
   // 否则会把教师/学生带到错误的落地页。
   useEffect(() => {
     if (auth.status === "loading" || auth.status === "error" || showLogin || !restoreSettledRef.current) return;
-    writeViewSession({ view: activeView, challengeId: activeView === "lab" ? lab.selectedChallengeId : null, teacherWorkspace: activeView === 'teacher' ? teacherWorkspace : undefined });
-  }, [auth.user?.id, auth.status, activeView, teacherWorkspace, lab.selectedChallengeId, showLogin]);
+    writeViewSession({ view: activeView, challengeId: activeView === "lab" ? lab.selectedCourseLabId ?? lab.selectedChallengeId : null, teacherWorkspace: activeView === 'teacher' ? teacherWorkspace : undefined });
+  }, [auth.user?.id, auth.status, activeView, teacherWorkspace, lab.selectedChallengeId, lab.selectedCourseLabId, showLogin]);
 
   // 学情加载完成后再恢复实验台关卡；目标关卡仍锁定则退回首页。
   // 必须把 activeView 纳入依赖：pendingLabRestoreRef 是在 setAuth/progress 之后才赋值的，
@@ -1139,6 +1139,7 @@ export function App() {
               memoryAccessState={memoryAccessState}
               statusMessage={statusMessage} changeView={changeView}
               courseGuide={activeCourseGuide}
+              student={{ id: auth.user?.id, role: auth.user?.role, displayName: auth.user?.displayName }}
               classroomLabViewModel={{ ...classroomSession.viewModel, active: classroomSession.viewModel.active && (classroomSession.viewModel.mission?.key!=='task-chain'||classroomSession.viewModel.currentStage?.challengeId===lab.currentChallenge?.id), ended: classroomSession.viewModel.ended && classroomSession.viewModel.mission?.key!=='task-chain', submitAttempt: classroomSession.submit }} />
           </Suspense>
         </ErrorBoundary>
@@ -1172,7 +1173,8 @@ export function App() {
           {['records','mistakes'].includes(activeView) && auth.user?.role === 'teacher' ? <TeacherLearningReview key={auth.user.id} mode={activeView} classes={teacherClasses} classId={selectedTeacherClassId} onClassChange={id=>{selectedTeacherClassIdRef.current=id;setSelectedTeacherClassId(id);refreshClassOverview(id);}} selectedStudent={teacherReviewStudent} onStudentChange={setTeacherReviewStudent} changeView={changeView} navigateToChallenge={navigateToChallenge} openStudyTarget={openStudyTarget}/> : null}
           {activeView === "records" && auth.user?.role !== 'teacher' ? <StudentRecords key={auth.user?.id} userId={auth.user?.id} summary={summary} progress={progress} activityLog={activityLog} changeView={changeView} selectChallenge={navigateToChallenge} openStudyTarget={openStudyTarget} /> : null}
           {activeView === "demos" ? <InteractiveDemos openDemo={openDemo} navigateToChallenge={navigateToChallenge} /> : null}
-          {activeView === 'training' ? <TrainingPlatform routeGroups={routeGroups} navigateToChallenge={navigateToChallenge} onOpenHardware={() => changeView('hardware-game')} /> : null}
+          {activeView === 'training' ? <TrainingPlatform routeGroups={routeGroups} navigateToChallenge={navigateToChallenge} onOpenHardware={() => changeView('hardware-game')}
+            onOpenCourseLab={id => { lab.selectCourseLab(id); changeView('lab'); }} /> : null}
           {activeView === 'ai-assistant' && ['teacher', 'student'].includes(auth.user?.role) ? <AiAssistantPage key={auth.user.id} userId={auth.user.id} readOnly={auth.user.profile?.demoAccount===true||auth.user.profile?.readOnly===true} /> : null}
           {activeView === "demo" ? <DemoPage demoId={demoId} role={auth.user?.role} changeView={changeView} openStudyTarget={openStudyTarget} /> : null}
           {activeView === "mistakes" && auth.user?.role !== 'teacher' ? <MistakeBookPage key={auth.user?.id} navigateToChallenge={navigateToChallenge} changeView={changeView} openStudyTarget={openStudyTarget} studentName={auth.user?.displayName ?? ""} /> : null}

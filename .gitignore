@@ -35,3 +35,32 @@ prototype/scripts/.probe-*
 !.env.example
 # Presentation build intermediates and bundled runtime junctions stay local.
 deliverables/**/.build/
+
+# ── 本地临时与下载物（体积大 / 含外部素材，不入库）──────────────────
+/tmp/
+/downloads/
+/archive/
+/output/
+/data/
+prototype/be.err.log
+prototype/be.out.log
+qa-tmp-*.log
+# 交付包压缩产物（源目录已入库，zip 只是打包结果）
+deliverables/xiaoxin-v2.zip
+deliverables/xiaoxin-v2-all-phases.zip
+
+# ── 本地素材、第三方工具与临时截图（体积大 / 非源码）──────────────
+/.tools/
+/exp/
+/qa-artifacts/
+/计算机组成原理实验(1).zip
+/计算机组成原理实验(1)/
+prototype/_tmp-inspect.mjs
+prototype/scripts/_*.mjs
+prototype/scripts/_*.log
+
+# ── 交付物中的工具缓存与中间产物（可再生成，不入库）────────────────
+deliverables/*/inspection/
+deliverables/*/build/
+deliverables/*/lo-profile/
+deliverables/*/lo-*/

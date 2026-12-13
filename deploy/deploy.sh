@@ -9,7 +9,7 @@
 #   APP_DIR=/opt/zcyl      代码目录（默认取本脚本所在仓库的根目录）
 #   DATA_DIR=/var/lib/zcyl SQLite 数据目录
 #   ETC_DIR=/etc/zcyl      环境变量文件目录
-#   PORT=8787              后端端口（Nginx 反代到这个端口）
+#   PORT=80                后端端口（直连；80 端口由服务自身监听，无需 Nginx 反代）
 #   SERVER_NAME=_          Nginx server_name（有域名就填域名，否则保持 _）
 #   ENABLE_TLS=0           置 1 时给 cookie 加 Secure 标记（配合 HTTPS）
 #   SEED_DEMO=1            首次部署时准备互相关联的演示教师和学生
@@ -24,7 +24,7 @@ APP_DIR="${APP_DIR:-$REPO_DIR}"
 APP_USER="${APP_USER:-zcyl}"
 DATA_DIR="${DATA_DIR:-/var/lib/zcyl}"
 ETC_DIR="${ETC_DIR:-/etc/zcyl}"
-PORT="${PORT:-8787}"
+PORT="${PORT:-80}"
 SERVER_NAME="${SERVER_NAME:-_}"
 ENABLE_TLS="${ENABLE_TLS:-0}"
 SEED_DEMO="${SEED_DEMO:-1}"
@@ -152,6 +152,15 @@ sed -e "s#@APP_USER@#$APP_USER#g" \
     -e "s#@NODE_BIN@#$NODE_BIN#g" \
     -e "s#@ENV_FILE@#$ENV_FILE#g" \
     "$APP_DIR/deploy/zcyl-platform.service" > "$SERVICE_FILE"
+# 非 root 用户监听 80 需要 CAP_NET_BIND_SERVICE（端口 < 1024 时必需）
+if [ "$PORT" -lt 1024 ]; then
+  mkdir -p "$SERVICE_FILE.d"
+  cat > "$SERVICE_FILE.d/50-bind-port80.conf" <<EOF
+[Service]
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+EOF
+fi
 systemctl daemon-reload
 systemctl enable zcyl-platform >/dev/null
 systemctl restart zcyl-platform
@@ -159,22 +168,20 @@ sleep 2
 systemctl is-active --quiet zcyl-platform || { journalctl -u zcyl-platform -n 40 --no-pager; die "服务启动失败"; }
 log "服务已启动：$(systemctl is-active zcyl-platform)"
 
-# ── 7. Nginx 反代 ──────────────────────────────────────────────────────────
-if [ "$SKIP_NGINX" != "1" ]; then
-  if command -v nginx >/dev/null 2>&1; then
-    log "写入 Nginx 站点配置"
-    CONF=/etc/nginx/conf.d/zcyl-platform.conf
-    sed -e "s#@SERVER_NAME@#$SERVER_NAME#g" -e "s#@PORT@#$PORT#g" \
-      "$APP_DIR/deploy/nginx-zcyl.conf" > "$CONF"
-    if nginx -t >/dev/null 2>&1; then
-      systemctl reload nginx || systemctl restart nginx
-      log "Nginx 已重载"
-    else
-      nginx -t || true
-      die "Nginx 配置校验失败，已保留 $CONF，请检查后手工 reload"
-    fi
+# ── 7. Nginx ───────────────────────────────────────────────────────────────
+# 端口 80 由 Node 服务自身监听，Nginx 不得再占用 80；清理旧的反代配置并重载
+if [ "$SKIP_NGINX" != "1" ] && [ "$PORT" -eq 80 ] && command -v nginx >/dev/null 2>&1; then
+  CONF=/etc/nginx/conf.d/zcyl-platform.conf
+  if [ -f "$CONF" ]; then
+    log "移除旧的 Nginx 80 反代配置 $CONF（服务已直连 80）"
+    mv "$CONF" "$CONF.disabled.$(date +%Y%m%d%H%M%S)"
+  fi
+  if nginx -t >/dev/null 2>&1; then
+    systemctl reload nginx || systemctl restart nginx
+    log "Nginx 已重载（80 端口已让给 Node 服务）"
   else
-    log "未检测到 Nginx —— 后端直接监听 $PORT，如需 80 端口访问请安装 Nginx 或改用 PORT=80"
+    nginx -t || true
+    die "Nginx 配置校验失败，请检查后手工 reload"
   fi
 fi
 

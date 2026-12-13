@@ -38,6 +38,11 @@ test('online identity responses and exports mask students without changing accou
   assert.equal(t.status,200);assert.equal(t.data.user.displayName,'隐私教师');
   assert.equal(s.status,200);assert.equal(s.data.user.displayName,'张*明');assert.equal(s.data.user.username,'20260001');
   const me=await request('/api/auth/me',{cookie:s.cookie});assert.equal(me.data.user.displayName,'张*明');
+  const courseContext=await request('/api/student/course-lab-reports/context?labId=dsvlab-alu',{cookie:s.cookie});
+  assert.equal(courseContext.status,200);assert.equal(courseContext.data.displayName,'张晓明');
+  const courseRoster=await request(`/api/teacher/classes/${cls.id}/course-lab-reports`,{cookie:t.cookie});
+  assert.equal(courseRoster.status,200);assert.equal(courseRoster.data.students[0].name,'张晓明');
+  assert.equal((await request(`/api/teacher/classes/${cls.id}/course-lab-reports`,{cookie:s.cookie})).status,403);
   for(const suffix of ['overview','export.csv','study-engagement','study-engagement/export.csv','learning-coach/export.csv']){
    const result=await request(`/api/teacher/classes/${cls.id}/${suffix}`,{cookie:t.cookie});
    assert.equal(result.status,200,suffix);

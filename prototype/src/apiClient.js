@@ -1,7 +1,7 @@
 import { personalLearningPath } from './personalLearningApi.js';
 
 export class ApiError extends Error {
-  constructor({ status, code, message, retryable = false, stageId, stageIndex }) {
+  constructor({ status, code, message, retryable = false, stageId, stageIndex, payload = null }) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -9,6 +9,9 @@ export class ApiError extends Error {
     this.retryable = retryable;
     if(typeof stageId==='string')this.stageId=stageId;
     if(Number.isInteger(stageIndex))this.stageIndex=stageIndex;
+    // 服务端在 4xx 里可能附带结构化数据（如教学策略送审被挡时的 blockings/reviews/policy），
+    // 供界面直接回填，而不是把它降级成一句话。
+    if(payload && typeof payload === 'object') this.payload = payload;
   }
 }
 
@@ -101,6 +104,17 @@ export async function apiRequest(path, options = {}) {
         throw apiError;
       }
       const message = typeof body === "object" ? body.error : body;
+      // 小芯教师端契约的 4xx 形态是 {error:'中文说明', code:'REVIEW_BLOCKED', ...附带结构化数据}。
+      // code 与附带数据必须一并带出，否则界面只能提示一句话，拿不到 blockings/reviews。
+      if (body && typeof body === 'object' && !Array.isArray(body)) {
+        const { error: _error, ...rest } = body;
+        throw new ApiError({
+          status: response.status,
+          code: typeof body.code === 'string' && body.code ? body.code : 'HTTP_ERROR',
+          message: typeof message === 'string' && message ? message : `请求失败：${response.status}`,
+          payload: rest,
+        });
+      }
       throw new ApiError({status:response.status,code:'HTTP_ERROR',message:message || `请求失败：${response.status}`});
     }
     if (!retryableMethod && typeof window !== 'undefined' && /^\/api\/(student|teacher)\/(study-recommendations|study-assistant|chapter-practice|attempts|demo-attempts|photo-rounds|photo-mistakes|mistakes)(\/|$|\?)/.test(path)) {
@@ -241,6 +255,25 @@ export const api = {
   reviewProjectSubmission: (submissionId, feedback) => apiRequest(`/api/teacher/project-submissions/${submissionId}/review`, { method: "POST", body: JSON.stringify({ feedback }) }),
   projectSummary: (classId) => apiRequest(`/api/teacher/classes/${classId}/project-summary`),
   teacherLabRuns: (classId) => apiRequest(`/api/teacher/classes/${classId}/lab-runs`),
+  teacherCourseLabSubmissions: (classId) => apiRequest(`/api/teacher/classes/${classId}/course-labs`),
+  /** 讲义实验报告存档：提交时上传冻结的 docx，教师端按班级取列表与文件。 */
+  async saveCourseLabReport(payload, onPending, isActive = () => true) {
+    const path = "/api/student/course-lab-reports";
+    let result = await apiRequest(path, {
+      method: "POST", headers: { Prefer: "respond-async" }, body: JSON.stringify(payload), timeoutMs: 75000,
+    });
+    if (result.pending) onPending?.();
+    while (result.pending) {
+      await delay(3000);
+      if (!isActive()) return null;
+      result = await apiRequest(`${path}/status/${encodeURIComponent(payload.submissionId)}`, { cache: "no-store" });
+    }
+    return result;
+  },
+  saveCourseLabProgress: (payload) => apiRequest("/api/student/course-lab-reports/progress", { method: "PUT", body: JSON.stringify(payload) }),
+  courseLabReportContext: (labId) => apiRequest(`/api/student/course-lab-reports/context?labId=${encodeURIComponent(labId)}`),
+  teacherCourseLabReports: (classId) => apiRequest(`/api/teacher/classes/${classId}/course-lab-reports`),
+  courseLabReportFileUrl: (reportId) => `/api/course-lab-reports/${reportId}/file`,
   studentProjects: () => apiRequest("/api/student/projects"),
   cpuPractice: () => apiRequest("/api/student/cpu-practice"),
   saveCpuPracticeEvents: (payload) => apiRequest("/api/student/cpu-practice/events", { method: "POST", body: JSON.stringify(payload) }),

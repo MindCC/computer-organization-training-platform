@@ -58,7 +58,7 @@ import {
   writeAuditLog,
   updateUserProfile,
 } from "./db.js";
-import { CHALLENGES, LEARNING_ITEMS, summarizeLearning } from "../src/platformLogic.js";
+import { CHALLENGES, LEARNING_ITEMS, SUBMITTABLE_ITEMS, summarizeLearning } from "../src/platformLogic.js";
 import { createClassroomSessionRepository } from "./classroomSessionRepository.js";
 import { createClassroomSessionService } from "./classroomSessionService.js";
 import { createClassroomSessionRouter } from "./classroomSessionRoutes.js";
@@ -74,6 +74,9 @@ import { createCourseWorkbenchRouter } from "./courseWorkbenchRoutes.js";
 import { createLabRunRepository } from "./labRunRepository.js";
 import { createLabRunService } from "./labRunService.js";
 import { createLabRunRouter } from "./labRunRoutes.js";
+import { createCourseLabReportService } from "./courseLabReportService.js";
+import { createCourseLabReportRouter } from "./courseLabReportRoutes.js";
+import { courseLabOf } from "../src/labs/labCatalog.js";
 import { createCpuPracticeRepository } from "./cpuPracticeRepository.js";
 import { createCpuPracticeService } from "./cpuPracticeService.js";
 import { createCpuPracticeRouter } from "./cpuPracticeRoutes.js";
@@ -95,6 +98,8 @@ import { createStudyRecommendationRouter } from './studyRecommendationRoutes.js'
 import { createStudyEngagementRouter } from './studyEngagementRoutes.js';
 import { saveAiConversation } from './aiConversationRepository.js';
 import { createLearningCoachRouter } from './learningCoachRoutes.js';
+import { createXiaoxinRouter } from './xiaoxin/routes.js';
+import { createXiaoxinTeacherRouter } from './xiaoxin/teacherRoutes.js';
 import { createStudyWorkspaceRouter } from './studyWorkspaceRoutes.js';
 import { createLoginFailureTracker, isTrustedRequestOrigin } from "./security.js";
 import { createTaskLibraryRouter } from './taskLibraryRoutes.js';
@@ -228,6 +233,12 @@ export function createApp(options = {}) {
   app.use("/api", createPhotoMistakeRouter({ db, requireRole }));
   app.use("/api", createCourseWorkbenchRouter({ service: courseWorkbenchService, requireRole, audit }));
   app.use("/api", createLabRunRouter({ service: labRunService, requireRole, audit }));
+  app.use("/api", createCourseLabReportRouter({
+    service: createCourseLabReportService({ db }),
+    requireRole,
+    audit,
+    teacherOwnsClass: (teacherId, classId) => teacherOwnsClass(db, teacherId, classId),
+  }));
   app.use("/api", createCpuPracticeRouter({ service: cpuPracticeService, requireRole, audit }));
   app.use('/api', createAssemblyPracticeRouter({ repository: createAssemblyPracticeRepository(db), requireRole }));
   app.use('/api', createTeacherAssemblyPracticeRouter({ db, requireRole }));
@@ -255,6 +266,9 @@ export function createApp(options = {}) {
   app.use('/api', createStudyRecommendationRouter({db,requireRole}));
   app.use('/api', createStudyEngagementRouter({db,requireRole}));
   app.use('/api', createLearningCoachRouter({db,requireRole,options:options.learningCoachOptions??{}}));
+  // 小芯 V2 第二/三阶段路由：开关注入 options.xiaoxinOptions.env，未注入时读 process.env。
+  app.use('/api', createXiaoxinRouter({ db, requireRole, options: options.xiaoxinOptions ?? {} }));
+  app.use('/api', createXiaoxinTeacherRouter({ db, requireRole, options: options.xiaoxinOptions ?? {} }));
   app.use('/api', createStudyWorkspaceRouter({db,requireRole,options:options.studyWorkspaceOptions??{}}));
 
   // Deep health check
@@ -732,6 +746,9 @@ export function createApp(options = {}) {
 
   app.post("/api/student/attempts", requireRole("student"), (req, res, next) => {
     try {
+      if (courseLabOf(req.body?.challengeId)) {
+        return res.status(400).json({ error: "讲义实验请从工作台提交并生成报告。" });
+      }
       // Classroom session: delegate to service
       if (req.body?.clientSubmissionId) {
         const result = sessionService.submitAttempt({ studentId: req.user.id, payload: req.body });
@@ -753,7 +770,7 @@ export function createApp(options = {}) {
         WHERE cm.student_id = ? AND c.status = 'active' AND c.allow_skip_locked = 1
         LIMIT 1
       `).get(req.user.id)?.allowSkip === 1;
-      const normalized = normalizeStudentAttemptPayload(req.body ?? {}, LEARNING_ITEMS, currentProgress, Boolean(allowSkip));
+      const normalized = normalizeStudentAttemptPayload(req.body ?? {}, SUBMITTABLE_ITEMS, currentProgress, Boolean(allowSkip));
       if (!normalized.ok) return res.status(normalized.status).json({ error: normalized.error });
       const progress = recordStudentAttempt(db, req.user.id, normalized.challengeId, normalized.result);
       res.status(201).json({ progress, summary: summarizeLearning(LEARNING_ITEMS, progress) });

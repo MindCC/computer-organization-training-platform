@@ -1,0 +1,284 @@
+import { readFile } from "node:fs/promises";
+import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
+import JSZip from "jszip";
+import { ALU_FUNCTION_ROWS, bitString, hex8 } from "../src/labs/chips.js";
+import { CPU_FIELDS } from "../src/labs/cpuLab.js";
+import { DATAPATH_ANSWER_KEY, MICRO_FIELDS } from "../src/labs/datapathLab.js";
+import { reportDate } from "../src/labs/labReport.js";
+import { escapeXml, renderBlocks } from "../src/shared/docxBuilder.js";
+import { COURSE_LAB_REPORT_COPY } from "./courseLabReportCopy.js";
+import { courseLabReferenceFigure } from "./courseLabReferenceFigures.js";
+
+const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const OFFICE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const RELS = "http://schemas.openxmlformats.org/package/2006/relationships";
+const XML = "http://www.w3.org/XML/1998/namespace";
+const DOCUMENT = "word/document.xml";
+const RELATIONSHIPS = "word/_rels/document.xml.rels";
+const parser = new DOMParser();
+const serializer = new XMLSerializer();
+const children = (node, tag) => Array.from(node.childNodes).filter(child => child.namespaceURI === WORD && child.localName === tag);
+const texts = (node, tag) => Array.from(node.getElementsByTagNameNS(WORD, tag));
+const validText = value => String(value ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ud800-\udfff\ufffe\uffff]/gu, "");
+const hex = value => value == null ? "未记录" : `${hex8(value)}H`;
+
+// 索引对应四份原始文档的 w:body 直接子元素，包含空白段落和图片。
+const slots = {
+  "dsvlab-alu": { reference: 21, circuit: 28, obsolete: [22, 26, 27], summary: 50, summaryTitle: 49 },
+  "dsvlab-memory": { reference: 21, circuit: 24, obsolete: [20, 23], summary: 60, summaryTitle: 59 },
+  "dsvlab-datapath": { reference: 23, circuit: 32, obsolete: [21, 31, 33, 34], summary: 57, summaryTitle: 56 },
+  "dsvlab-cpu": { reference: 29, circuit: 34, obsolete: [28], summary: 49, summaryTitle: 48 },
+};
+
+function fillCell(cell, value, { replaceRuby = false } = {}) {
+  const paragraph = children(cell, "p")[0];
+  // 原表用 Ruby 注音模拟上划线。替换公式时使用普通可编辑文本，避免把公式写进注音。
+  if (replaceRuby && texts(paragraph, "ruby").length) {
+    for (const run of children(paragraph, "r")) paragraph.removeChild(run);
+  }
+  const existing = texts(paragraph, "t");
+  const doc = cell.ownerDocument;
+  if (!existing.length) {
+    const run = doc.createElementNS(WORD, "w:r");
+    const style = children(children(paragraph, "pPr")[0] ?? paragraph, "rPr")[0];
+    if (style) run.appendChild(style.cloneNode(true));
+    const text = doc.createElementNS(WORD, "w:t");
+    text.setAttributeNS(XML, "xml:space", "preserve");
+    run.appendChild(text);
+    paragraph.appendChild(run);
+    existing.push(text);
+  }
+  existing[0].textContent = validText(value);
+  for (const text of existing.slice(1)) text.textContent = "";
+}
+
+function reviseParagraph(node, value) {
+  if (node?.localName !== "p" || texts(node, "drawing").length || texts(node, "pict").length) {
+    throw new Error("报告模板的操作说明位置已改变。");
+  }
+  const doc = node.ownerDocument;
+  const numbering = node.textContent.trimStart().match(/^(?:\d+[.．)）]|[（(]\d+[)）])\s*/u)?.[0].trim();
+  const props = children(node, "pPr")[0];
+  const spacing = props && children(props, "spacing")[0];
+  if (spacing && Number(spacing.getAttributeNS(WORD, "line")) > 360) {
+    spacing.setAttributeNS(WORD, "w:line", "360");
+    spacing.setAttributeNS(WORD, "w:lineRule", "auto");
+  }
+  const style = children(children(node, "r").find(run => texts(run, "t").some(text => /\p{Script=Han}/u.test(text.textContent))) ?? node, "rPr")[0];
+  const run = doc.createElementNS(WORD, "w:r");
+  if (style) run.appendChild(style.cloneNode(true));
+  const text = doc.createElementNS(WORD, "w:t");
+  text.textContent = numbering ? `${numbering} ${value}` : value;
+  run.appendChild(text);
+  for (const child of Array.from(node.childNodes)) {
+    if (child.localName !== "pPr") node.removeChild(child);
+  }
+  node.appendChild(run);
+}
+
+function keepWithNext(node) {
+  const doc = node.ownerDocument;
+  const props = children(node, "pPr")[0] ?? node.insertBefore(doc.createElementNS(WORD, "w:pPr"), node.firstChild);
+  const keep = children(props, "keepNext")[0] ?? props.insertBefore(doc.createElementNS(WORD, "w:keepNext"), props.firstChild);
+  keep.removeAttributeNS(WORD, "val");
+}
+
+function paragraph(value, { caption = false, keepNext = false } = {}) {
+  const content = validText(value).split(/\r\n?|\n/).map(line => `<w:t xml:space="preserve">${escapeXml(line)}</w:t>`).join("<w:br/>");
+  const align = caption ? '<w:jc w:val="center"/>' : '';
+  return `<w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}<w:spacing w:before="55" w:after="55"/>${align}</w:pPr><w:r>${content}</w:r></w:p>`;
+}
+
+function table(headers, rows, widths, { verticalHeader = false } = {}) {
+  const borders = ["top", "left", "bottom", "right", "insideH", "insideV"].map(side =>
+    `<w:${side} w:val="single" w:sz="4" w:color="404040"/>`).join("");
+  const grid = widths.map(width => `<w:gridCol w:w="${width}"/>`).join("");
+  const row = (values, header, vertical, keepNext) => `<w:tr><w:trPr><w:cantSplit/>${vertical ? '<w:trHeight w:val="940" w:hRule="atLeast"/>' : ""}${header ? "<w:tblHeader/>" : ""}</w:trPr>${values.map((value, i) => {
+    const rotated = vertical && i > 0;
+    const direction = rotated ? '<w:textDirection w:val="btLr"/>' : "";
+    const spacing = rotated ? '<w:spacing w:line="190" w:lineRule="exact"/><w:ind w:left="0" w:right="0" w:firstLine="0"/>' :
+      '<w:spacing w:line="210" w:lineRule="atLeast"/>';
+    const shade = header ? '<w:shd w:val="clear" w:fill="E7ECF2"/>' : "";
+    return `<w:tc><w:tcPr><w:tcW w:w="${widths[i]}" w:type="dxa"/>${shade}${direction}<w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}${spacing}<w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr><w:t>${escapeXml(value)}</w:t></w:r></w:p></w:tc>`;
+  }).join("")}</w:tr>`;
+  const shortTable = rows.length <= 4;
+  const headerXml = headers.map((values, i) => row(values, true, verticalHeader && i === headers.length - 1,
+    shortTable && i < headers.length + rows.length - 1)).join("");
+  const rowXml = rows.map((values, i) => row(values, false, false, shortTable && i < rows.length - 1)).join("");
+  return `<w:tbl><w:tblPr><w:tblW w:w="${widths.reduce((sum, value) => sum + value, 0)}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${borders}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="22" w:type="dxa"/><w:right w:w="22" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${headerXml}${rowXml}</w:tbl>`;
+}
+
+function fillAlu(nodes, snapshot, answers, insert) {
+  const tableRows = children(nodes[44], "tr");
+  tableRows.forEach((row, index) => {
+    const doc = row.ownerDocument;
+    const props = children(row, "trPr")[0] ?? row.insertBefore(doc.createElementNS(WORD, "w:trPr"), row.firstChild);
+    if (!children(props, "cantSplit").length) props.appendChild(doc.createElementNS(WORD, "w:cantSplit"));
+    if (index < 2 && !children(props, "tblHeader").length) props.appendChild(doc.createElementNS(WORD, "w:tblHeader"));
+  });
+  const rows = tableRows.slice(2);
+  ALU_FUNCTION_ROWS.forEach((entry, index) => {
+    const cells = children(rows[index], "tc");
+    if (cells[0].textContent.trim() !== entry.code) throw new Error("运算器模板的功能行不匹配。");
+    const reading = mode => answers.tableEntries?.[`alu-${mode}-${index}`] ?? "未填写";
+    fillCell(cells[1], entry.arithLabel, { replaceRuby: true });
+    fillCell(cells[2], reading(0));
+    fillCell(cells[3], entry.logicLabel, { replaceRuby: true });
+    fillCell(cells[4], reading(1));
+  });
+  insert(39, paragraph(`置数与读回实测：DR1 ${bitString(snapshot.registers.dr1)}，DR2 ${bitString(snapshot.registers.dr2)}。`));
+  insert(43, paragraph("输出列记录学生按 F7～F0 填写的灯态。"));
+  insert(48, paragraph(`减法灯态（M=0，S=0110，Cn=0）：${answers.tableEntries?.["alu-subtraction"] ?? "未填写"}。`) + paragraph(answers.principle));
+}
+
+function fillMemory(snapshot, answers, insert, memoryFigure) {
+  const samples = [1, 2, 3].map(address => {
+    const write = snapshot.writes.findLast(row => row.address === address);
+    const read = write && snapshot.reads.find(row => row.address === address && row.p2 > write.p2 && row.value === write.value);
+    return [hex(address), write, read];
+  });
+  insert(44, paragraph("平台存储器写入记录", { caption: true, keepNext: true }) +
+    table([["地址", "P1 写入值", "P2 选址次数"]], samples.map(([address, write]) => [address, hex(write?.value), write?.p2 ?? "—"]), [2200, 2400, 2850]) +
+    memoryFigure);
+  insert(56, paragraph("独立读回实测", { caption: true, keepNext: true }) +
+    table([["地址", "数据灯读数", "P2 选址次数"]], samples.map(([address, , read]) => [address, hex(read?.value), read?.p2 ?? "—"]), [2200, 2400, 2850]) +
+    paragraph(answers.principle));
+}
+
+function fillDatapath(nodes, snapshot, answers, insert, replace, memoryFigure) {
+  const header = [["功能", ...MICRO_FIELDS.map(field => field.label)]];
+  const widths = [2160, ...Array(13).fill(520)];
+  keepWithNext(nodes[29]);
+  replace(30, table([["位", ...MICRO_FIELDS.map(field => field.bit)], ["控制信号", ...MICRO_FIELDS.map(field => field.label)]], [], widths, { verticalHeader: true }));
+  [DATAPATH_ANSWER_KEY.table42, DATAPATH_ANSWER_KEY.table43].forEach((commands, index) => {
+    const cycles = (snapshot.datapathTables?.[index] ?? []).map(step => snapshot.cycles.find(cycle => cycle.index === step));
+    const rows = commands.map((command, rowIndex) => {
+      const cycle = cycles[rowIndex];
+      return [command.action, ...MICRO_FIELDS.map(field => cycle ? (cycle.word >> field.bit) & 1 : "—")];
+    });
+    const title = index === 0 ? "表 4-2　A+B 微命令" : "表 4-3　C-D→存储单元 E 微命令";
+    const final = cycles.at(-1);
+    const readings = cycles.map(cycle => hex(cycle.bus)).join("、") || "未记录";
+    replace(index === 0 ? 39 : 47, paragraph(title, { caption: true, keepNext: true }) + table(header, rows, widths, { verticalHeader: true }) +
+      paragraph(`各周期总线实测：${readings}。${index === 0 ? `DR1 写回：${hex(final?.dr1[1])}。` :
+        `00H 单元写回：${hex(final?.ram[1])}。`}`));
+  });
+  insert(52, memoryFigure + paragraph(answers.principle));
+}
+
+function fillCpu(snapshot, answers, insert, replace) {
+  for (const [position, field] of [[21, "microprogram"], [23, "controllerParts"], [25, "controllerProcess"], [27, "principle"]]) {
+    insert(position, paragraph(answers[field]));
+  }
+  const measured = new Map(snapshot.trace.map(row => [row.label, row.word.toString(2).padStart(24, "0")]));
+  const rows = Array.from({ length: 15 }, (_, address) => {
+    const label = address.toString(8).padStart(2, "0");
+    return [label, ...(answers.microWords?.[label] ?? measured.get(label) ?? "—".repeat(24))];
+  });
+  const header = [["位", ...CPU_FIELDS.map(field => field.bit)], ["地址", ...CPU_FIELDS.map(field => field.label)]];
+  replace(37, paragraph("表 7-2　微程序二进制代码表", { caption: true, keepNext: true }) +
+    table(header, rows, [610, ...Array(24).fill(350)], { verticalHeader: true }) +
+    paragraph("校核：原表中微地址 12 的后继印为 15。按同一讲义的流程图及控存实测，STA 从 12 进入 14，再经 15 回到 02，表内按实测填写。"));
+  insert(41, paragraph(`取指顺序预测：${answers.prediction ?? "未填写"}`));
+  const paths = [];
+  let path = [snapshot.trace[0]?.label];
+  for (const row of snapshot.trace) {
+    path.push(row.nextLabel);
+    if (row.nextLabel === "02" && row.label !== "01") {
+      paths.push(path.join(" → "));
+      path = [row.nextLabel];
+    }
+  }
+  if (path.length > 1) paths.push(path.join(" → "));
+  insert(43, paragraph("微地址实测（八进制）", { keepNext: true }) + paths.map(value => paragraph(value)).join(""));
+}
+
+export async function fillCourseLabTemplate(snapshot, answers, { diagram, memoryEvidence } = {}) {
+  const map = slots[snapshot.labId];
+  if (!map) throw new Error("缺少该实验的 Word 模板。");
+  const source = await readFile(new URL(`./course-lab-templates/${snapshot.labId}.docx`, import.meta.url));
+  const zip = await JSZip.loadAsync(source);
+  const doc = parser.parseFromString(await zip.file(DOCUMENT).async("string"), "application/xml");
+  const body = texts(doc, "body")[0];
+  const nodes = Array.from(body.childNodes).filter(node => node.nodeType === 1);
+  if (nodes[3]?.textContent !== "《计算机组成原理》实验报告" || nodes[map.summaryTitle]?.textContent !== "实验总结") {
+    throw new Error("Word 模板的封面或总结位置已改变。");
+  }
+  for (const [index, value] of Object.entries(COURSE_LAB_REPORT_COPY[snapshot.labId])) reviseParagraph(nodes[index], value);
+  const oldFormattingNote = nodes[map.summary + 2];
+  if (oldFormattingNote?.textContent.includes("排版必须美观")) body.removeChild(oldFormattingNote);
+  const cover = children(nodes[6], "tr");
+  const titleLabel = children(children(nodes[4], "tr")[0], "tc")[0];
+  const titleProperties = children(children(titleLabel, "p")[0], "pPr")[0];
+  const titleIndent = children(titleProperties, "ind")[0];
+  if (titleIndent) {
+    titleProperties.removeChild(titleIndent);
+    fillCell(titleLabel, "标题：");
+  }
+  const { className, displayName, studentNo } = snapshot.student;
+  [className, displayName, studentNo, reportDate(snapshot)].forEach((value, offset) => fillCell(children(cover[offset + 2], "tc")[1], value));
+  const coverBreak = texts(nodes[8], "br").find(node => node.getAttributeNS(WORD, "type") === "page");
+  if (coverBreak) {
+    coverBreak.parentNode.removeChild(coverBreak);
+    const props = children(nodes[8], "pPr")[0];
+    if (!children(props, "pageBreakBefore").length) props.insertBefore(doc.createElementNS(WORD, "w:pageBreakBefore"), props.firstChild);
+    if (!nodes[7].textContent.trim()) body.removeChild(nodes[7]);
+  }
+  keepWithNext(nodes[map.summaryTitle]);
+  if (snapshot.labId === "dsvlab-cpu") keepWithNext(nodes[35]);
+  for (const trailing of nodes.slice(0, -1).reverse()) {
+    if (trailing.localName !== "p" || trailing.textContent.trim() || texts(trailing, "drawing").length || texts(trailing, "pict").length) break;
+    body.removeChild(trailing);
+  }
+
+  const fragment = xml => {
+    const wrapped = parser.parseFromString(`<root xmlns:w="${WORD}" xmlns:r="${OFFICE_REL}">${xml}</root>`, "application/xml");
+    const fragment = doc.createDocumentFragment();
+    for (const child of Array.from(wrapped.documentElement.childNodes)) fragment.appendChild(doc.importNode(child, true));
+    return fragment;
+  };
+  const insert = (index, xml) => body.insertBefore(fragment(xml), nodes[index].nextSibling);
+  const replace = (index, xml) => {
+    body.insertBefore(fragment(xml), nodes[index]);
+    body.removeChild(nodes[index]);
+  };
+  const rels = parser.parseFromString(await zip.file(RELATIONSHIPS).async("string"), "application/xml");
+  function figure({ picture, caption, imageName, relationId, drawingId, maxHeight }) {
+    if (!picture) return "";
+    const image = rels.createElementNS(RELS, "Relationship");
+    image.setAttribute("Id", relationId);
+    image.setAttribute("Type", `${OFFICE_REL}/image`);
+    image.setAttribute("Target", `media/${imageName}`);
+    rels.documentElement.appendChild(image);
+    zip.file(`word/media/${imageName}`, picture.bytes);
+    return paragraph(caption, { caption: true, keepNext: true }) +
+      renderBlocks([{ type: "circuit", width: picture.width, height: picture.height, maxHeight, relationId, drawingId, imageName, description: caption }]);
+  }
+  const wireCount = snapshot.actualWires?.length ?? snapshot.wired.length;
+  insert(8, paragraph(`本次实验得分 ${snapshot.score}/100`));
+  const reference = await courseLabReferenceFigure(snapshot.labId);
+  replace(map.reference, figure({ picture: reference, caption: reference.caption,
+    imageName: "reference-circuit.png", relationId: "rIdLabReferenceCircuit", drawingId: 30002, maxHeight: 3100000 }));
+  replace(map.circuit, figure({ picture: diagram, caption: `本次实验连线图（${diagram?.captured ? "提交时的画布截图，" : "提交时的 "}${wireCount} 根导线）`,
+    imageName: "circuit.png", relationId: "rIdLabCircuit", drawingId: 30000, maxHeight: 3600000 }));
+  for (const index of map.obsolete) body.removeChild(nodes[index]);
+  const memoryFigure = figure({ picture: memoryEvidence, caption: "存储器内容（根据本次实测生成）",
+    imageName: "memory-evidence.png", relationId: "rIdLabMemoryEvidence", drawingId: 30001, maxHeight: 1800000 });
+  zip.file(RELATIONSHIPS, serializer.serializeToString(rels));
+  replace(map.summary, paragraph(answers.summary));
+
+  if (snapshot.labId === "dsvlab-alu") fillAlu(nodes, snapshot, answers, insert);
+  if (snapshot.labId === "dsvlab-memory") fillMemory(snapshot, answers, insert, memoryFigure);
+  if (snapshot.labId === "dsvlab-datapath") fillDatapath(nodes, snapshot, answers, insert, replace, memoryFigure);
+  if (snapshot.labId === "dsvlab-cpu") fillCpu(snapshot, answers, insert, replace);
+  for (const node of children(body, "p")) {
+    if (/^(?:操作步骤|具体步骤|操作内容|测试说明)[：:]?$/u.test(node.textContent.trim())) keepWithNext(node);
+  }
+  for (let blank = nodes[map.summaryTitle].previousSibling; blank?.localName === "p" && !blank.textContent.trim() &&
+    !texts(blank, "drawing").length && !texts(blank, "pict").length; blank = nodes[map.summaryTitle].previousSibling) {
+    body.removeChild(blank);
+  }
+
+  zip.file(DOCUMENT, serializer.serializeToString(doc));
+  return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}

@@ -36,7 +36,7 @@ set -a
 . "$ENV_FILE"
 set +a
 DATABASE_PATH="${requested_database:-${DATABASE_PATH:-/var/lib/zcyl/classroom.sqlite}}"
-PORT="${requested_port:-${PORT:-8787}}"
+PORT="${requested_port:-${PORT:-80}}"
 [[ "$DATABASE_PATH" == /* && -f "$DATABASE_PATH" ]] || die 'DATABASE_PATH 必须指向现有数据库的绝对路径'
 [[ "$PORT" =~ ^[0-9]+$ ]] || die 'PORT 必须是数字'
 

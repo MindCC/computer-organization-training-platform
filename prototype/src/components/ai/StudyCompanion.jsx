@@ -11,6 +11,10 @@ import { useStudyRecommendations } from '../learning/useStudyRecommendations.js'
 import { StudySpark } from '../learning/StudySpark.jsx';
 import { useStudyEngagement } from '../learning/useStudyEngagement.js';
 import { StudyEngagement } from '../learning/StudyEngagement.jsx';
+import { XiaoxinAvatar } from './XiaoxinAvatar.jsx';
+import { avatar as xiaoxinFace } from './xiaoxinPolicy.js';
+// 小芯 V2 开关：关闭时整条渲染路径保持原样（study-mascot.webp + 旧文案）
+const XIAOXIN_V2 = import.meta.env?.VITE_XIAOXIN_V2 === 'true';
 const clamp = (p) => ({x:Math.max(8,Math.min(Number.isFinite(p?.x)?p.x:innerWidth-112,Math.max(8,innerWidth-104))),y:Math.max(8,Math.min(Number.isFinite(p?.y)?p.y:innerHeight-144,Math.max(8,innerHeight-124)))});
 export function StudyCompanion({userId,page,pageTitle,chapterId,readOnly=false,embedded=false,suggestions=[],sidebar}) {
  const [chat,setChat]=useState([]),[toolsOpen,setToolsOpen]=useState(()=>innerWidth>=900),[includeDialogue,setIncludeDialogue]=useState(false);
@@ -69,21 +73,26 @@ export function StudyCompanion({userId,page,pageTitle,chapterId,readOnly=false,e
   finally{if(requestId===sequence.current)setBusy(false);}
  }
  if(snapshot?.inlineAssistant)return null;
+ // 触发器 / 标题 / 空状态的小芯形象：V2 用 9 态头像，关闭开关时保留原 webp
+ const faceState=xiaoxinFace({pending:busy?((includeState||help)?'diagnose':'chat'):null,error:Boolean(error),typing:Boolean(question)});
+ const triggerAvatar=XIAOXIN_V2?<XiaoxinAvatar state={faceState} size={72} alt=""/>:<img src="/ai/study-mascot.webp" alt="小芯，芯片机器人" width="72" height="72" draggable="false"/>;
+ const headerAvatar=XIAOXIN_V2?<XiaoxinAvatar state={faceState} size={48} alt=""/>:<img src="/ai/study-mascot.webp" alt="" width="48" height="48"/>;
+ const emptyAvatar=XIAOXIN_V2?<XiaoxinAvatar state="idle" hero size={168} alt="小芯，头顶叶芽的芯片机器人"/>:<img src="/ai/study-mascot.webp" alt="小芯" width="84" height="84"/>;
  const content=<>
   {!embedded&&<div className="study-companion" data-testid="study-companion" style={{left:position.x,top:position.y}}>
-   <button ref={trigger} className="study-companion-trigger" type="button" aria-label="小芯随行学伴，点击答疑或拖动移动" title="点击提问；拖动或用方向键移动，Home键复位" aria-expanded={open}
+   <button ref={trigger} className="study-companion-trigger" type="button" aria-label={XIAOXIN_V2?'小芯实验助教，点击打开面板或拖动移动':'小芯随行学伴，点击答疑或拖动移动'} title="点击提问；拖动或用方向键移动，Home键复位" aria-expanded={open}
     onPointerDown={event=>{if(event.button!==0)return;suppressClick.current=false;drag.current={id:event.pointerId,x:event.clientX,y:event.clientY,position};event.currentTarget.setPointerCapture(event.pointerId);}}
     onPointerMove={move} onPointerUp={stopDrag} onPointerCancel={stopDrag}
     onKeyDown={event=>{const delta={ArrowLeft:[-20,0],ArrowRight:[20,0],ArrowUp:[0,-20],ArrowDown:[0,20]}[event.key];if(delta){event.preventDefault();setPosition(value=>clamp({x:value.x+delta[0],y:value.y+delta[1]}));}if(event.key==='Home'){event.preventDefault();setPosition(clamp());}}}
     onClick={event=>{if(suppressClick.current&&event.detail>0){suppressClick.current=false;return;}suppressClick.current=false;setOpen(value=>!value);}}>
-    <img src="/ai/study-mascot.webp" alt="小芯，芯片机器人" width="72" height="72" draggable="false"/><strong>小芯学伴</strong><small>{help&&!help.ready?'帮我排查':spark?.todayPoints?`✦ 今日 +${spark.todayPoints} 火花`:'点击答疑 · 可拖动'}</small>
+    {triggerAvatar}<strong>{XIAOXIN_V2?'小芯':'小芯学伴'}</strong><small>{XIAOXIN_V2?(help&&!help.ready?'实验助教 · 帮我排查':spark?.todayPoints?`实验助教 · 今日 +${spark.todayPoints} 火花`:'实验助教 · 点击打开'):(help&&!help.ready?'帮我排查':spark?.todayPoints?`✦ 今日 +${spark.todayPoints} 火花`:'点击答疑 · 可拖动')}</small>
    </button>
   </div>}
   {open&&<section className={`study-mascot-dialog study-companion-dialog${embedded?' companion-embedded':''}`} role={embedded?'region':'dialog'} aria-labelledby="companion-title" style={embedded?undefined:{top:viewport.top+Math.max(8,viewport.height-650),maxHeight:Math.max(120,viewport.height-Math.max(8,viewport.height-650)-16)}}>
-   <header><img src="/ai/study-mascot.webp" alt="" width="48" height="48"/><div><h3 id="companion-title">{embedded?'小芯课程答疑':'小芯随行答疑'}</h3><p>当前：{snapshot?.title??pageTitle}{embedded?'':' · 状态实时更新'}</p></div>{!embedded&&<button type="button" className="icon-button" aria-label="关闭小芯助教" onClick={close}>×</button>}</header>
+   <header>{headerAvatar}<div><h3 id="companion-title">{embedded?(XIAOXIN_V2?'小芯 · 课程答疑':'小芯课程答疑'):(XIAOXIN_V2?'小芯 · 实验助教':'小芯随行答疑')}</h3><p>当前：{snapshot?.title??pageTitle}{embedded?'':' · 状态实时更新'}</p></div>{!embedded&&<button type="button" className="icon-button" aria-label="关闭小芯助教" onClick={close}>×</button>}</header>
    <div className="study-mascot-reply" ref={embedded?thread:undefined}>
     {embedded ? <div className="companion-chat-thread" role="log" aria-label="课程对话" aria-live="polite">
-      {chat.length===0?<div className="companion-chat-empty"><img src="/ai/study-mascot.webp" alt="小芯" width="84" height="84"/><h2>今天想弄懂什么？</h2><p>说说你的疑问，或选一个下方的示例开始。</p></div>:chat.map(row=><div className="companion-chat-turn" key={row.id}>
+      {chat.length===0?<div className="companion-chat-empty">{emptyAvatar}<h2>今天想弄懂什么？</h2><p>说说你的疑问，或选一个下方的示例开始。</p></div>:chat.map(row=><div className="companion-chat-turn" key={row.id}>
         <article className="companion-user-message"><strong>我</strong><p>{row.question}</p></article>
         <article className="companion-ai-message"><strong>小芯助教</strong>{row.pending?<p role="status">小芯正在整理讲解…</p>:row.error?<p role="alert" className="study-mascot-error">{row.error}</p>:<><span className="study-mascot-source">{studyAnswerSourceLabel(row.answer)}</span><p>{row.answer.explanation??row.answer.hint?.conceptReview??'已生成讲解'}</p>{row.answer.steps?.length>0&&<ol>{row.answer.steps.map((step,index)=><li key={index}>{step}</li>)}</ol>}{row.answer.check&&<div className="study-mascot-check"><strong>试着想一想</strong><p>{row.answer.check}</p></div>}</>}</article>
       </div>)}

@@ -1,0 +1,161 @@
+/* 小芯 V2 公共样式。作用域严格限定在 .xx-* 与 .xiaoxin-* 命名空间内，
+   不改 img/button 全局选择器，也不碰 React Flow（.react-flow*）样式。 */
+
+:root {
+  --xx-surface: #F5F9FC;
+  --xx-mint: #BCF3EC;
+  --xx-blue: #DEE8FF;
+  --xx-title: #102D40;
+  --xx-body: #253F50;
+  --xx-muted: #50687B;
+  --xx-primary: #006D67;
+  --xx-primary-hover: #005852;
+  --xx-focus: #455BCA;
+  --xx-glass: rgba(255, 255, 255, .76);
+  --xx-card: #F7FCFF;
+  --xx-line: #D6E4EE;
+  --xx-warn: #8A5A12;
+}
+
+/* 头像本体：只定宽高与呈现，不继承父级 font-size。 */
+.xx-avatar {
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+  vertical-align: middle;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* 统一外壳：每个新容器的根，避免污染既有页面的类名。 */
+.xx-shell {
+  color: var(--xx-body);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.xx-shell :where(button, a, input, select, textarea, summary):focus-visible {
+  outline: 3px solid var(--xx-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- 主形象（欢迎 / 空状态）---------- */
+.xx-hero {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  text-align: center;
+}
+
+.xx-hero .xx-avatar {
+  width: clamp(104px, 18vw, 192px);
+  height: auto;
+}
+
+@media (max-width: 680px) {
+  .xx-hero .xx-avatar { width: 104px; }
+}
+
+/* 半身展示：只裁下侧机身，不裁叶芽。 */
+.xx-halfbody {
+  width: 152px;
+  height: 126px;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.xx-halfbody .xx-avatar {
+  width: 152px;
+  height: auto;
+}
+
+/* 标题旁的小人 + 文字 */
+.xx-headline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.xx-headline h2,
+.xx-headline h3 {
+  margin: 0;
+  color: var(--xx-title);
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.xx-headline p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--xx-muted);
+}
+
+/* 消息 / 紧凑标记 */
+.xx-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--xx-muted);
+}
+
+/* 状态点：颜色永远与文字并用，不单靠颜色表达。 */
+.xx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--xx-line);
+  background: #fff;
+  font-size: 12px;
+  color: var(--xx-body);
+}
+
+.xx-badge::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--xx-muted);
+}
+
+.xx-badge[data-state="success"]::before { background: #0F9D8F; }
+.xx-badge[data-state="attention"]::before { background: #C4761A; }
+.xx-badge[data-state="error"]::before { background: #B12B2B; }
+.xx-badge[data-state="checking"]::before,
+.xx-badge[data-state="searching"]::before,
+.xx-badge[data-state="thinking"]::before { background: #2C5FA8; }
+
+/* 只在这些动效里做淡入，减少动态效果时全部关闭。 */
+@keyframes xx-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes xx-rise {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.xx-anim-fade { animation: xx-fade-in 160ms ease-out both; }
+.xx-anim-rise { animation: xx-rise 160ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .xx-anim-fade,
+  .xx-anim-rise {
+    animation: none !important;
+  }
+  .xx-shell *,
+  .xx-shell *::before,
+  .xx-shell *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

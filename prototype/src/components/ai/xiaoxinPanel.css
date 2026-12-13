@@ -1,0 +1,310 @@
+/* 小芯 V2 面板外壳样式。三种形态全部作用在 .xiaoxin-panel 上，
+   不改 #root / 画布 / React Flow 布局，也不覆盖全局 button、img 选择器。
+   ≥1060px 固定右侧栏 360–400px；<1060px 抽屉；≤680px 底部面板（≤82dvh）。 */
+
+.xiaoxin-panel {
+  --xx-panel-w: clamp(360px, 30vw, 400px);
+  display: flex;
+  flex-direction: column;
+  background: var(--xx-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid #fff;
+  box-shadow: 0 18px 46px rgba(16, 45, 64, .14);
+  color: var(--xx-body);
+  z-index: 2150;
+  animation: xx-fade-in 160ms ease-out both;
+}
+
+.xiaoxin-panel:focus { outline: none; }
+
+/* ── ≥1060px：固定侧栏 ─────────────────────────────── */
+.xiaoxin-panel.is-sidebar {
+  position: fixed;
+  top: 76px;
+  right: 16px;
+  bottom: 16px;
+  width: var(--xx-panel-w);
+  min-width: 360px;
+  max-width: 400px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+/* ── <1060px：抽屉（不挤压画布）───────────────────── */
+.xiaoxin-panel.is-drawer {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  width: min(400px, calc(100vw - 24px));
+  border-radius: 18px;
+  overflow: hidden;
+  animation: xx-slide-in 180ms ease-out both;
+}
+
+@keyframes xx-slide-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* ── ≤680px：底部面板 ──────────────────────────────── */
+.xiaoxin-panel.is-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  max-height: 82dvh;
+  border-radius: 18px 18px 0 0;
+  border-bottom: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  overflow: hidden;
+  animation: xx-sheet-in 180ms ease-out both;
+}
+
+@keyframes xx-sheet-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 软键盘弹出时底栏让位给视觉视口 */
+@supports (height: 100dvh) {
+  .xiaoxin-panel.is-sheet { max-height: min(82dvh, 82vh); }
+}
+
+/* ── 头部 ─────────────────────────────────────────── */
+.xiaoxin-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--xx-line);
+  background: #F7FCFF;
+  flex-shrink: 0;
+}
+
+.xiaoxin-panel-head .xx-headline { flex: 1; min-width: 0; }
+
+.xiaoxin-panel-head h2 {
+  font-size: 18px;
+  color: var(--xx-title);
+  outline: none;
+}
+
+.xiaoxin-panel-head h2:focus-visible {
+  outline: 3px solid var(--xx-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.xiaoxin-panel-close {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  line-height: 1;
+  border-radius: 12px;
+  border: 1px solid var(--xx-line);
+  background: #fff;
+  color: var(--xx-body);
+  cursor: pointer;
+}
+
+.xiaoxin-panel-close:hover { background: #EEF6FB; }
+
+/* ── 标签页 ───────────────────────────────────────── */
+.xiaoxin-panel-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--xx-line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  flex-shrink: 0;
+}
+
+.xiaoxin-panel-tabs button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--xx-muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.xiaoxin-panel-tabs button:hover { color: var(--xx-title); }
+
+.xiaoxin-panel-tabs button[aria-selected="true"] {
+  color: var(--xx-primary);
+  border-bottom-color: var(--xx-primary);
+}
+
+/* ── 内容区 ───────────────────────────────────────── */
+.xiaoxin-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 16px 16px;
+  font-size: 15px;
+  line-height: 1.6;
+  background: #fff;
+}
+
+.xiaoxin-panel-body:focus-visible {
+  outline: 3px solid var(--xx-focus);
+  outline-offset: -3px;
+}
+
+.xiaoxin-panel-foot {
+  flex-shrink: 0;
+  border-top: 1px solid var(--xx-line);
+  background: #F7FCFF;
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* ── 唯一入口 ─────────────────────────────────────── */
+.xiaoxin-trigger {
+  position: fixed;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  width: 96px;
+  padding: 6px 4px;
+  border: 1px solid #C3DDD4;
+  border-radius: 18px;
+  background: rgba(245, 252, 246, .93);
+  box-shadow: 0 6px 22px rgba(22, 56, 56, .16);
+  color: var(--xx-title);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  z-index: 2140;
+  text-align: center;
+}
+
+.xiaoxin-trigger:active { cursor: grabbing; }
+
+.xiaoxin-trigger strong { font-size: 12px; line-height: 1.2; }
+.xiaoxin-trigger small { font-size: 10px; color: var(--xx-muted); }
+
+.xiaoxin-trigger:focus-visible {
+  outline: 3px solid var(--xx-focus);
+  outline-offset: 3px;
+}
+
+@media (max-width: 680px) {
+  .xiaoxin-trigger { width: 84px; }
+  .xiaoxin-panel-head { padding: 10px 12px; }
+  .xiaoxin-panel-body { padding: 10px 12px 14px; }
+}
+
+/* 减少动态效果：不做位移与循环动画 */
+@media (prefers-reduced-motion: reduce) {
+  .xiaoxin-panel,
+  .xiaoxin-panel.is-drawer,
+  .xiaoxin-panel.is-sheet {
+    animation: none !important;
+  }
+  .xiaoxin-panel-tabs button { transition: none !important; }
+}
+/* ── 小芯 V2 侧栏让位与内容约束 ───────────────────────────────── */
+/* 侧栏是覆盖层：画布保持原布局不被拉伸（挤压会让固定列宽的接线区溢出并互相遮挡），
+   由面板自身保证实底、不透明、可滚动，关闭后画布状态不变。 */
+@media (min-width: 1060px) {
+  .xiaoxin-panel.is-sidebar {
+    z-index: 2600;
+    /* 覆盖在接线区上方必须实底：工作台含 React Flow 图层，半透明玻璃会让
+       下方元件透出来、正文对比度不达标（01 §5）。 */
+    background: #F7FCFF !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: 0 18px 48px rgba(16, 45, 64, .22);
+    isolation: isolate;
+  }
+  .xiaoxin-panel.is-sidebar .xiaoxin-panel-head { background: #F7FCFF; }
+  .xiaoxin-panel.is-sidebar .xiaoxin-panel-body { background: #fff; }
+  .xiaoxin-panel.is-sidebar .xiaoxin-panel-tabs { background: #F7FCFF; }
+}
+
+/* 面板内容一律单列排布：既有诊断卡片在窄栏里不允许横向溢出。 */
+.xiaoxin-panel-body { overflow-x: hidden; }
+.xiaoxin-panel-body .coach-session,
+.xiaoxin-panel-body .coach-facts,
+.xiaoxin-panel-body .coach-session > * { min-width: 0; max-width: 100%; }
+
+/* 面板内沿用既有诊断卡片，但受侧栏宽度约束，不允许横向溢出。 */
+.xiaoxin-panel-body .learning-coach,
+.xiaoxin-panel-body .xx-sources-slot {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.xiaoxin-panel-body .learning-coach > * { max-width: 100%; }
+.xiaoxin-panel-body .learning-coach .coach-heading,
+.xiaoxin-panel-body .learning-coach .coach-start-controls,
+.xiaoxin-panel-body .learning-coach .coach-session { max-width: 100%; box-sizing: border-box; }
+.xiaoxin-panel-body .learning-coach .coach-heading h2 { font-size: 19px; line-height: 1.35; }
+.xiaoxin-panel-body .learning-coach .coach-heading p { font-size: 13px; }
+.xiaoxin-panel-body .learning-coach button { max-width: 100%; white-space: normal; }
+.xiaoxin-panel-body .learning-coach .coach-payload,
+.xiaoxin-panel-body .learning-coach .coach-references,
+.xiaoxin-panel-body .learning-coach table { max-width: 100%; overflow-x: auto; }
+
+/* 侧栏打开时把入口移到左下，既不与面板重叠，又保留可点击的关闭/还焦目标。 */
+body.xx-panel-sidebar-open .xiaoxin-trigger {
+  left: 16px !important;
+  right: auto !important;
+  bottom: 16px;
+  z-index: 2601;
+}
+
+/* 诊断卡片内的两列事实区在 360–400px 侧栏改单列，避免右列被裁切。 */
+.xiaoxin-panel-body .coach-facts,
+.xiaoxin-panel-body .coach-session .coach-facts,
+.xiaoxin-panel-body [class*="coach-"] {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+/* ── 抽屉与底部面板同样必须实底 ──────────────────────────────────
+   .xx-glass 是 76% 白 + blur(20px)：在移动端盖住课程目录/画布时，
+   下层文字会透出来，正文对比度不达标（01 §5）。移动形态一律实底。 */
+@media (max-width: 1059px) {
+  .xiaoxin-panel.is-drawer,
+  .xiaoxin-panel.is-sheet {
+    background: #F7FCFF !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: 0 -12px 40px rgba(16, 45, 64, .22);
+    /* 移动形态盖在课程目录/画布之上：必须高于工作台内所有浮层，否则下层文字透上来。 */
+    z-index: 2600;
+    isolation: isolate;
+  }
+  .xiaoxin-panel.is-drawer .xiaoxin-panel-head,
+  .xiaoxin-panel.is-sheet .xiaoxin-panel-head,
+  .xiaoxin-panel.is-drawer .xiaoxin-panel-tabs,
+  .xiaoxin-panel.is-sheet .xiaoxin-panel-tabs { background: #F7FCFF; }
+  .xiaoxin-panel.is-drawer .xiaoxin-panel-body,
+  .xiaoxin-panel.is-sheet .xiaoxin-panel-body { background: #fff; }
+  /* 底部面板打开时入口下移，避免压住面板底部操作区。 */
+  body.xx-panel-sidebar-open .xiaoxin-trigger { display: none; }
+}

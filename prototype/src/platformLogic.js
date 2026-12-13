@@ -2,6 +2,7 @@ import { encodeSignedInteger } from "./numberEncoding.js";
 import { HARDWARE_GAME_PROGRESS_ITEMS } from "./hardwareGame.js";
 import { isUnlocked, dependenciesOf } from "./challengeDependencies.js";
 import { WORKBENCH_CHALLENGES } from './workbenchChallenges.js';
+import { COURSE_LAB_CHALLENGES } from './courseLabChallenges.js';
 
 export const CHALLENGE_DEFINITIONS = [
   {
@@ -503,7 +504,17 @@ export function findPrerequisiteTitle(challengeId, progress = {}) {
   return CHALLENGES.find(challenge=>challenge.id===missing)?.title??null;
 }
 
+/**
+ * 讲义四项实验（运算器 / 存储器 / 数据通路 / 微程序）既不进入 CHALLENGES 的闯关序号，
+ * 也不进入 LEARNING_ITEMS（后者要求每个条目都有电路模型、缩略图与槽位布局）。
+ * 它们有独立的目录、独立的工作台，进度仍走同一份 progress 记录。
+ */
+export const COURSE_LABS = COURSE_LAB_CHALLENGES;
+
 export const LEARNING_ITEMS = [...CHALLENGES, ...HARDWARE_GAME_PROGRESS_ITEMS];
+
+/** 允许提交学习记录的条目：闯关 + 硬件 + 讲义四项实验（讲义实验没有电路模型，但同样计分存档）。 */
+export const SUBMITTABLE_ITEMS = [...LEARNING_ITEMS, ...COURSE_LAB_CHALLENGES];
 
 export function buildInitialProgress(challenges) {
   return challenges.reduce((progress, challenge, index) => {
@@ -522,6 +533,18 @@ export function buildInitialProgress(challenges) {
 export function buildInitialLearningProgress() {
   return {
     ...buildInitialProgress(CHALLENGES),
+    ...COURSE_LAB_CHALLENGES.reduce((progress, item) => {
+      // 讲义实验不受闯关解锁链限制，默认就可以进入和提交。
+      progress[item.id] = {
+        status: "in-progress",
+        attempts: 0,
+        errors: [],
+        completedAt: null,
+        bestScore: 0,
+        timeSpentMinutes: 0,
+      };
+      return progress;
+    }, {}),
     ...HARDWARE_GAME_PROGRESS_ITEMS.reduce((progress, item) => {
       progress[item.id] = {
         status: "in-progress",
