@@ -83,8 +83,6 @@
     "qa:3d-budget": "node scripts/verify-3d-budget.mjs",
     "preqa:build-budget": "npm run build -- --manifest",
     "qa:build-budget": "node scripts/verify-build-budget.mjs",
-    "preqa:3d-budget": "npm run build -- --manifest",
-    "qa:3d-budget": "node scripts/verify-3d-budget.mjs",
     "qa:performance": "node scripts/run-browser-qa.mjs scripts/verify-performance.mjs",
     "qa:ui": "node scripts/run-browser-qa.mjs scripts/verify-ui.mjs",
     "preqa:platform": "npm run build -- --manifest",

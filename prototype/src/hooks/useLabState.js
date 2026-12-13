@@ -15,10 +15,10 @@ import { simulateChallenge } from "../platformLogic.js";
 import { createHistory } from "../labHistory.js";
 import { courseLabOf } from "../labs/labCatalog.js";
 
-export function buildOverviewCompletionResult(estimatedMinutes) {
+export function buildOverviewCompletionResult(elapsedMinutes) {
   return {
     passed: true, completed: true, errors: [], score: 0, missing: [],
-    elapsedMinutes: estimatedMinutes,
+    elapsedMinutes,
     overviewCompletion: "guided-assembly",
   };
 }
