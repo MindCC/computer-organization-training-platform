@@ -68,7 +68,9 @@ export function createCourseLabReportService({ db }) {
     FROM class_members cm JOIN classes c ON c.id = cm.class_id
     WHERE cm.student_id = ? AND c.status = 'active' ORDER BY c.name, c.id`);
   const metadata = `id, lab_id AS labId, class_id AS classId, attempt_id AS attemptId, filename, size, score, passed,
-    (SELECT json_extract(result_json, '$.scoreDetails') FROM challenge_attempts WHERE id=course_lab_reports.attempt_id) AS scoreDetailsJson`;
+    COALESCE(score_details,
+      (SELECT json_extract(result_json, '$.scoreDetails') FROM challenge_attempts WHERE id=course_lab_reports.attempt_id)
+    ) AS scoreDetailsJson`;
   const byRequest = db.prepare(`SELECT ${metadata}, request_hash AS requestHash FROM course_lab_reports WHERE student_id=? AND request_id=?`);
   const saveProgressRow = db.prepare(`INSERT INTO course_lab_progress
     (class_id, student_id, lab_id, stage, wired, wire_total, filled, field_total)
@@ -204,9 +206,10 @@ export function createCourseLabReportService({ db }) {
       }, { inTransaction: true });
       const attempt = db.prepare("SELECT id FROM challenge_attempts WHERE student_id=? AND challenge_id=? ORDER BY id DESC LIMIT 1").get(studentId, labId);
       db.prepare(`INSERT INTO course_lab_reports
-        (student_id, class_id, lab_id, filename, size, score, passed, content, attempt_id, request_id, request_hash)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        (student_id, class_id, lab_id, filename, size, score, passed, content, attempt_id, request_id, request_hash, score_details)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
         studentId, selectedClass.id, labId, filename, docx.byteLength, grade.score, Number(grade.passed), docx, attempt.id, archiveRequestId, requestHash,
+        scoreDetails ? JSON.stringify(scoreDetails) : null,
       );
       return { report: dto(byRequest.get(studentId, archiveRequestId)), progress, duplicate: false };
     })();
@@ -216,7 +219,7 @@ export function createCourseLabReportService({ db }) {
     if (!ownsClass(classId)) throw notFound();
     const rows = db.prepare(`SELECT r.id, r.lab_id AS labId, r.filename, r.size, r.score, r.passed,
         r.attempt_id AS attemptId, r.created_at AS createdAt, r.student_id AS studentId, u.display_name AS studentName, u.username,
-        json_extract(a.result_json, '$.scoreDetails') AS scoreDetailsJson
+        COALESCE(r.score_details, json_extract(a.result_json, '$.scoreDetails')) AS scoreDetailsJson
       FROM course_lab_reports r JOIN users u ON u.id = r.student_id
       LEFT JOIN challenge_attempts a ON a.id = r.attempt_id
       WHERE r.class_id = ? OR (r.attempt_id IS NULL AND r.class_id IS NULL AND EXISTS

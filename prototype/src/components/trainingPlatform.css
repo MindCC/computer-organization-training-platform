@@ -34,3 +34,9 @@
 .training-course-lab strong{font-size:18px;font-weight:600}
 .training-course-lab-description{color:#4f646f;font-size:14px;line-height:1.65}
 .training-course-lab>svg{color:#16846e}
+
+/* ── 教师端：讲义实验页内的全班进度 ── */
+.training-course-lab-review { margin-top: 28px; display: grid; gap: 14px; }
+.training-course-lab-review-class { display: flex; align-items: center; gap: 10px; }
+.training-course-lab-review-class label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #48596b; }
+.training-course-lab-review-class select { padding: 6px 10px; border: 1px solid #cfdae4; border-radius: 8px; background: #fff; font-size: 13px; color: #25364a; }

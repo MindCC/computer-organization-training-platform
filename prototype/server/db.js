@@ -612,6 +612,8 @@ export function migrate(db) {
   ensureColumn(db, "course_lab_reports", "attempt_id", "INTEGER REFERENCES challenge_attempts(id) ON DELETE CASCADE");
   ensureColumn(db, "course_lab_reports", "request_id", "TEXT");
   ensureColumn(db, "course_lab_reports", "request_hash", "TEXT");
+  // 讲义报告自己保存分项明细，教师端不必再靠 challenge_attempts 反查
+  ensureColumn(db, "course_lab_reports", "score_details", "TEXT");
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_course_lab_report_request ON course_lab_reports(student_id, request_id) WHERE request_id IS NOT NULL");
   ensureColumn(db, "sessions", "ip_address", "TEXT");
   ensureColumn(db, "sessions", "user_agent", "TEXT");

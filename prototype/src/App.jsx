@@ -1180,7 +1180,7 @@ export function App() {
           {activeView === "records" && auth.user?.role !== 'teacher' ? <StudentRecords key={auth.user?.id} userId={auth.user?.id} summary={summary} progress={progress} activityLog={activityLog} changeView={changeView} selectChallenge={navigateToChallenge} openStudyTarget={openStudyTarget} /> : null}
           {activeView === "demos" ? <InteractiveDemos openDemo={openDemo} navigateToChallenge={navigateToChallenge} /> : null}
           {activeView === 'training' ? <TrainingPlatform routeGroups={routeGroups} navigateToChallenge={navigateToChallenge} onOpenHardware={() => changeView('hardware-game')} /> : null}
-          {activeView === 'course-labs' ? <CourseLabCatalogue onOpenLab={navigateToChallenge} /> : null}
+          {activeView === 'course-labs' ? <CourseLabCatalogue onOpenLab={navigateToChallenge} role={auth.user?.role} classId={selectedTeacherClassId} teacherClasses={teacherClasses} onClassChange={id=>{selectedTeacherClassIdRef.current=id;setSelectedTeacherClassId(id);refreshClassOverview(id);}} /> : null}
           {activeView === 'ai-assistant' && ['teacher', 'student'].includes(auth.user?.role) ? <AiAssistantPage key={auth.user.id} userId={auth.user.id} readOnly={auth.user.profile?.demoAccount===true||auth.user.profile?.readOnly===true} /> : null}
           {activeView === "demo" ? <DemoPage demoId={demoId} role={auth.user?.role} changeView={changeView} openStudyTarget={openStudyTarget} /> : null}
           {activeView === "mistakes" && auth.user?.role !== 'teacher' ? <MistakeBookPage key={auth.user?.id} navigateToChallenge={navigateToChallenge} changeView={changeView} openStudyTarget={openStudyTarget} studentName={auth.user?.displayName ?? ""} /> : null}
