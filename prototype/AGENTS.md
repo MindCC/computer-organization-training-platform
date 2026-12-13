@@ -144,6 +144,14 @@
 
 Run the local server yourself and verify previews with standalone Playwright by default. Minimize the in-app browser because this project is known to trigger memory pressure. Do not give the user server-start instructions when you can run it.
 
+- 讲义实验的「跟着做」要让第一次操作画布的学生能逐条照做。写出开关名称和 0／1 值、按钮点击顺序、核对位置和读数。需要重复的存储器写入按地址分步，每页直接给出本地址的完整操作。
+- 四个讲义实验的进度与报告由服务端归入学生唯一的有效班级。实验页隐藏小芯助教入口与答疑面板。
+- 数据通路和 CPU 的 Start 保留在节拍发生器上。按钮有按压反馈，并在器件内显示实际记录的周期、微地址变化或未记录提示。
+- 6116 先示例后独立，使用同一套接线。自动分为接线 10、讲义三组实测 60、独立题 30。清空示例线后自行接齐可恢复接线分，并在最终电路重新实测。分项写入 Word 报告和教师看板，可见活动用时只供教师参考。
+- 四个讲义实验适用接线 10、讲义 60、独立题 30。数据通路在题目预接线基础上补齐控制线可得接线分。运算器讲义 60 中，实测占 30，33 格灯态正确率占 30。独立题只使用开始后的画布证据，实测填写和故障判断单独计分。用时保存在报告分项，避免重交时重复计入全局学情。
+- 四个讲义实验提交后由服务器填充原 Word 模板并存档为 .docx，文件名用「学号-姓名-实验序号-实验名称」。保留已归档 PDF 的下载。独立练习只使用可自动评分的画布操作、客观读数和故障判断。
+- 讲义实验的接线向导每次定位一根未接通的线，在原画布标出两端。学生点击实际引脚或拖接才产生导线，示意线只用于定位。替换接线或清除实测使用页内确认框，适配全屏和内嵌浏览器。
+
 Before making substantial visual changes, use the Product Design plugin's `get-context` skill when the visual source is unclear or no longer matches the current goal. When the user gives durable prototype-specific design feedback, preferences, or decisions, record them in `AGENTS.md`.
 
 When implementing from a selected generated mock, treat that image as the source of truth for layout, component anatomy, density, spacing, color, typography, visible content, and hierarchy.

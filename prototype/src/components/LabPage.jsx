@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowsIn, ArrowsOut, ArrowLeft, Flame, Play, SealCheck, Sparkle, Target, WarningCircle } from "@phosphor-icons/react";
 import { CHALLENGES, challengeOrderOf } from "../platformLogic.js";
@@ -124,7 +124,7 @@ export function LabPage({
     return wrapClassroom(
       <div className="lab-studio lab-course-lab">
         <div className="lab-experiment-context" aria-label="当前实验">
-          <button className="lab-context-back" onClick={() => l.exitCourseLab()} type="button"><ArrowLeft size={16} />返回课程路线</button>
+          <button className="lab-context-back" onClick={() => changeView('course-labs')} type="button"><ArrowLeft size={16} />返回讲义实验</button>
           <div className="lab-studio-current">
             <span>讲义实验 · {courseLab.reportTitle}</span>
             <strong>{courseLab.title}</strong>

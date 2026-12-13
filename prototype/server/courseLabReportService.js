@@ -1,24 +1,18 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { getStudentProgress, recordStudentAttempt } from "./db.js";
-import { CPU_REPORT_EXPLANATIONS, CPU_REPORT_ROWS, replayCourseLab } from "../src/labs/courseLabReplay.js";
+import { CPU_REPORT_ROWS, replayCourseLab } from "../src/labs/courseLabReplay.js";
 import { buildLabSnapshot, reportFileName } from "../src/labs/labReport.js";
 import { escapeXml } from "../src/shared/docxBuilder.js";
 import { courseLabOf } from "../src/labs/labCatalog.js";
 import { bitString, hex8 } from "../src/labs/chips.js";
-import { applyCourseCanvasAction, CANVAS_ACTION_LIMIT, courseCanvasMeasurements, courseCanvasProgress, replayCourseCanvas } from "../src/labs/freeform/courseCanvas.js";
+import { courseCanvasMeasurements, courseCanvasProgress, replayCourseCanvas } from "../src/labs/freeform/courseCanvas.js";
 import { ALU_REPORT_KEYS, courseWorksheet, mismatchedWorksheetCells } from "../src/labs/freeform/courseWorksheet.js";
+import { COURSE_CANVAS_PRACTICE, gradeCourseCanvas } from "../src/labs/freeform/courseCanvasPractice.js";
 import { fillCourseLabTemplate } from "./courseLabTemplate.js";
 
 const error = (status, message) => Object.assign(new Error(message), { status });
 const notFound = () => error(404, "报告不存在");
-
-function answerText(value) {
-  if (typeof value !== "string" || !value.trim() || value.length > 3000) {
-    throw error(400, "请填写报告中的所有说明，每项不超过 3000 字。");
-  }
-  return value.trim();
-}
 
 async function circuitDiagram(lab, snapshot) {
   const width = 1100;
@@ -70,36 +64,14 @@ async function memoryEvidenceDiagram(snapshot) {
 }
 
 export function createCourseLabReportService({ db }) {
-  // 只复用服务端已验证的操作前缀。换实验、回退、改接或缓存淘汰时从头重放。
-  const recentRuns = new Map();
-  function verifiedRun(studentId, labId, actions) {
-    const previous = recentRuns.get(studentId);
-    const reusable = previous && previous.labId === labId && Array.isArray(actions)
-      && actions.length <= CANVAS_ACTION_LIMIT && previous.actions.length <= actions.length
-      && JSON.stringify(actions.slice(0, previous.actions.length)) === JSON.stringify(previous.actions);
-    const run = reusable
-      ? actions.slice(previous.actions.length).reduce(applyCourseCanvasAction, previous)
-      : replayCourseCanvas(labId, actions);
-    recentRuns.delete(studentId);
-    if (run.actions.length) recentRuns.set(studentId, run);
-    if (recentRuns.size > 160) recentRuns.delete(recentRuns.keys().next().value);
-    return run;
-  }
   const classesFor = db.prepare(`SELECT c.id, c.name
     FROM class_members cm JOIN classes c ON c.id = cm.class_id
     WHERE cm.student_id = ? AND c.status = 'active' ORDER BY c.name, c.id`);
-  const metadata = "id, lab_id AS labId, class_id AS classId, attempt_id AS attemptId, filename, size, score, passed";
+  const metadata = `id, lab_id AS labId, class_id AS classId, attempt_id AS attemptId, filename, size, score, passed,
+    COALESCE(score_details,
+      (SELECT json_extract(result_json, '$.scoreDetails') FROM challenge_attempts WHERE id=course_lab_reports.attempt_id)
+    ) AS scoreDetailsJson`;
   const byRequest = db.prepare(`SELECT ${metadata}, request_hash AS requestHash FROM course_lab_reports WHERE student_id=? AND request_id=?`);
-  const rendering = new Map();
-  // 旧版 PDF 草稿再次提交时生成 Word，保留原存档。
-  const archiveId = submissionId => `docx-v1:${submissionId}`;
-  function submissionStatus(studentId, submissionId) {
-    const id = archiveId(submissionId);
-    const row = byRequest.get(studentId, id);
-    if (row) return { report: dto(row), progress: getStudentProgress(db, studentId), duplicate: false };
-    if (rendering.has(`${studentId}:${id}`)) return { pending: true };
-    throw error(404, "报告未生成，请保留当前草稿并重新提交。");
-  }
   const saveProgressRow = db.prepare(`INSERT INTO course_lab_progress
     (class_id, student_id, lab_id, stage, wired, wire_total, filled, field_total)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -108,29 +80,51 @@ export function createCourseLabReportService({ db }) {
       filled=excluded.filled, field_total=excluded.field_total
     WHERE stage<>excluded.stage OR wired<>excluded.wired OR filled<>excluded.filled
       OR wire_total<>excluded.wire_total OR field_total<>excluded.field_total`);
-  const dto = row => {
-    const { requestHash, ...report } = row;
-    return { ...report, passed: Boolean(report.passed), downloadUrl: `/api/course-lab-reports/${report.id}/file` };
+  const reportFields = row => {
+    const { requestHash, scoreDetailsJson, ...report } = row;
+    return { ...report, passed: Boolean(report.passed), ...(scoreDetailsJson ? { scoreDetails: JSON.parse(scoreDetailsJson) } : {}) };
   };
+  const dto = row => ({ ...reportFields(row), downloadUrl: `/api/course-lab-reports/${row.id}/file` });
+
+  function requireSubmissionClass(classes, classId) {
+    if (!classes.length) throw error(400, "请联系老师将账号加入授课班级。");
+    if (classes.length > 1) throw error(409, "请联系老师确认唯一的授课班级。");
+    if (classId != null && classId !== classes[0].id) throw notFound();
+    return classes[0];
+  }
 
   function getStudentContext(studentId, labId) {
     const user = db.prepare("SELECT username, display_name AS displayName FROM users WHERE id=? AND role='student'").get(studentId);
     if (!user) throw notFound();
     const latest = db.prepare(`SELECT ${metadata} FROM course_lab_reports
       WHERE student_id=? AND lab_id=? AND attempt_id IS NOT NULL ORDER BY id DESC LIMIT 1`).get(studentId, labId);
-    return { ...user, studentNo: user.username, classes: classesFor.all(studentId), report: latest ? dto(latest) : null };
+    const classes = classesFor.all(studentId);
+    return { ...user, studentNo: user.username, classes, submissionClass: classes.length === 1 ? classes[0] : null, report: latest ? dto(latest) : null };
   }
 
-  async function submitReport({ studentId, labId, classId, submissionId, actions, answers: input, surface, boardImage }) {
+  async function submitReport({ studentId, labId, classId, submissionId, actions, answers: input, surface, boardImage, activeMs }) {
     if (!/^[\w-]{8,80}$/.test(typeof submissionId === "string" ? submissionId : "")) {
       throw error(400, "缺少有效的提交编号。");
     }
-    const archiveRequestId = archiveId(submissionId);
-    const canvas = surface === "canvas" ? verifiedRun(studentId, labId, actions) : null;
+    const archiveRequestId = `word-v1:${submissionId}`;
+    const canvas = surface === "canvas" ? replayCourseCanvas(labId, actions) : null;
     const { lab, state, history, actions: normalizedActions } = canvas ? {
       lab: courseLabOf(labId), state: courseCanvasMeasurements(canvas), history: canvas.history, actions: canvas.actions,
     } : replayCourseLab(labId, actions);
-    const answers = { principle: answerText(input?.principle), summary: answerText(input?.summary) };
+    const answers = {};
+    const practiceKey = labId === "dsvlab-memory" ? "memoryPractice" : "independentPractice";
+    if (canvas && input?.[practiceKey] != null) {
+      const task = COURSE_CANVAS_PRACTICE[labId];
+      const { bits, hintLevel, diagnosis = "" } = input[practiceKey];
+      if (!canvas.practiceStart || typeof bits !== "string" || bits.length > task.digits ||
+          !(task.octal ? /^[0-7]*$/ : /^[01]*$/).test(bits) ||
+          !Number.isInteger(hintLevel) ||
+          hintLevel < 0 || hintLevel > task.hints.length ||
+          (diagnosis !== "" && !task.options.some(([id]) => id === diagnosis))) {
+        throw error(400, "独立题记录无效，请刷新后重试。");
+      }
+      answers[practiceKey] = { bits, hintLevel, diagnosis };
+    }
     if (canvas && labId === "dsvlab-alu") {
       answers.tableEntries = Object.fromEntries(ALU_REPORT_KEYS.map(key => {
         const value = input?.tableEntries?.[key];
@@ -139,35 +133,29 @@ export function createCourseLabReportService({ db }) {
       }));
     }
     if (labId === "dsvlab-cpu") {
-      answers.prediction = answerText(input?.prediction);
-      if (canvas) {
-        for (const field of Object.keys(CPU_REPORT_EXPLANATIONS)) answers[field] = answerText(input?.[field]);
-      }
       answers.microWords = Object.fromEntries(CPU_REPORT_ROWS.map(address => {
         const bits = input?.microWords?.[address];
         if (typeof bits !== "string" || !/^[01]{24}$/.test(bits)) throw error(400, `请填写微地址 ${address} 的 24 位控制字。`);
         return [address, bits];
       }));
     }
-    const requestHash = createHash("sha256").update(JSON.stringify([labId, classId ?? null, normalizedActions, answers, ...(canvas ? ["canvas"] : [])])).digest("hex");
+    const hashForClass = id => createHash("sha256")
+      .update(JSON.stringify([labId, id, normalizedActions, answers, ...(canvas ? ["canvas"] : [])])).digest("hex");
     function existingResult() {
       const row = byRequest.get(studentId, archiveRequestId);
       if (!row) return null;
-      if (row.requestHash !== requestHash) throw error(409, "该提交编号已存档，请刷新后重新提交修改。");
+      // Older reports could store the class supplied by the client or null.
+      if ((classId != null && classId !== row.classId) ||
+        (row.requestHash !== hashForClass(row.classId) && row.requestHash !== hashForClass(null))) {
+        throw error(409, "该提交编号已存档，请刷新后重新提交修改。");
+      }
       return { report: dto(row), progress: getStudentProgress(db, studentId), duplicate: true };
     }
     const existing = existingResult();
     if (existing) return existing;
-    const jobKey = `${studentId}:${archiveRequestId}`;
-    const active = rendering.get(jobKey);
-    if (active) {
-      if (active.requestHash !== requestHash) throw error(409, "同一提交编号正在生成另一份报告。");
-      await active.promise;
-      return existingResult();
-    }
     const context = getStudentContext(studentId, labId);
-    const selectedClass = context.classes.find(item => item.id === classId) ?? (classId == null && context.classes.length === 1 ? context.classes[0] : null);
-    if (!selectedClass) throw error(400, context.classes.length ? "请选择本次提交所属的班级。" : "请先加入一个授课班级。");
+    const selectedClass = requireSubmissionClass(context.classes, classId);
+    const requestHash = hashForClass(selectedClass.id);
     const verified = canvas && courseCanvasProgress(canvas);
     if (verified && !verified.passed) throw error(422, verified.errors.join(" "));
     if (canvas && ["dsvlab-memory", "dsvlab-datapath"].includes(labId)) {
@@ -180,57 +168,60 @@ export function createCourseLabReportService({ db }) {
     }
     const grade = canvas ? { passed: true, score: 100, structure: { errors: [] } } : lab.result(state);
     if (!grade.passed) throw error(422, grade.structure.errors.map(item => item.message).join(" "));
-    if (answers.tableEntries) {
-      const key = Object.fromEntries(Object.entries(state.readings).map(([modeAndSelect, row]) => [`alu-${modeAndSelect}`, bitString(row.f)]));
-      key["alu-subtraction"] = bitString(state.subtraction);
-      const correct = ALU_REPORT_KEYS.filter(cell => key[cell] === answers.tableEntries[cell]).length;
-      grade.score = Math.round(correct * 100 / ALU_REPORT_KEYS.length);
+    const scoreDetails = canvas ? {
+      ...gradeCourseCanvas(canvas, verified, answers),
+      activeMs: Number.isInteger(activeMs) && activeMs >= 0 && activeMs <= 86400000 ? activeMs : null,
+    } : null;
+    if (scoreDetails) {
+      grade.score = scoreDetails.total;
       grade.passed = grade.score >= 60;
-      if (!grade.passed) grade.structure.errors.push({ message: `灯态填写正确 ${correct}/${ALU_REPORT_KEYS.length} 格。` });
+      if (!grade.passed && scoreDetails.table) {
+        grade.structure.errors.push({ message: `灯态填写正确 ${scoreDetails.table.correct}/${scoreDetails.table.total} 格。` });
+      }
     }
     const student = { displayName: context.displayName, studentNo: context.studentNo, className: selectedClass.name };
     const snapshot = buildLabSnapshot(lab, state, { student, history });
-    const promise = archive();
-    rendering.set(jobKey, { promise, requestHash });
-    try {
-      return await promise;
-    } finally {
-      rendering.delete(jobKey);
-    }
+    const [diagram, memoryEvidence] = await Promise.all([
+      canvas ? decodeBoardImage(boardImage) : circuitDiagram(lab, snapshot),
+      ["dsvlab-memory", "dsvlab-datapath"].includes(labId) ? memoryEvidenceDiagram(snapshot) : null,
+    ]);
+    const documentSnapshot = { ...snapshot, score: grade.score, scoreDetails };
+    const filename = reportFileName(documentSnapshot);
+    const docx = await fillCourseLabTemplate(documentSnapshot, answers, { diagram, memoryEvidence });
 
-    async function archive() {
-      const [diagram, memoryEvidence] = await Promise.all([
-        canvas ? decodeBoardImage(boardImage) : circuitDiagram(lab, snapshot),
-        ["dsvlab-memory", "dsvlab-datapath"].includes(labId) ? memoryEvidenceDiagram(snapshot) : null,
-      ]);
-      const documentSnapshot = { ...snapshot, score: grade.score };
-      const filename = reportFileName(documentSnapshot);
-      const docx = await fillCourseLabTemplate(documentSnapshot, answers, { diagram, memoryEvidence });
-
-      return db.transaction(() => {
-        const repeated = existingResult();
-        if (repeated) return repeated;
-        if (!classesFor.all(studentId).some(item => item.id === selectedClass.id)) throw error(409, "班级归属已变化，请刷新后提交。");
-        const progress = recordStudentAttempt(db, studentId, labId, {
-          passed: grade.passed, score: grade.score, errors: grade.structure.errors,
-          elapsedMinutes: 0, mode: "course-lab", snapshot, answers, classId: selectedClass.id,
-        }, { inTransaction: true });
-        const attempt = db.prepare("SELECT id FROM challenge_attempts WHERE student_id=? AND challenge_id=? ORDER BY id DESC LIMIT 1").get(studentId, labId);
-        db.prepare(`INSERT INTO course_lab_reports
-          (student_id, class_id, lab_id, filename, size, score, passed, content, attempt_id, request_id, request_hash)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-          studentId, selectedClass.id, labId, filename, docx.byteLength, grade.score, Number(grade.passed), docx, attempt.id, archiveRequestId, requestHash,
-        );
-        return { report: dto(byRequest.get(studentId, archiveRequestId)), progress, duplicate: false };
-      })();
-    }
+    return db.transaction(() => {
+      const repeated = existingResult();
+      if (repeated) return repeated;
+      const currentClasses = classesFor.all(studentId);
+      if (currentClasses.length !== 1 || currentClasses[0].id !== selectedClass.id) {
+        throw error(409, "班级归属已变化，请刷新后提交。");
+      }
+      const progress = recordStudentAttempt(db, studentId, labId, {
+        passed: grade.passed, score: grade.score, errors: grade.structure.errors,
+        // This is the cumulative activity time for a draft. Keep it in the report
+        // instead of adding it again to learning progress on every resubmission.
+        elapsedMinutes: 0,
+        mode: "course-lab", snapshot, answers, classId: selectedClass.id,
+        ...(scoreDetails ? { scoreDetails } : {}),
+      }, { inTransaction: true });
+      const attempt = db.prepare("SELECT id FROM challenge_attempts WHERE student_id=? AND challenge_id=? ORDER BY id DESC LIMIT 1").get(studentId, labId);
+      db.prepare(`INSERT INTO course_lab_reports
+        (student_id, class_id, lab_id, filename, size, score, passed, content, attempt_id, request_id, request_hash, score_details)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        studentId, selectedClass.id, labId, filename, docx.byteLength, grade.score, Number(grade.passed), docx, attempt.id, archiveRequestId, requestHash,
+        scoreDetails ? JSON.stringify(scoreDetails) : null,
+      );
+      return { report: dto(byRequest.get(studentId, archiveRequestId)), progress, duplicate: false };
+    })();
   }
 
   function listReports({ classId, ownsClass }) {
     if (!ownsClass(classId)) throw notFound();
     const rows = db.prepare(`SELECT r.id, r.lab_id AS labId, r.filename, r.size, r.score, r.passed,
-        r.attempt_id AS attemptId, r.created_at AS createdAt, r.student_id AS studentId, u.display_name AS studentName, u.username
+        r.attempt_id AS attemptId, r.created_at AS createdAt, r.student_id AS studentId, u.display_name AS studentName, u.username,
+        COALESCE(r.score_details, json_extract(a.result_json, '$.scoreDetails')) AS scoreDetailsJson
       FROM course_lab_reports r JOIN users u ON u.id = r.student_id
+      LEFT JOIN challenge_attempts a ON a.id = r.attempt_id
       WHERE r.class_id = ? OR (r.attempt_id IS NULL AND r.class_id IS NULL AND EXISTS
         (SELECT 1 FROM class_members cm WHERE cm.student_id=r.student_id AND cm.class_id=?))
       ORDER BY r.id DESC`).all(classId, classId);
@@ -240,29 +231,28 @@ export function createCourseLabReportService({ db }) {
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    }).map(row => ({ ...row, passed: Boolean(row.passed) }));
+    }).map(reportFields);
   }
 
   function saveProgress({ studentId, labId, classId, actions, completedFields, surface }) {
-    if (!classesFor.all(studentId).some(item => item.id === classId)) throw notFound();
-    let fieldTotal = 2;
-    if (labId === "dsvlab-cpu") fieldTotal += 1 + CPU_REPORT_ROWS.length + (surface === "canvas" ? Object.keys(CPU_REPORT_EXPLANATIONS).length : 0);
-    if (surface === "canvas" && labId === "dsvlab-alu") fieldTotal += ALU_REPORT_KEYS.length;
+    const { id: assignedClassId } = requireSubmissionClass(classesFor.all(studentId), classId);
+    const fieldTotal = labId === "dsvlab-cpu" ? CPU_REPORT_ROWS.length + Number(surface !== "canvas") :
+      labId === "dsvlab-alu" && surface === "canvas" ? ALU_REPORT_KEYS.length : 1;
     if (!Array.isArray(completedFields) || completedFields.length !== fieldTotal
       || completedFields.some(field => typeof field !== "boolean")) throw error(400, "报告填写进度无效。");
-    const progress = surface === "canvas" ? courseCanvasProgress(verifiedRun(studentId, labId, actions)) : null;
+    const progress = surface === "canvas" ? courseCanvasProgress(replayCourseCanvas(labId, actions)) : null;
     const previous = progress ? null : replayCourseLab(labId, actions);
     const wired = progress?.connected ?? previous.state.wired.length;
     const wireTotal = progress?.total ?? previous.lab.wires.length;
     const filled = completedFields.filter(Boolean).length;
     if (!actions.length && !filled) {
-      db.prepare("DELETE FROM course_lab_progress WHERE class_id=? AND student_id=? AND lab_id=?").run(classId, studentId, labId);
+      db.prepare("DELETE FROM course_lab_progress WHERE class_id=? AND student_id=? AND lab_id=?").run(assignedClassId, studentId, labId);
       return;
     }
     const passed = progress?.passed ?? previous.lab.result(previous.state).passed;
     const stage = passed ? (filled === fieldTotal ? "ready" : "writing")
       : wired < wireTotal ? "wiring" : "experiment";
-    saveProgressRow.run(classId, studentId, labId, stage, wired, wireTotal, filled, fieldTotal);
+    saveProgressRow.run(assignedClassId, studentId, labId, stage, wired, wireTotal, filled, fieldTotal);
   }
 
   function classReportOverview({ classId, ownsClass }) {
@@ -290,5 +280,5 @@ export function createCourseLabReportService({ db }) {
     return { filename: row.filename, content: row.content };
   }
 
-  return { getStudentContext, submitReport, submissionStatus, listReports, saveProgress, classReportOverview, readReport };
+  return { getStudentContext, submitReport, listReports, saveProgress, classReportOverview, readReport };
 }

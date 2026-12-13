@@ -1,0 +1,203 @@
+﻿Teacher created: teacher
+Initial password: ChangeMe123!
+Database: C:\Users\SHAOLI~1\AppData\Local\Temp\zcyl-browser-qa-WRS8Ca\classroom.sqlite
+Demo classroom ready: {"classesCreated":2,"studentsCreated":40,"attemptsCreated":162}
+
+  VITE v6.4.2  ready in 854 ms
+
+  ➜  Local:   http://127.0.0.1:3654/
+Classroom server listening on http://0.0.0.0:3653
+node : The system cannot find the path specified.
+所在位置 行:1 字符: 170
++ ... \prototype; node scripts/run-browser-qa.mjs scripts/verify-course-lab ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (The system cann...path specified.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[INFO] 2026-12-13T10:19:07.006Z GET /api/health 200 112ms user=-
+[demo] 只读演示教师就绪：demo-teacher · 演示学生 demo2026001
+[WARN] 2026-12-13T10:19:45.080Z GET /api/auth/me 401 10ms user=-
+[WARN] 2026-12-13T10:19:45.108Z GET /api/auth/me 401 4ms user=-
+[INFO] 2026-12-13T10:19:50.948Z POST /api/auth/login 200 101ms user=-
+[INFO] 2026-12-13T10:19:53.713Z GET /api/student/progress 200 6ms user=demo2026001
+[INFO] 2026-12-13T10:19:53.716Z GET /api/student/knowledge/documents 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:19:53.719Z GET /api/student/projects 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:19:53.725Z GET /api/student/classroom/current 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:19:54.904Z GET /api/student/study-recommendations 200 12ms user=demo2026001
+[INFO] 2026-12-13T10:19:55.001Z GET /api/student/study-recommendations 200 7ms user=demo2026001
+[INFO] 2026-12-13T10:19:55.719Z GET /api/student/study-engagement 200 5ms user=demo2026001
+[INFO] 2026-12-13T10:19:55.728Z POST /api/student/study-engagement/visit 200 5ms user=demo2026001
+[INFO] 2026-12-13T10:19:55.731Z GET /api/student/study-recommendations/spark 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:19:55.734Z POST /api/student/study-engagement/visit 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:19:55.765Z GET /api/student/study-engagement 200 5ms user=demo2026001
+[INFO] 2026-12-13T10:19:55.770Z GET /api/student/study-recommendations/spark 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:19:55.786Z GET /api/student/study-engagement 200 3ms user=demo2026001
+[INFO] 2026-12-13T10:19:55.877Z GET /api/student/study-engagement 200 4ms user=demo2026001
+[INFO] 2026-12-13T10:19:57.570Z GET /api/student/course-lab-reports/context 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:19:57.575Z GET /api/student/course-lab-reports/context 200 1ms user=demo2026001
+[INFO] 2026-12-13T10:19:58.661Z PUT /api/student/course-lab-reports/progress 204 10ms user=demo2026001
+[WARN] 2026-12-13T10:20:00.436Z GET /api/auth/me 401 1ms user=-
+[WARN] 2026-12-13T10:20:00.440Z GET /api/auth/me 401 1ms user=-
+[INFO] 2026-12-13T10:20:01.635Z POST /api/auth/login 200 62ms user=-
+[INFO] 2026-12-13T10:20:01.651Z GET /api/teacher/progress 200 1ms user=teacher
+[INFO] 2026-12-13T10:20:01.657Z GET /api/teacher/classes 200 5ms user=teacher
+[INFO] 2026-12-13T10:20:01.703Z GET /api/teacher/classes/2/overview 200 33ms user=teacher
+[INFO] 2026-12-13T10:20:01.710Z GET /api/teacher/classes/2/sessions/current 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.088Z GET /api/teacher/task-library 200 3ms user=teacher
+[INFO] 2026-12-13T10:20:03.096Z GET /api/teacher/classes/2/learning-measurement 200 7ms user=teacher
+[INFO] 2026-12-13T10:20:03.106Z GET /api/teacher/classes/2/course-lab-reports 200 7ms user=teacher
+[INFO] 2026-12-13T10:20:03.110Z GET /api/teacher/classes/2/course-drafts 200 1ms user=teacher
+[INFO] 2026-12-13T10:20:03.119Z GET /api/teacher/classes/2/project-summary 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.122Z GET /api/teacher/classes/2/lab-runs 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.125Z GET /api/teacher/classes/2/course-labs 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.132Z GET /api/teacher/classes/2/learning-review/ai-conversations 200 7ms user=teacher
+[INFO] 2026-12-13T10:20:03.137Z GET /api/teacher/task-library 304 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.142Z GET /api/teacher/classes/2/learning-measurement 200 4ms user=teacher
+[INFO] 2026-12-13T10:20:03.150Z GET /api/teacher/classes/2/course-lab-reports 200 6ms user=teacher
+[INFO] 2026-12-13T10:20:03.155Z GET /api/teacher/classes/2/course-drafts 304 3ms user=teacher
+[INFO] 2026-12-13T10:20:03.158Z GET /api/teacher/classes/2/project-summary 304 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.165Z GET /api/teacher/classes/2/lab-runs 304 3ms user=teacher
+[INFO] 2026-12-13T10:20:03.168Z GET /api/teacher/classes/2/course-labs 304 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.172Z GET /api/teacher/classes/2/learning-review/ai-conversations 200 3ms user=teacher
+[INFO] 2026-12-13T10:20:03.529Z GET /api/teacher/classes/1/overview 200 30ms user=teacher
+[INFO] 2026-12-13T10:20:03.599Z GET /api/teacher/classes/1/learning-measurement 200 3ms user=teacher
+[INFO] 2026-12-13T10:20:03.604Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.611Z GET /api/teacher/classes/1/project-summary 200 4ms user=teacher
+[INFO] 2026-12-13T10:20:03.624Z GET /api/teacher/classes/1/course-drafts 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.628Z GET /api/teacher/classes/1/lab-runs 200 3ms user=teacher
+[INFO] 2026-12-13T10:20:03.631Z GET /api/teacher/classes/1/course-labs 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.636Z GET /api/teacher/classes/1/learning-review/ai-conversations 200 3ms user=teacher
+[INFO] 2026-12-13T10:20:03.638Z GET /api/teacher/classes/1/sessions/current 200 1ms user=teacher
+[INFO] 2026-12-13T10:20:03.646Z GET /api/teacher/classes/1/learning-measurement 200 7ms user=teacher
+[INFO] 2026-12-13T10:20:03.661Z GET /api/teacher/classes/1/project-summary 304 3ms user=teacher
+[INFO] 2026-12-13T10:20:03.665Z GET /api/teacher/classes/1/course-drafts 304 2ms user=teacher
+[INFO] 2026-12-13T10:20:03.668Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:20:03.670Z GET /api/teacher/classes/1/lab-runs 304 1ms user=teacher
+[INFO] 2026-12-13T10:20:03.672Z GET /api/teacher/classes/1/course-labs 304 2ms user=teacher
+[INFO] 2026-12-13T10:20:06.826Z GET /api/student/classroom/current 304 3ms user=demo2026001
+[INFO] 2026-12-13T10:20:07.439Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:07.633Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:20:07.971Z PUT /api/student/course-lab-reports/progress 204 10ms user=demo2026001
+[INFO] 2026-12-13T10:20:07.976Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:13.616Z GET /api/teacher/classes/1/course-lab-reports 200 3ms user=teacher
+[INFO] 2026-12-13T10:20:13.628Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:13.730Z PUT /api/student/course-lab-reports/progress 204 45ms user=demo2026001
+[INFO] 2026-12-13T10:20:21.668Z GET /api/student/classroom/current 304 2ms user=demo2026001
+[INFO] 2026-12-13T10:20:23.615Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:23.626Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:33.081Z PUT /api/student/course-lab-reports/progress 204 111ms user=demo2026001
+[INFO] 2026-12-13T10:20:33.620Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:20:33.627Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:20:36.757Z GET /api/student/classroom/current 304 2ms user=demo2026001
+[INFO] 2026-12-13T10:20:37.444Z PUT /api/student/course-lab-reports/progress 204 131ms user=demo2026001
+[INFO] 2026-12-13T10:20:37.495Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:20:42.081Z POST /api/student/course-lab-reports 201 880ms user=demo2026001
+[INFO] 2026-12-13T10:20:42.119Z GET /api/course-lab-reports/1/file 200 7ms user=demo2026001
+ALU：元件画布操作、报告提交与表格检查通过。
+[INFO] 2026-12-13T10:20:43.628Z GET /api/teacher/classes/1/course-lab-reports 200 5ms user=teacher
+[INFO] 2026-12-13T10:20:43.637Z GET /api/student/study-engagement 200 5ms user=demo2026001
+[INFO] 2026-12-13T10:20:43.650Z POST /api/student/study-engagement/visit 200 5ms user=demo2026001
+[INFO] 2026-12-13T10:20:43.653Z GET /api/student/study-recommendations/spark 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:20:43.658Z GET /api/teacher/classes/1/course-lab-reports 200 4ms user=teacher
+[INFO] 2026-12-13T10:20:43.674Z POST /api/student/study-engagement/visit 200 5ms user=demo2026001
+[INFO] 2026-12-13T10:20:43.686Z GET /api/student/study-engagement 200 10ms user=demo2026001
+[INFO] 2026-12-13T10:20:43.691Z GET /api/student/study-recommendations/spark 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:20:43.701Z GET /api/student/study-engagement 200 6ms user=demo2026001
+[INFO] 2026-12-13T10:20:43.714Z GET /api/student/study-engagement 200 6ms user=demo2026001
+[INFO] 2026-12-13T10:20:43.845Z GET /api/student/course-lab-reports/context 200 1ms user=demo2026001
+[INFO] 2026-12-13T10:20:43.854Z GET /api/student/course-lab-reports/context 200 1ms user=demo2026001
+[INFO] 2026-12-13T10:20:45.994Z PUT /api/student/course-lab-reports/progress 204 2ms user=demo2026001
+[INFO] 2026-12-13T10:20:48.136Z GET /api/teacher/classes/1/overview 200 26ms user=teacher
+[INFO] 2026-12-13T10:20:48.403Z PUT /api/student/course-lab-reports/progress 204 4ms user=demo2026001
+[INFO] 2026-12-13T10:20:48.623Z GET /api/teacher/classes/1/learning-measurement 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:50.745Z PUT /api/student/course-lab-reports/progress 204 4ms user=demo2026001
+[INFO] 2026-12-13T10:20:51.666Z GET /api/student/classroom/current 304 2ms user=demo2026001
+[INFO] 2026-12-13T10:20:52.641Z PUT /api/student/course-lab-reports/progress 204 12ms user=demo2026001
+[INFO] 2026-12-13T10:20:53.613Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:20:53.624Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:20:54.172Z PUT /api/student/course-lab-reports/progress 204 17ms user=demo2026001
+[INFO] 2026-12-13T10:21:01.793Z PUT /api/student/course-lab-reports/progress 204 53ms user=demo2026001
+[INFO] 2026-12-13T10:21:03.166Z PUT /api/student/course-lab-reports/progress 204 41ms user=demo2026001
+[INFO] 2026-12-13T10:21:03.623Z GET /api/teacher/classes/1/course-lab-reports 200 3ms user=teacher
+[INFO] 2026-12-13T10:21:03.633Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:21:06.661Z GET /api/student/classroom/current 304 1ms user=demo2026001
+[INFO] 2026-12-13T10:21:07.113Z PUT /api/student/course-lab-reports/progress 204 55ms user=demo2026001
+[INFO] 2026-12-13T10:21:13.619Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:21:13.630Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:21:15.624Z PUT /api/student/course-lab-reports/progress 204 136ms user=demo2026001
+[INFO] 2026-12-13T10:21:16.244Z POST /api/student/course-lab-reports 201 615ms user=demo2026001
+[INFO] 2026-12-13T10:21:16.258Z GET /api/course-lab-reports/2/file 200 4ms user=demo2026001
+6116：元件画布操作、报告提交与表格检查通过。
+[INFO] 2026-12-13T10:21:17.349Z GET /api/student/study-engagement 200 3ms user=demo2026001
+[INFO] 2026-12-13T10:21:17.354Z POST /api/student/study-engagement/visit 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:21:17.358Z GET /api/student/study-recommendations/spark 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:21:17.363Z POST /api/student/study-engagement/visit 200 3ms user=demo2026001
+[INFO] 2026-12-13T10:21:17.384Z GET /api/student/study-engagement 200 5ms user=demo2026001
+[INFO] 2026-12-13T10:21:17.389Z GET /api/student/study-recommendations/spark 200 3ms user=demo2026001
+[INFO] 2026-12-13T10:21:17.401Z GET /api/student/study-engagement 200 3ms user=demo2026001
+[INFO] 2026-12-13T10:21:17.415Z GET /api/student/study-engagement 200 4ms user=demo2026001
+[INFO] 2026-12-13T10:21:17.585Z GET /api/student/course-lab-reports/context 200 1ms user=demo2026001
+[INFO] 2026-12-13T10:21:17.594Z GET /api/student/course-lab-reports/context 200 1ms user=demo2026001
+[INFO] 2026-12-13T10:21:18.801Z PUT /api/student/course-lab-reports/progress 204 12ms user=demo2026001
+[INFO] 2026-12-13T10:21:20.346Z PUT /api/student/course-lab-reports/progress 204 6ms user=demo2026001
+[INFO] 2026-12-13T10:21:21.697Z GET /api/student/classroom/current 304 2ms user=demo2026001
+[INFO] 2026-12-13T10:21:22.093Z PUT /api/student/course-lab-reports/progress 204 16ms user=demo2026001
+[INFO] 2026-12-13T10:21:23.614Z GET /api/teacher/classes/1/course-lab-reports 200 3ms user=teacher
+[INFO] 2026-12-13T10:21:23.622Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:21:32.364Z PUT /api/student/course-lab-reports/progress 204 28ms user=demo2026001
+[INFO] 2026-12-13T10:21:33.131Z GET /api/teacher/classes/1/overview 200 19ms user=teacher
+[INFO] 2026-12-13T10:21:33.617Z GET /api/teacher/classes/1/learning-measurement 200 3ms user=teacher
+[INFO] 2026-12-13T10:21:33.623Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:21:33.631Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:21:34.460Z PUT /api/student/course-lab-reports/progress 204 37ms user=demo2026001
+[INFO] 2026-12-13T10:21:36.613Z PUT /api/student/course-lab-reports/progress 204 75ms user=demo2026001
+[INFO] 2026-12-13T10:21:36.792Z GET /api/student/classroom/current 304 1ms user=demo2026001
+[INFO] 2026-12-13T10:21:38.591Z PUT /api/student/course-lab-reports/progress 204 85ms user=demo2026001
+[INFO] 2026-12-13T10:21:40.716Z PUT /api/student/course-lab-reports/progress 204 85ms user=demo2026001
+[INFO] 2026-12-13T10:21:43.769Z PUT /api/student/course-lab-reports/progress 204 150ms user=demo2026001
+[INFO] 2026-12-13T10:21:43.776Z GET /api/teacher/classes/1/course-lab-reports 200 4ms user=teacher
+[INFO] 2026-12-13T10:21:43.784Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:21:51.863Z GET /api/student/classroom/current 304 1ms user=demo2026001
+[INFO] 2026-12-13T10:21:53.617Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:21:53.624Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:22:03.613Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:22:03.623Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:22:06.792Z GET /api/student/classroom/current 304 2ms user=demo2026001
+[INFO] 2026-12-13T10:22:12.641Z PUT /api/student/course-lab-reports/progress 204 487ms user=demo2026001
+[INFO] 2026-12-13T10:22:13.616Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:22:13.626Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:22:18.126Z GET /api/teacher/classes/1/overview 304 20ms user=teacher
+[INFO] 2026-12-13T10:22:18.621Z GET /api/teacher/classes/1/learning-measurement 200 2ms user=teacher
+[INFO] 2026-12-13T10:22:21.044Z POST /api/student/course-lab-reports 201 1300ms user=demo2026001
+[INFO] 2026-12-13T10:22:21.076Z GET /api/course-lab-reports/3/file 200 21ms user=demo2026001
+[INFO] 2026-12-13T10:22:21.732Z GET /api/student/classroom/current 304 0ms user=demo2026001
+数据通路：元件画布操作、报告提交与表格检查通过。
+[INFO] 2026-12-13T10:22:22.163Z GET /api/student/study-engagement 200 3ms user=demo2026001
+[INFO] 2026-12-13T10:22:22.169Z POST /api/student/study-engagement/visit 200 3ms user=demo2026001
+[INFO] 2026-12-13T10:22:22.172Z GET /api/student/study-recommendations/spark 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:22:22.175Z POST /api/student/study-engagement/visit 200 2ms user=demo2026001
+[INFO] 2026-12-13T10:22:22.194Z GET /api/student/study-engagement 200 5ms user=demo2026001
+[INFO] 2026-12-13T10:22:22.197Z GET /api/student/study-recommendations/spark 200 1ms user=demo2026001
+[INFO] 2026-12-13T10:22:22.209Z GET /api/student/study-engagement 200 3ms user=demo2026001
+[INFO] 2026-12-13T10:22:22.219Z GET /api/student/study-engagement 200 5ms user=demo2026001
+[INFO] 2026-12-13T10:22:22.321Z GET /api/student/course-lab-reports/context 200 1ms user=demo2026001
+[INFO] 2026-12-13T10:22:22.327Z GET /api/student/course-lab-reports/context 200 1ms user=demo2026001
+[INFO] 2026-12-13T10:22:23.615Z GET /api/teacher/classes/1/course-lab-reports 200 1ms user=teacher
+[INFO] 2026-12-13T10:22:23.621Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:22:24.232Z PUT /api/student/course-lab-reports/progress 204 15ms user=demo2026001
+[INFO] 2026-12-13T10:22:33.623Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:22:33.631Z GET /api/teacher/classes/1/course-lab-reports 200 4ms user=teacher
+[INFO] 2026-12-13T10:22:37.175Z PUT /api/student/course-lab-reports/progress 204 173ms user=demo2026001
+[INFO] 2026-12-13T10:22:37.178Z GET /api/student/classroom/current 304 1ms user=demo2026001
+[INFO] 2026-12-13T10:22:37.936Z POST /api/student/course-lab-reports 201 755ms user=demo2026001
+[INFO] 2026-12-13T10:22:37.950Z GET /api/course-lab-reports/4/file 200 3ms user=demo2026001
+CPU：元件画布操作、报告提交与表格检查通过。
+[INFO] 2026-12-13T10:22:38.737Z GET /api/teacher/classes/1/course-lab-reports 200 2ms user=teacher
+[INFO] 2026-12-13T10:22:38.907Z GET /api/course-lab-reports/1/file 200 15ms user=teacher
+[INFO] 2026-12-13T10:22:39.251Z GET /api/course-lab-reports/2/file 200 9ms user=teacher
+[INFO] 2026-12-13T10:22:39.594Z GET /api/course-lab-reports/3/file 200 16ms user=teacher
+[INFO] 2026-12-13T10:22:39.878Z GET /api/course-lab-reports/4/file 200 6ms user=teacher
+[INFO] 2026-12-13T10:22:40.553Z POST /api/student/course-lab-reports 201 383ms user=demo2026001
+[INFO] 2026-12-13T10:22:40.994Z POST /api/student/course-lab-reports 201 417ms user=demo2026001
+运算器评分校验通过：使用示例接线，全对 90，一格错误 89，仅完成讲义操作且表格全错 30。
+师生下载的四份 Word 报告逐字节一致。

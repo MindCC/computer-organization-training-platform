@@ -6,6 +6,7 @@ deploy/*.conf text eol=lf
 # 静态演示版与演示页保持字节级一致（预览站校验靠 hash 对比）
 preview/** text eol=lf
 preview/home/*.png binary
+prototype/public/courseware.html text eol=lf
 prototype/public/demos/** text eol=lf
 
 # 二进制资源：PDF / 图片 / 字体绝不能做行尾转换，否则 checkout 会破坏字节

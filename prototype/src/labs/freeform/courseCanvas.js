@@ -1,12 +1,13 @@
 import { hex8, ls181Pair } from "../chips.js";
 import { courseLabOf } from "../labCatalog.js";
 import { addressLabel, cpuLabProgress, MICRO_OP_TEXT } from "../cpuLab.js";
-import { DATAPATH_ANSWER_KEY, MICRO_FIELDS } from "../datapathLab.js";
+import { DATAPATH_ANSWER_KEY, encodeMicro, matchesDatapathControls, MICRO_FIELDS } from "../datapathLab.js";
 import {
-  addWire, blueprintOf, buildNets, clockStep, firePulse, moveComponent, readCell, removeWire,
+  addWire, blueprintOf, buildNets, clockStep, firePulse, moveComponent, normalizeWireColor, readCell, removeWire, setWireColor,
   runTimerCycle, simulate, toggleSwitch,
 } from "./engine.js";
 import { courseCanvasPreset, DATAPATH_CONTROL_SWITCHES } from "./presets.js";
+import { planWiringOrder } from "./wiringOrder.js";
 
 export const CANVAS_ACTION_LIMIT = 900;
 const references = new Map();
@@ -17,7 +18,7 @@ const isRise = (edges, id) => edges.some(edge => edge.id === id && edge.edge ===
 const targets = [[1, 0x11], [2, 0x12], [3, 0x13]];
 const dataByte = result => readBits(result, "LED", 8);
 
-function readBits(result, prefix, count) {
+export function readBits(result, prefix, count) {
   let word = 0;
   for (let bit = 0; bit < count; bit++) {
     const value = result.pinValue(prefix + bit, 0);
@@ -43,7 +44,9 @@ export function createCourseCanvas(labId, { reference = false } = {}) {
   const circuit = { ...template, wires: reference ? template.wires : baseWires };
   return {
     labId, circuit, result: simulate(circuit), actions: [], history: [],
-    readings: {}, loads: [], writes: [], reads: [], addressPulses: 0, cycles: [], trace: [],
+    wiringSource: reference ? "reference" : "manual",
+    readings: {}, loads: [], writes: [], reads: [], addressPulses: 0, memoryPracticeAfterP2: null, cycles: [], trace: [],
+    practiceStart: null, aluPracticeOutput: null,
   };
 }
 
@@ -56,18 +59,54 @@ function wiringOf(labId, circuit, nets) {
   return { connected, total: reference.circuit.wires.length, shorted };
 }
 
+export function courseCanvasWiringGuide(run) {
+  const reference = referenceFor(run.labId);
+  const { netOf } = run.result;
+  // 待接的线来自参考电路，元件表也用参考电路那份，避免手工接线时少了某个元件。
+  const devices = new Map(reference.circuit.components.map(device => [device.id, device]));
+  const describe = end => {
+    const device = devices.get(end.comp);
+    const blueprint = blueprintOf(device.type);
+    return { ...end, device: device.label || device.id, pinName: blueprint.pins[end.pin].name || "唯一引脚" };
+  };
+  const pinName = end => {
+    const device = devices.get(end.comp);
+    return device ? blueprintOf(device.type).pins[end.pin]?.name ?? "" : "";
+  };
+  // 按功能分段排好顺序：一段一段接，段内沿引脚编号扫过去，不要按位来回跳。
+  const { plan, sections } = planWiringOrder(run.labId, reference.circuit.wires, pinName);
+  const missing = plan.filter(({ wire: { a, b } }) => netOf.get(endpointKey(a)) !== netOf.get(endpointKey(b)));
+  const remaining = sections
+    .map(({ title }) => ({ title, count: missing.filter(item => item.section === title).length }))
+    .filter(section => section.count > 0);
+  return {
+    missing: missing.map(({ wire: { id, a, b }, section }, index) => ({
+      id, a: describe(a), b: describe(b),
+      section, position: index + 1, total: missing.length,
+    })),
+    sections: remaining,
+    wrong: run.circuit.wires.filter(({ a, b }) =>
+      reference.nets.get(endpointKey(a)) !== reference.nets.get(endpointKey(b))).map(wire => wire.id),
+  };
+}
+
 const invalid = () => Object.assign(new Error("元件操作记录无效。"), { status: 400 });
 
 function normalizeAction(circuit, input) {
   const { type, id, x, y } = input ?? {};
-  if (type === "reference" || type === "power") return { type };
+  if (["reference", "power", "start-memory-practice", "start-independent-practice", "clear-wires"].includes(type)) return { type };
+  if (type === 'wire-color') {
+    if (!circuit.wires.some(wire => wire.id === id) || (input.color !== '' && !normalizeWireColor(input.color))) throw invalid();
+    return { type, id, color: input.color };
+  }
   if (type === "connect" || type === "disconnect") {
     const pin = end => {
       const device = circuit.components.find(item => item.id === end?.comp);
       if (!device || !Number.isInteger(end.pin) || !blueprintOf(device.type).pins[end.pin]) throw invalid();
       return { comp: device.id, pin: end.pin };
     };
-    return { type, a: pin(input.a), b: pin(input.b) };
+    const color = type === 'connect' ? normalizeWireColor(input.color) : undefined;
+    return { type, a: pin(input.a), b: pin(input.b), ...(color ? { color } : {}) };
   }
   const device = circuit.components.find(item => item.id === id);
   if (!device) throw invalid();
@@ -113,7 +152,14 @@ function measureAlu(run, next, edges) {
       else if (index === 6) subtraction = f;
     }
   }
-  return { ...next, loads, readings, subtraction };
+  let aluPracticeOutput = run.aluPracticeOutput;
+  if (run.practiceStart && dr1 === 0x3f && dr2 === 0x13 && m === 0 && cn === 1 && index === 9 &&
+      f === 0x52 && switchValue(result, "SWSW") === 1 && switchValue(result, "SWALU") === 0) {
+    const practiceLoads = loads.slice(run.practiceStart.loads);
+    if (practiceLoads.some(load => load.register === "DR1" && load.value === dr1) &&
+        practiceLoads.some(load => load.register === "DR2" && load.value === dr2)) aluPracticeOutput = f;
+  }
+  return { ...next, loads, readings, subtraction, aluPracticeOutput };
 }
 
 function measureMemory(run, next, edges) {
@@ -136,7 +182,6 @@ function measureMemory(run, next, edges) {
 
 const reg = (circuit, id) => circuit.components.find(item => item.id === id)?.state.q;
 const ramCells = circuit => circuit.components.find(item => item.id === "RAM1")?.state.cells;
-const microWord = micro => MICRO_FIELDS.reduce((word, field) => word | (micro[field.key] << field.bit), 0);
 const readMicro = result => Object.fromEntries(MICRO_FIELDS.map(({ key }) => [key, switchValue(result, DATAPATH_CONTROL_SWITCHES[key])]));
 
 function measureDatapath(run, next) {
@@ -147,7 +192,7 @@ function measureDatapath(run, next) {
   const ramWrite = ramCells(circuit) !== ramCells(run.circuit);
   const busFrom = micro.swBus === 0 ? "SW" : micro.aluBus === 0 ? "ALU" : micro.ce === 0 && micro.we === 0 ? "RAM6116" : "高阻";
   const cycle = {
-    index: run.cycles.length + 1, word: microWord(micro), micro, bus, busFrom,
+    index: run.cycles.length + 1, word: encodeMicro(micro), micro, bus, busFrom,
     arBefore, arAfter: reg(circuit, "AR"),
     dr1Before: reg(run.circuit, "DR1"), dr1After: reg(circuit, "DR1"),
     dr2Before: reg(run.circuit, "DR2"), dr2After: reg(circuit, "DR2"),
@@ -163,14 +208,15 @@ function measureCpu(run, next, edges) {
   const target = next.result.byteValue("U_uAR", "Q", 4);
   const word = readBits(run.result, "LED", 24);
   if (address === null || target === null || word === null) return next;
-  const entry = { address, label: addressLabel(address), nextLabel: addressLabel(target), word, microOp: MICRO_OP_TEXT[address] };
+  const entry = { address, label: addressLabel(address), nextLabel: addressLabel(target), word, microOp: MICRO_OP_TEXT[address],
+    opcode: readBits(run.result, "IR", 3) };
   return { ...next, trace: [...run.trace, entry] };
 }
 
 export function applyCourseCanvasAction(run, input) {
-  if (run.actions.length >= CANVAS_ACTION_LIMIT && input?.type !== "reference") throw invalid();
+  if (run.actions.length >= CANVAS_ACTION_LIMIT) throw invalid();
   const action = normalizeAction(run.circuit, input);
-  const { type, id, a, b, x, y } = action;
+  const { type, id, a, b, x, y, color } = action;
   const before = run.circuit;
   let circuit = before;
   let result;
@@ -180,9 +226,27 @@ export function applyCourseCanvasAction(run, input) {
     const reference = createCourseCanvas(run.labId, { reference: true });
     return { ...reference, actions: [action], history: ["载入讲义参考接线，电源关闭。"] };
   }
+  function resetWiring(history) {
+    const reset = createCourseCanvas(run.labId);
+    const positions = new Map(before.components.map(({ id, x, y }) => [id, { x, y }]));
+    const circuit = { ...reset.circuit, components: reset.circuit.components.map(device => ({ ...device, ...positions.get(device.id) })) };
+    return { ...reset, circuit, result: simulate(circuit), actions: [...run.actions, action], history: [history] };
+  }
+  if (type === "clear-wires") return resetWiring("清空导线，开始自行接线。");
+  if (type === "start-memory-practice" || type === "start-independent-practice") {
+    if ((type === "start-memory-practice" && run.labId !== "dsvlab-memory") || run.practiceStart || !courseCanvasProgress(run).passed) throw invalid();
+    return { ...run, practiceStart: { loads: run.loads.length, cycles: run.cycles.length, trace: run.trace.length },
+      memoryPracticeAfterP2: run.labId === "dsvlab-memory" ? run.addressPulses : null, actions: [...run.actions, action] };
+  }
   if (type === "connect" || type === "disconnect") {
     const wire = before.wires.find(item => wireKey(item) === wireKey(action));
-    circuit = type === "connect" ? addWire(before, a, b) : wire ? removeWire(before, wire.id) : before;
+    circuit = type === "connect" ? addWire(before, a, b, color) : wire ? removeWire(before, wire.id) : before;
+    if (type === "disconnect" && wire && run.wiringSource === "reference") {
+      const prewired = new Set(createCourseCanvas(run.labId).circuit.wires.map(wireKey));
+      if (circuit.wires.every(item => prewired.has(wireKey(item)))) {
+        return resetWiring("已拆除示例接线，清除旧实测。自行接齐后重新实测。");
+      }
+    }
     text = `${type === "connect" ? "连接" : "断开"} ${labelPin(before, a)} ↔ ${labelPin(before, b)}`;
   } else if (type === "power") {
     circuit = { ...before, powered: !before.powered };
@@ -190,6 +254,8 @@ export function applyCourseCanvasAction(run, input) {
   } else if (type === "move") {
     circuit = moveComponent(before, id, x, y);
     return { ...run, circuit, actions: [...run.actions, action] };
+  } else if (type === 'wire-color') {
+    return { ...run, circuit: setWireColor(before, id, color), actions: [...run.actions, action] };
   } else if (type === "switch") {
     circuit = toggleSwitch(before, id);
     const device = circuit.components.find(item => item.id === id);
@@ -205,7 +271,6 @@ export function applyCourseCanvasAction(run, input) {
   }
   if (!result) ({ circuit, result } = clockStep(circuit));
   let next = { ...run, circuit, result, actions: [...run.actions, action], history: [...run.history, text] };
-  if (type === "start") next.lastEdges = edges;
   const wiring = wiringOf(run.labId, circuit, result.netOf);
   if (!circuit.powered || !result.converged || result.conflicts.length || wiring.shorted || wiring.connected !== wiring.total) return next;
   if (run.labId === "dsvlab-alu") next = measureAlu(run, next, edges);
@@ -220,48 +285,32 @@ export function replayCourseCanvas(labId, actions) {
   return actions.reduce(applyCourseCanvasAction, createCourseCanvas(labId));
 }
 
-// 课堂可以共用接线布局，寄存器、存储器和实测成绩只能由本人的操作产生。
-export function importCourseWiring(labId, layout) {
-  const base = createCourseCanvas(labId);
-  const devices = new Map(layout.components.map(device => [device.id, device]));
-  if (devices.size !== base.circuit.components.length || devices.size !== layout.components.length) throw invalid();
-  const actions = [];
-  for (const { id, type, x, y } of base.circuit.components) {
-    const device = devices.get(id);
-    if (device?.type !== type) throw invalid();
-    if (x !== device.x || y !== device.y) actions.push({ type: "move", id, x: device.x, y: device.y });
-  }
-  const current = new Set(base.circuit.wires.map(wireKey));
-  const wanted = new Set(layout.wires.map(wireKey));
-  if (wanted.size !== layout.wires.length) throw invalid();
-  for (const wire of base.circuit.wires) {
-    if (!wanted.has(wireKey(wire))) actions.push({ type: "disconnect", a: wire.a, b: wire.b });
-  }
-  for (const wire of layout.wires) {
-    if (!current.has(wireKey(wire))) actions.push({ type: "connect", a: wire.a, b: wire.b });
-  }
-  if (actions.length > CANVAS_ACTION_LIMIT) throw invalid();
-  const restored = actions.reduce(applyCourseCanvasAction, base);
-  if (restored.circuit.wires.length !== wanted.size) throw invalid();
-  return restored;
-}
+// 每拍同时核对微命令、总线来源和锁存结果。相同的差值不能证明操作数正确。
+const datapathChecks = [
+  [DATAPATH_ANSWER_KEY.table42, [
+    c => c.busFrom === "SW" && c.bus === 3 && c.dr1After === 3,
+    c => c.busFrom === "SW" && c.bus === 2 && c.arAfter === 2 && c.dr1After === 3,
+    c => c.busFrom === "RAM6116" && c.arBefore === 2 && c.bus === 8 && c.dr2After === 8 && c.dr1After === 3,
+    c => c.busFrom === "ALU" && c.dr1Before === 3 && c.dr2Before === 8 && c.bus === 11 && c.dr1After === 11,
+  ]],
+  [DATAPATH_ANSWER_KEY.table43, [
+    c => c.busFrom === "SW" && c.bus === 0x17 && c.dr1After === 0x17,
+    c => c.busFrom === "SW" && c.bus === 8 && c.dr2After === 8 && c.dr1After === 0x17,
+    c => c.busFrom === "SW" && c.bus === 0 && c.arAfter === 0 && c.dr1After === 0x17 && c.dr2After === 8,
+    c => c.busFrom === "ALU" && c.dr1Before === 0x17 && c.dr2Before === 8 &&
+      c.bus === 0x0f && c.ramWrite && c.ramAddress === 0 && c.ramAfter === 0x0f,
+  ]],
+].map(([rows, checks]) => rows.map(({ micro }, i) => ({ micro, check: checks[i] })));
 
 function verifiedDatapathCycles(cycles) {
-  const specifications = [
-    [DATAPATH_ANSWER_KEY.table42, [3, 2, 8, 11]],
-    [DATAPATH_ANSWER_KEY.table43, [0x17, 8, 0, 0x0f]],
-  ];
-  return specifications.map(([table, buses], section) => {
-    let cursor = 0;
+  return datapathChecks.map(table => {
     const matched = [];
-    for (const [index, row] of table.entries()) {
-      const word = microWord(row.micro);
-      const found = cycles.findIndex((cycle, candidate) => candidate >= cursor && cycle.word === word && cycle.bus === buses[index]
-        && (index !== 3 || (section ? cycle.ramWrite && cycle.ramAddress === 0 && cycle.ramAfter === 0x0f :
-          cycle.dr1Before === 3 && cycle.dr2Before === 8 && cycle.dr1After === 0x0b)));
-      if (found < 0) return matched;
-      matched.push(cycles[found].index);
-      cursor = found + 1;
+    for (const cycle of cycles) {
+      const index = table.findIndex(row => matchesDatapathControls(cycle.word, row.micro) && row.check(cycle));
+      if (index < 0 || index > matched.length) continue;
+      // 重做中间一拍时，更新这拍及其后续记录。完成后保留讲义结果，独立练习另计。
+      matched.splice(index, matched.length - index, cycle.index);
+      if (matched.length === table.length) break;
     }
     return matched;
   });
@@ -287,12 +336,23 @@ export function courseCanvasProgress(run) {
     }).length;
     total = targets.length;
   } else if (labId === "dsvlab-datapath") {
-    done = verifiedDatapathCycles(run.cycles).filter(indices => indices.length === 4).length;
-    if (done === 2 && readCell(circuit, "RAM1", 0) !== 0x0f) done--;
+    const tables = verifiedDatapathCycles(run.cycles);
+    done = tables.filter(indices => indices.length === 4).length;
+    if (tables[1].length === 4 && readCell(circuit, "RAM1", 0) !== 0x0f) {
+      done--;
+      errors.push("00H 单元已被改写，请重新执行表 4-3。");
+    }
+    if (run.cycles.length) tables.forEach((indices, i) => {
+      if (indices.length < 4) errors.push(`表 4-${i + 2} 待核对第 ${indices.length + 1} 拍的开关、操作数和接收器件。`);
+    });
     total = 2;
   } else {
     const cpu = cpuLabProgress({ trace: run.trace, wired: [] });
     done = Number(cpu.inLoop) + Object.values(cpu.branches).filter(Boolean).length;
+    if (done < 4 && run.trace.length) {
+      const pending = Object.entries({ 取指: cpu.inLoop, ...cpu.branches }).filter(([, ok]) => !ok);
+      errors.push(`待验证：${pending.map(([name]) => name).join("、")}。每个分支走回 02 即可。`);
+    }
     total = 4;
   }
   if (done !== total) errors.push(`本实验有效实测 ${done}/${total}，按讲义在画布元件上完成剩余步骤。`);
@@ -317,4 +377,39 @@ export function courseCanvasMeasurements(run) {
 export function canvasBusText(run) {
   const word = dataByte(run.result);
   return word === null ? "高阻或冲突" : `${hex8(word)}H`;
+}
+
+// 教程只观察当前信号。写入、重新选址及读出证据仍由 measureMemory 采集。
+export function memoryGuideObservation(run, progress, stage) {
+  const { circuit, result } = run;
+  const wait = message => ({ ready: false, observed: false, message });
+  if (progress.shorted || progress.connected !== progress.total) return wait("先按接线向导检查线路。");
+  if (!circuit.powered) return wait("合上总电源后再观察。");
+  if (!result.converged || result.conflicts.length) return wait("信号冲突或不稳定。先将 CE 拨回 1，再检查总线来源。");
+  const address = result.byteValue("AR", "Q");
+  const bus = dataByte(result);
+  if (stage === "read" && address !== 1 && run.reads.some(read => read.address === 1 && read.value === 0x11)) return null;
+  const cell = readCell(circuit, "RAM1", 1);
+  const switchesDriving = switchValue(result, "SWE") === 0 && switchValue(result, "DIR") === 1;
+  const selected = switchValue(result, "SWCE") === 0;
+  if (address !== 1 || !run.addressPulses) return wait("先用 P2 锁存 01H，观察 AR 和地址灯 A0。");
+  if (stage === "write") {
+    const state = `AR 01H · 总线 ${bus === null ? "高阻" : hex8(bus) + "H"} · 01H 单元 ${hex8(cell)}H。`;
+    const last = run.writes.findLast(write => write.address === 1);
+    if (last?.value === 0x11 && cell === 0x11) return wait(state + " 已记录 P1 写入。关掉开关输出后，再看单元的内容。");
+    return wait(state + " 对比点 P1 前后，哪个数发生了变化？");
+  }
+  if (stage === "address") {
+    if (selected || !switchesDriving || ![1, 0x11].includes(bus)) {
+      return wait("保持 CE=1、SW-BUS=0，让开关把 01H 送到总线。");
+    }
+    return { pulse: run.addressPulses, ready: bus === 1, observed: bus === 0x11, message: `总线 ${hex8(bus)}H · AR 01H。` };
+  }
+  const write = run.writes.findLast(entry => entry.address === 1);
+  if (!write || write.value !== 0x11 || run.addressPulses <= write.p2) return wait("写好 01H 单元后，再用 P2 选一次 01H。");
+  if (switchValue(result, "SWE") !== 1 || !selected || switchValue(result, "SWOE") !== 0 || bus !== cell) {
+    return wait("先释放开关侧总线，再让 6116 读出 01H 单元。");
+  }
+  const sw0 = switchValue(result, "SWD0");
+  return { pulse: run.addressPulses, ready: sw0 === 1, observed: sw0 === 0, message: `SW0=${sw0} · D0=${result.pinValue("LED0", 0)} · 总线 ${hex8(bus)}H。` };
 }

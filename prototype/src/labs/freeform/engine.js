@@ -79,8 +79,18 @@ export function updateComponentState(circuit, id, patch) {
   };
 }
 
-/** 连线以引脚为准：a/b 都是 { comp, pin }，pin 为引脚序号。 */
-export function addWire(circuit, a, b) {
+/** 讲义实验的连线配色（与分支 course-lab-reports 一致，仅作视觉区分，不影响电平判定）。 */
+export const WIRE_COLORS = Object.freeze({
+  蓝色: '#1561a6', 绿色: '#23764f', 紫色: '#7b4291', 橙色: '#a95712', 深灰: '#374151',
+});
+
+/** 只接受白名单内的中文色名，其它一律视为未指定。 */
+export function normalizeWireColor(color) {
+  return typeof color === 'string' && Object.hasOwn(WIRE_COLORS, color) ? color : undefined;
+}
+
+/** 连线以引脚为准：a/b 都是 { comp, pin }，pin 为引脚序号；color 为可选线色。 */
+export function addWire(circuit, a, b, color) {
   if (!a || !b) return circuit;
   if (a.comp === b.comp && a.pin === b.pin) return circuit;
   const exists = circuit.wires.some((wire) => (
@@ -88,10 +98,24 @@ export function addWire(circuit, a, b) {
     || (wire.a.comp === b.comp && wire.a.pin === b.pin && wire.b.comp === a.comp && wire.b.pin === a.pin)
   ));
   if (exists) return circuit;
+  const wireColor = normalizeWireColor(color);
   return {
     ...circuit,
-    wires: [...circuit.wires, { id: `W${circuit.seq + 1}`, a: { ...a }, b: { ...b } }],
+    wires: [...circuit.wires, { id: `W${circuit.seq + 1}`, a: { ...a }, b: { ...b }, ...(wireColor ? { color: wireColor } : {}) }],
     seq: circuit.seq + 1,
+  };
+}
+
+/** 改线色：只改视觉，不动端点与序号。 */
+export function setWireColor(circuit, wireId, color) {
+  const wireColor = normalizeWireColor(color);
+  return {
+    ...circuit,
+    wires: circuit.wires.map((wire) => {
+      if (wire.id !== wireId) return wire;
+      const { color: _drop, ...rest } = wire;
+      return wireColor ? { ...rest, color: wireColor } : rest;
+    }),
   };
 }
 

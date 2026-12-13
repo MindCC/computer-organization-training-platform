@@ -15,5 +15,5 @@ export function useQuestionObservation(questionId, clocks, enabled=true) {
     for(const name of ['pointerdown','keydown','wheel'])document.addEventListener(name,activity,{passive:true});
     return()=>{clock.current.visibility(false);observer.disconnect();document.removeEventListener('visibilitychange',update);for(const name of ['pointerdown','keydown','wheel'])document.removeEventListener(name,activity);};
   },[enabled,questionId]);
-  return {ref:element,answer:()=>clock.current.answer()};
+  return {ref:element,answer:()=>clock.current.answer(),snapshot:clock.current.snapshot};
 }

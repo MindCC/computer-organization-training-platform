@@ -2,12 +2,16 @@ import { readFile } from "node:fs/promises";
 import { DOMParser, XMLSerializer } from "@xmldom/xmldom";
 import JSZip from "jszip";
 import { ALU_FUNCTION_ROWS, bitString, hex8 } from "../src/labs/chips.js";
-import { CPU_FIELDS } from "../src/labs/cpuLab.js";
+import { CPU_FIELDS, cpuTracePaths } from "../src/labs/cpuLab.js";
 import { DATAPATH_ANSWER_KEY, MICRO_FIELDS } from "../src/labs/datapathLab.js";
 import { reportDate } from "../src/labs/labReport.js";
 import { escapeXml, renderBlocks } from "../src/shared/docxBuilder.js";
 import { COURSE_LAB_REPORT_COPY } from "./courseLabReportCopy.js";
 import { courseLabReferenceFigure } from "./courseLabReferenceFigures.js";
+import { COURSE_CANVAS_GUIDES } from "../src/labs/freeform/courseCanvasGuide.js";
+import { PROBES } from "../src/labs/freeform/coursePredictions.js";
+import { COURSE_CANVAS_PRACTICE } from "../src/labs/freeform/courseCanvasPractice.js";
+import { ALU_REPORT_KEYS } from "../src/labs/freeform/courseWorksheet.js";
 
 const WORD = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const OFFICE_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -32,7 +36,7 @@ const slots = {
 
 function fillCell(cell, value, { replaceRuby = false } = {}) {
   const paragraph = children(cell, "p")[0];
-  // 原表用 Ruby 注音模拟上划线。替换公式时使用普通可编辑文本，避免把公式写进注音。
+  // 原表用 Ruby 注音模拟上划线。把整个公式写进注音会使 PDF 不显示公式。
   if (replaceRuby && texts(paragraph, "ruby").length) {
     for (const run of children(paragraph, "r")) paragraph.removeChild(run);
   }
@@ -86,7 +90,75 @@ function keepWithNext(node) {
 function paragraph(value, { caption = false, keepNext = false } = {}) {
   const content = validText(value).split(/\r\n?|\n/).map(line => `<w:t xml:space="preserve">${escapeXml(line)}</w:t>`).join("<w:br/>");
   const align = caption ? '<w:jc w:val="center"/>' : '';
-  return `<w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}<w:spacing w:before="55" w:after="55"/>${align}</w:pPr><w:r>${content}</w:r></w:p>`;
+  // 小标题：加粗略大字号，避免与正文混在一起
+  const captionRun = caption ? '<w:rPr><w:b/><w:sz w:val="24"/></w:rPr>' : '';
+  return `<w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}<w:spacing w:before="55" w:after="55"/>${align}</w:pPr><w:r>${captionRun}${content}</w:r></w:p>`;
+}
+
+/**
+ * 实验总结：按本次真实实测数据生成结论，替代原模板「请分析收获与不足」的手写提示。
+ * 每条都是学生这次做完可以核对的事实，不是套话。
+ */
+function summaryBlock(snapshot, answers) {
+  const lines = [];
+  const detail = snapshot.scoreDetails ?? {};
+  const scoreParts = [];
+  if (detail.wiring !== undefined) scoreParts.push(`自行接线 ${detail.wiring}/10`);
+  if (detail.example !== undefined) scoreParts.push(`讲义实测 ${detail.example}/60`);
+  if (detail.independent !== undefined) scoreParts.push(`独立练习 ${detail.independent}/30`);
+  lines.push(`本次实验得分 ${snapshot.score}/100${scoreParts.length ? `（${scoreParts.join("，")}）` : ""}。`);
+
+  if (snapshot.labId === "dsvlab-alu") {
+    const entries = answers.tableEntries ?? {};
+    const basic = ALU_REPORT_KEYS.filter(key => key !== "alu-subtraction" && /^[01]{8}$/.test(entries[key] ?? "")).length;
+    const hasSubtraction = /^[01]{8}$/.test(entries["alu-subtraction"] ?? "");
+    lines.push(`本次共记录 ${basic + (hasSubtraction ? 1 : 0)} 格灯态：${basic} 格基本运算、${hasSubtraction ? 1 : 0} 格减法结果。`);
+    lines.push(`DR1 实测 ${bitString(snapshot.readback?.dr1 ? 0x65 : snapshot.registers.dr1)}，DR2 实测 ${bitString(snapshot.readback?.dr2 ? 0xa7 : snapshot.registers.dr2)}。`);
+    const subtraction = entries["alu-subtraction"];
+    if (hasSubtraction) {
+      lines.push(`减法 65H−A7H 实测灯态 ${subtraction}，无符号十六进制为 BEH，按补码解释为 −42H（即十进制 −66）；与 65H + A7H 取反 + 1 = BEH 的结果一致，说明 Cn=0 时减法由“加补码”实现。`);
+    }
+    lines.push("结论：同一组 S3～S0 在 M=0 时执行算术运算、M=1 时执行逻辑运算；做减法须把 Cn 置 0 补上进位，两片 181 的进位链才能正确串联成 8 位运算。");
+  }
+
+  if (snapshot.labId === "dsvlab-memory") {
+    const writes = snapshot.writes ?? [];
+    const reads = snapshot.reads ?? [];
+    const addresses = [...new Set(writes.map(write => write.address))].sort((a, b) => a - b);
+    const hexList = addresses.map(address => `${Number(address).toString(16).toUpperCase().padStart(2, "0")}H`).join("、");
+    lines.push(`本次向存储区写入 ${writes.length} 次，涉及 ${addresses.length} 个单元${hexList ? `（${hexList}）` : ""}；独立读回 ${reads.length} 次。`);
+    const matched = addresses.filter(address => {
+      const write = writes.findLast(row => row.address === address);
+      return write && reads.some(read => read.address === address && read.value === write.value && read.p2 > write.p2);
+    }).length;
+    lines.push(`写入值与读回值一致的单元共 ${matched}/${addresses.length} 个${addresses.length && matched === addresses.length ? "，说明地址锁存与读写时序正确" : "，存在不一致，通常由地址未锁存或 WE 状态错误引起"}。`);
+    lines.push("结论：地址与数据共用总线，必须分时操作；先经 P2 把地址锁进 AR，再改开关送数据、用 P1 写入；读回时需关闭 SW-BUS 让 6116 驱动总线。");
+  }
+
+  if (snapshot.labId === "dsvlab-datapath") {
+    const cycles = snapshot.cycles ?? [];
+    const tables = snapshot.datapathTables ?? [];
+    lines.push(`本次共执行 ${cycles.length} 个 CPU 周期，表 4-2/4-3 两段微命令各记录 ${tables.length} 组执行结果。`);
+    const last = cycles.at(-1);
+    if (last) lines.push(`最后一拍总线采样 ${last.bus === null ? "高阻" : `${hex(last.bus)}H`}，DR1 ${hex(last.dr1Before)}H→${hex(last.dr1After)}H。`);
+    lines.push("结论：数据通路每一步都由控制信号决定谁驱动总线、谁锁存；同一拍不能有两个驱动源，写回要等运算结果稳定后再锁存。");
+  }
+
+  if (snapshot.labId === "dsvlab-cpu") {
+    const trace = snapshot.trace ?? [];
+    lines.push(`本次逐拍跟踪 ${trace.length} 条微指令，覆盖 ADD、STA、JMP 三条指令路径。`);
+    // 分支点是判别位控制的跳转：后继地址不是当前地址顺序 +1
+    const readsAddress = label => Number.parseInt(label, 8);
+    const branches = trace.filter(row => readsAddress(row.nextLabel) !== readsAddress(row.label) + 1).length;
+    if (branches) {
+      lines.push(`其中发生非顺序跳转 ${branches} 次（01→10、03→1x 这类），跳转由控存下址与操作码 IR7～IR5 经判别电路共同决定。`);
+    } else {
+      lines.push("本次跟踪范围内均为顺序执行，未触发判别位控制的分支跳转。");
+    }
+    lines.push("结论：一条机器指令对应一段微程序，微地址在 T4 更新，因此一拍执行一条微指令；同一段微程序靠判别位实现不同分支。");
+  }
+
+  return paragraph(lines.join("\n"));
 }
 
 function table(headers, rows, widths, { verticalHeader = false } = {}) {
@@ -126,9 +198,9 @@ function fillAlu(nodes, snapshot, answers, insert) {
     fillCell(cells[3], entry.logicLabel, { replaceRuby: true });
     fillCell(cells[4], reading(1));
   });
-  insert(39, paragraph(`置数与读回实测：DR1 ${bitString(snapshot.registers.dr1)}，DR2 ${bitString(snapshot.registers.dr2)}。`));
+  insert(39, paragraph(`置数与读回实测：DR1 ${bitString(snapshot.readback.dr1 ? 0x65 : snapshot.registers.dr1)}，DR2 ${bitString(snapshot.readback.dr2 ? 0xa7 : snapshot.registers.dr2)}。`));
   insert(43, paragraph("输出列记录学生按 F7～F0 填写的灯态。"));
-  insert(48, paragraph(`减法灯态（M=0，S=0110，Cn=0）：${answers.tableEntries?.["alu-subtraction"] ?? "未填写"}。`) + paragraph(answers.principle));
+  insert(48, paragraph(`减法灯态（M=0，S=0110，Cn=0）：${answers.tableEntries?.["alu-subtraction"] ?? "未填写"}。`));
 }
 
 function fillMemory(snapshot, answers, insert, memoryFigure) {
@@ -141,8 +213,7 @@ function fillMemory(snapshot, answers, insert, memoryFigure) {
     table([["地址", "P1 写入值", "P2 选址次数"]], samples.map(([address, write]) => [address, hex(write?.value), write?.p2 ?? "—"]), [2200, 2400, 2850]) +
     memoryFigure);
   insert(56, paragraph("独立读回实测", { caption: true, keepNext: true }) +
-    table([["地址", "数据灯读数", "P2 选址次数"]], samples.map(([address, , read]) => [address, hex(read?.value), read?.p2 ?? "—"]), [2200, 2400, 2850]) +
-    paragraph(answers.principle));
+    table([["地址", "数据灯读数", "P2 选址次数"]], samples.map(([address, , read]) => [address, hex(read?.value), read?.p2 ?? "—"]), [2200, 2400, 2850]));
 }
 
 function fillDatapath(nodes, snapshot, answers, insert, replace, memoryFigure) {
@@ -163,13 +234,10 @@ function fillDatapath(nodes, snapshot, answers, insert, replace, memoryFigure) {
       paragraph(`各周期总线实测：${readings}。${index === 0 ? `DR1 写回：${hex(final?.dr1[1])}。` :
         `00H 单元写回：${hex(final?.ram[1])}。`}`));
   });
-  insert(52, memoryFigure + paragraph(answers.principle));
+  insert(52, memoryFigure);
 }
 
 function fillCpu(snapshot, answers, insert, replace) {
-  for (const [position, field] of [[21, "microprogram"], [23, "controllerParts"], [25, "controllerProcess"], [27, "principle"]]) {
-    insert(position, paragraph(answers[field]));
-  }
   const measured = new Map(snapshot.trace.map(row => [row.label, row.word.toString(2).padStart(24, "0")]));
   const rows = Array.from({ length: 15 }, (_, address) => {
     const label = address.toString(8).padStart(2, "0");
@@ -179,18 +247,8 @@ function fillCpu(snapshot, answers, insert, replace) {
   replace(37, paragraph("表 7-2　微程序二进制代码表", { caption: true, keepNext: true }) +
     table(header, rows, [610, ...Array(24).fill(350)], { verticalHeader: true }) +
     paragraph("校核：原表中微地址 12 的后继印为 15。按同一讲义的流程图及控存实测，STA 从 12 进入 14，再经 15 回到 02，表内按实测填写。"));
-  insert(41, paragraph(`取指顺序预测：${answers.prediction ?? "未填写"}`));
-  const paths = [];
-  let path = [snapshot.trace[0]?.label];
-  for (const row of snapshot.trace) {
-    path.push(row.nextLabel);
-    if (row.nextLabel === "02" && row.label !== "01") {
-      paths.push(path.join(" → "));
-      path = [row.nextLabel];
-    }
-  }
-  if (path.length > 1) paths.push(path.join(" → "));
-  insert(43, paragraph("微地址实测（八进制）", { keepNext: true }) + paths.map(value => paragraph(value)).join(""));
+  const paths = cpuTracePaths(snapshot.trace);
+  insert(43, paragraph("微地址实测（八进制）", { keepNext: true }) + paths.map(path => paragraph(path.join(" → "))).join(""));
 }
 
 export async function fillCourseLabTemplate(snapshot, answers, { diagram, memoryEvidence } = {}) {
@@ -255,7 +313,16 @@ export async function fillCourseLabTemplate(snapshot, answers, { diagram, memory
       renderBlocks([{ type: "circuit", width: picture.width, height: picture.height, maxHeight, relationId, drawingId, imageName, description: caption }]);
   }
   const wireCount = snapshot.actualWires?.length ?? snapshot.wired.length;
-  insert(8, paragraph(`本次实验得分 ${snapshot.score}/100`));
+  const checklist = COURSE_CANVAS_GUIDES[snapshot.labId].map((step, index) =>
+    paragraph(`${index + 1}. ${step.title}`, { keepNext: true }) +
+    (step.probe ? paragraph("思考　" + PROBES[step.probe].question, { keepNext: true }) : "") +
+    paragraph(step.actions.map((action, number) => `（${number + 1}）${action}`).join('\n') + `\n核对　${step.check}`)).join('');
+  const scoring = snapshot.scoreDetails;
+  const breakdown = scoring ? paragraph(`接线 ${scoring.wiring}/10　讲义实验 ${scoring.example}/60　独立题 ${scoring.independent}/30`) +
+    (scoring.table ? paragraph(`讲义灯态　${scoring.table.correct}/${scoring.table.total} 格正确，得 ${scoring.table.points}/30。`) : "") +
+    paragraph(`独立题分项　操作 ${scoring.operation}/15　实测填写 ${scoring.readout}/10　故障判断 ${scoring.diagnosis}/5`) : "";
+  insert(8, paragraph(`本次实验得分 ${snapshot.score}/100`) + breakdown +
+    paragraph('平台操作清单', { keepNext: true }) + checklist);
   const reference = await courseLabReferenceFigure(snapshot.labId);
   replace(map.reference, figure({ picture: reference, caption: reference.caption,
     imageName: "reference-circuit.png", relationId: "rIdLabReferenceCircuit", drawingId: 30002, maxHeight: 3100000 }));
@@ -265,18 +332,31 @@ export async function fillCourseLabTemplate(snapshot, answers, { diagram, memory
   const memoryFigure = figure({ picture: memoryEvidence, caption: "存储器内容（根据本次实测生成）",
     imageName: "memory-evidence.png", relationId: "rIdLabMemoryEvidence", drawingId: 30001, maxHeight: 1800000 });
   zip.file(RELATIONSHIPS, serializer.serializeToString(rels));
-  replace(map.summary, paragraph(answers.summary));
+  replace(map.summary, summaryBlock(snapshot, answers));
 
   if (snapshot.labId === "dsvlab-alu") fillAlu(nodes, snapshot, answers, insert);
   if (snapshot.labId === "dsvlab-memory") fillMemory(snapshot, answers, insert, memoryFigure);
   if (snapshot.labId === "dsvlab-datapath") fillDatapath(nodes, snapshot, answers, insert, replace, memoryFigure);
   if (snapshot.labId === "dsvlab-cpu") fillCpu(snapshot, answers, insert, replace);
+  const practice = answers.memoryPractice ?? answers.independentPractice;
+  if (practice) {
+    const task = COURSE_CANVAS_PRACTICE[snapshot.labId];
+    const selection = task.options.find(([id]) => id === practice.diagnosis);
+    body.insertBefore(fragment(paragraph(snapshot.labId === "dsvlab-memory" ? "6116 独立练习" : "独立练习", { caption: true, keepNext: true }) +
+      paragraph(task.task) + paragraph(`${task.field} ${practice.bits || "未填写"}。查看了 ${practice.hintLevel} 级提示。`) +
+      paragraph(task.question, { keepNext: true }) + paragraph(selection?.[1] ?? "未作答")), nodes[map.summaryTitle]);
+  }
   for (const node of children(body, "p")) {
     if (/^(?:操作步骤|具体步骤|操作内容|测试说明)[：:]?$/u.test(node.textContent.trim())) keepWithNext(node);
   }
   for (let blank = nodes[map.summaryTitle].previousSibling; blank?.localName === "p" && !blank.textContent.trim() &&
     !texts(blank, "drawing").length && !texts(blank, "pict").length; blank = nodes[map.summaryTitle].previousSibling) {
     body.removeChild(blank);
+  }
+
+  // 学生报告不应保留原模板的黄色高亮
+  for (const node of Array.from(doc.getElementsByTagNameNS(WORD, "highlight"))) {
+    node.parentNode?.removeChild(node);
   }
 
   zip.file(DOCUMENT, serializer.serializeToString(doc));

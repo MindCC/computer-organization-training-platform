@@ -5,28 +5,19 @@ import {
   Controls,
   ReactFlow,
   ReactFlowProvider,
-  applyNodeChanges,
   useReactFlow,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
 import { FreeformDeviceNode } from "./DeviceNode.jsx";
-import { DatasheetDrawer } from "./DatasheetDrawer.jsx";
-import { GuideWire } from "./GuideWire.jsx";
 import { MemoryDialog } from "./MemoryDialog.jsx";
 import { MemoryWire } from "./MemoryWire.jsx";
-import { TimeScope } from "./TimeScope.jsx";
-import { WiringGuide } from "./WiringGuide.jsx";
-import { buildWiringGuide, guideProgress, stepSignals } from "../../labs/freeform/wiringGuide.js";
+import { PhysicalWire } from "./PhysicalWire.jsx";
+import { DeviceTourOverlay } from "./DeviceTourOverlay.jsx";
 import { addressLabel } from "../../labs/cpuLab.js";
 import { hex8 } from "../../labs/chips.js";
 import { memoryLane, memorySignal, MEMORY_WIRE_GROUPS } from "../../labs/freeform/memoryWiring.js";
-import { componentProbe, CONNECTION_TEXT, probeSummary } from "../../labs/freeform/pinProbe.js";
-import { courseCanvasPreset } from "../../labs/freeform/presets.js";
-import {
-  circuitFileName, loadGuard, packCircuitText, unpackCircuitText,
-} from "../../labs/freeform/serializeLabCircuit.js";
-import { cycleSummary, timersOf } from "../../labs/freeform/timeScope.js";
+import { planPhysicalRoutes } from "../../labs/freeform/physicalLayout.js";
 import {
   addComponent,
   addWire,
@@ -41,14 +32,17 @@ import {
   removeComponent,
   removeWire,
   serializeCircuit,
+  setWireColor,
   simulate,
   toggleClock,
   toggleSwitch,
   writeCell,
+  WIRE_COLORS,
 } from "../../labs/freeform/engine.js";
 
 const nodeTypes = { device: FreeformDeviceNode };
-const edgeTypes = { memory: MemoryWire, guide: GuideWire };
+const edgeTypes = { memory: MemoryWire, physical: PhysicalWire };
+const PHYSICAL_LAB_IDS = new Set(["dsvlab-alu", "dsvlab-memory", "dsvlab-datapath", "dsvlab-cpu"]);
 
 const PALETTE = [
   {
@@ -104,35 +98,32 @@ function levelText(level) {
   return "悬空";
 }
 
-function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircuitChange, storageKey = "freeform-lab", labId, canvasRun, onCanvasAction, onCanvasReset, onImportLayout, guide, guideTargets }) {
+function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircuitChange, storageKey = "freeform-lab", canvasRun, onCanvasAction, onCanvasReset, guideFocus, timerFeedback,
+  wiringHelp, onWiringHelp, wiringPair, wiringFocus, wrongWires, boardNotice, onSelectDevice }) {
   const [practiceCircuit, setCircuit] = useState(() => initialCircuit ?? createCircuit());
   const [practiceResult, setResult] = useState(() => simulate(practiceCircuit));
   const circuit = canvasRun?.circuit ?? practiceCircuit;
   const result = canvasRun?.result ?? practiceResult;
   const formal = Boolean(canvasRun);
   const memoryBoard = canvasRun?.labId === "dsvlab-memory";
+  const [positions, setPositions] = useState({});
   const [selectedId, setSelectedId] = useState(null);
+  const tourCanvasRef = useRef(null);
+  const tourLabId = canvasRun?.run?.labId ?? canvasRun?.labId ?? circuit.labId ?? null;
   const [selectedWires, setSelectedWires] = useState(() => new Set());
+  const [nextWireColor, setNextWireColor] = useState("");
   const [wireGroup, setWireGroup] = useState("all");
   const [hoveredPin, setHoveredPin] = useState(null);
   const [log, setLog] = useState([]);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [showFloating, setShowFloating] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
-  const [showProbe, setShowProbe] = useState(true);
-  // 接线指引：默认在空白画布时打开，学生已经有线时先给器件栏
-  const [guideStepId, setGuideStepId] = useState(null);
-  const [showGhost, setShowGhost] = useState(true);
-  const [pane, setPane] = useState(null);
+  const [armedWire, setArmedWire] = useState(null);
   const flow = useReactFlow();
   const wrapperRef = useRef(null);
   const selectedWire = circuit.wires.find(wire => selectedWires.has(wire.id));
   const focusedPin = hoveredPin ?? selectedWire?.a;
-  const selectedNet = selectedWire ? result.netOf.get(`${selectedWire.a.comp}#${selectedWire.a.pin}`) : undefined;
-  const hoverNet = memoryBoard && hoveredPin ? result.netOf.get(`${hoveredPin.comp}#${hoveredPin.pin}`) : undefined;
-  // 悬停只临时高亮该网络；只有明确选中导线时才淡化其他线，避免鼠标划过引脚时导线成片变淡
-  const activeNet = hoverNet ?? selectedNet;
-  const muteNet = selectedNet;
+  const activeNet = memoryBoard && focusedPin ? result.netOf.get(`${focusedPin.comp}#${focusedPin.pin}`) : undefined;
   const devices = useMemo(() => new Map(circuit.components.map(device => [device.id, device])), [circuit.components]);
   const focusedDevice = focusedPin ? devices.get(focusedPin.comp) : undefined;
   const focusedName = focusedDevice ? blueprintOf(focusedDevice.type).pins[focusedPin.pin]?.name : undefined;
@@ -140,63 +131,32 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
   const activityRef = useRef({ clockSteps: 0, edges: 0, switches: 0, pulses: 0, timerSteps: 0, memoryWrites: 0 });
   const activity = useCallback(() => ({ ...activityRef.current }), []);
 
-  /* ---------------------------------------------------------- 接线指引 */
-  // 指引直接从参考电路推导：参考电路的每一根线 = 一步
-  const wiringGuide = useMemo(() => {
-    if (!presetCircuit) return null;
-    try {
-      return buildWiringGuide(presetCircuit(), labId);
-    } catch {
-      return null;
-    }
-  }, [presetCircuit, labId]);
-  const guideState = useMemo(() => guideProgress(wiringGuide, circuit), [wiringGuide, circuit]);
-  // 每一根线是“接通有电平”还是“接了但没驱动”：引导学生先合电源、先接上游，而不是反复拆线
-  const guideSignals = useMemo(() => stepSignals(wiringGuide, guideState, result), [wiringGuide, guideState, result]);
-  // 讲义操作：接线还没做完就停在「接线指引」，接完了再看讲义步骤；空白画布也先给指引
-  const wiringPending = Boolean(wiringGuide) && guideState.count < guideState.total;
-  const activePane = pane ?? (wiringPending ? "guide" : guide || circuit.wires.length ? "devices" : "guide");
-  const activeGuideStep = guideStepId
-    ? wiringGuide?.steps.find(item => item.id === guideStepId) ?? guideState.next
-    : guideState.next;
-  // 参考器件编号 → 画布器件编号：学生自己拖器件也能对上
-  const guideEndpoints = useMemo(() => {
-    if (!activeGuideStep) return null;
-    const map = guideState.mapping;
-    return [
-      { comp: map.get(activeGuideStep.from.comp) ?? activeGuideStep.from.comp, pin: activeGuideStep.from.pin },
-      { comp: map.get(activeGuideStep.to.comp) ?? activeGuideStep.to.comp, pin: activeGuideStep.to.pin },
-    ];
-  }, [activeGuideStep, guideState.mapping]);
-  const guidePinMap = useMemo(() => {
-    const map = new Map();
-    for (const end of guideEndpoints ?? []) {
-      if (!map.has(end.comp)) map.set(end.comp, new Set());
-      map.get(end.comp).add(end.pin);
-    }
-    return map;
-  }, [guideEndpoints]);
-  const focusGuideStep = useCallback((step) => {
-    if (!step) return;
-    setGuideStepId(step.id);
-    const a = guideState.mapping.get(step.from.comp) ?? step.from.comp;
-    const b = guideState.mapping.get(step.to.comp) ?? step.to.comp;
-    setTimeout(() => {
-      void flow.fitView({ nodes: [{ id: a }, { id: b }], padding: 0.55, duration: 320, maxZoom: 1.5 });
-    }, 30);
-  }, [flow, guideState.mapping]);
-  /** 一键把参考电路的器件摆上画布（位置/标号/开关初始态都照讲义），但不接线。 */
-  const guideSkeleton = useCallback(() => {
-    if (!wiringGuide) return null;
-    return { ...wiringGuide.reference, wires: [], powered: false };
-  }, [wiringGuide]);
-
-
   useEffect(() => {
-    if (!guideTargets) return;
-    const nodes = guideTargets.map(id => ({ id }));
-    void flow.fitView({ nodes: nodes.length ? nodes : undefined, padding: nodes.length ? 0.28 : 0.13, duration: 220, maxZoom: 1.25 });
-  }, [flow, guideTargets]);
+    if (!guideFocus) return;
+    const nodes = guideFocus.ids.map(id => ({ id }));
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220;
+    void flow.fitView({ nodes: nodes.length ? nodes : undefined, padding: nodes.length ? 0.28 : 0.13, duration, maxZoom: 1.25 });
+  }, [flow, guideFocus]);
+
+  const startDevice = wiringPair?.a.comp;
+  const endDevice = wiringPair?.b.comp;
+  useEffect(() => setArmedWire(null), [wiringPair?.id]);
+  useEffect(() => {
+    if (!startDevice || !endDevice) return;
+    const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180;
+    void flow.fitView({ nodes: [{ id: startDevice }, { id: endDevice }], padding: 0.36, duration, maxZoom: 1.25 });
+  }, [flow, startDevice, endDevice, wiringPair?.id, wiringFocus]);
+
+  const wiringArmed = Boolean(wiringPair && armedWire === wiringPair.id);
+  const onWiringPin = useCallback(end => {
+    if (!wiringPair) return;
+    if (end === "start") {
+      setArmedWire(wiringPair.id);
+    } else if (wiringArmed) {
+      onCanvasAction({ type: "connect", a: wiringPair.a, b: wiringPair.b, color: nextWireColor });
+      setArmedWire(null);
+    }
+  }, [wiringPair, wiringArmed, onCanvasAction, nextWireColor]);
 
   const pushLog = useCallback((text) => {
     setLog((current) => [{ id: `${Date.now()}-${Math.random()}`, text }, ...current].slice(0, 60));
@@ -220,14 +180,6 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
     if (note) pushLog(note);
     return settled.circuit;
   }, [bump, pushLog]);
-
-  const placeGuideDevices = useCallback(() => {
-    const skeleton = guideSkeleton();
-    if (!skeleton) return;
-    commit(skeleton, { note: `按指引摆放 ${skeleton.components.length} 个器件，还没接线` });
-    setPane("guide");
-    setTimeout(() => { void flow.fitView({ padding: 0.12, duration: 260 }); }, 80);
-  }, [commit, flow, guideSkeleton]);
 
   useEffect(() => {
     onCircuitChange?.(circuit, result, activity(), log.map(item => item.text));
@@ -255,66 +207,73 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
         id: component.id,
         blueprint,
         levels,
-        // 开关/脉冲/时钟的外观取器件自身状态，断电时也能看出拨动结果
-        stateOn: component.state?.on === 1 || component.state?.level === 1,
         focusedPins: memoryBoard && activeNet !== undefined ? new Set(blueprint.pins.flatMap((pin, index) =>
           result.netOf.get(`${component.id}#${index}`) === activeNet ? [index] : [])) : undefined,
-        guidePins: guidePinMap.get(component.id),
-        // 引脚探针：每个脚的“悬空 / 已接线无电平 / 接通”与悬停文案
-        pins: showProbe ? componentProbe(result, component) : undefined,
         label: component.label,
         readout,
-        guided: guideTargets?.includes(component.id),
+        guided: guideFocus?.ids.includes(component.id) ? guideFocus : null,
+        wiringStart: wiringPair?.a.comp === component.id ? wiringPair.a.pin : null,
+        wiringEnd: wiringPair?.b.comp === component.id ? wiringPair.b.pin : null,
+        wiringArmed,
+        onWiringPin,
+        powered: circuit.powered,
+        switchOn: Boolean(component.state.on),
         onToggle: () => formal ? onCanvasAction({ type: "switch", id: component.id })
           : commit(toggleSwitch(circuit, component.id), { note: `开关 ${component.id} 切换`, evidence: "switches" }),
         onPulse: (on) => commit(firePulse(circuit, component.id, on), { note: `${component.id} ${on ? "按下" : "释放"}`, evidence: on ? "pulses" : undefined }),
         onFire: formal ? () => onCanvasAction({ type: "pulse", id: component.id }) : undefined,
         onStart: formal && blueprint.behavior === "sequeTimer" ? () => onCanvasAction({ type: "start", id: component.id }) : undefined,
+        timerFeedback,
       },
     };
-  }), [circuit, result, selectedId, commit, formal, onCanvasAction, memoryBoard, activeNet, guideTargets, guidePinMap, showProbe]);
+  }), [circuit, result, selectedId, commit, formal, onCanvasAction, memoryBoard, activeNet, guideFocus, timerFeedback,
+    wiringPair, wiringArmed, onWiringPin]);
+  const positionedNodes = useMemo(() => nodes.map(node => positions[node.id]
+    ? { ...node, position: positions[node.id] }
+    : node), [nodes, positions]);
 
-  // 节点位置由 React Flow 自己管理（拖动时只更新被拖的那个节点），
-  // 避免每帧把位置写回 React state 导致整块画布全部重渲染。
-  const [flowNodes, setFlowNodes] = useState(nodes);
-  useEffect(() => {
-    setFlowNodes(nodes);
-  }, [nodes]);
-
-  const onNodesChange = useCallback((changes) => {
-    setFlowNodes((current) => applyNodeChanges(changes, current));
-  }, []);
+  // 讲义版式走线：器件未移动时走固定通道，移动后自动退回 smoothstep
+  const physicalRoutes = useMemo(() => PHYSICAL_LAB_IDS.has(circuit.labId) ? planPhysicalRoutes(circuit.labId,
+    circuit.wires, new Map(circuit.components.map(component => [component.id, component])), result.netOf) : null,
+    [circuit.labId, circuit.wires, circuit.components, result.netOf]);
 
   const edges = useMemo(() => circuit.wires.map((wire) => {
     const start = result.pinValue(wire.a.comp, wire.a.pin);
     const stroke = start === 1 ? "#e2564f" : start === 0 ? "#2f9e5f" : start === "X" ? "#ef9c1e" : "#b9c4cf";
     const selected = selectedWires.has(wire.id);
-    let next = {
-      type: "smoothstep",
-      style: { stroke: selected ? "#a25501" : stroke, strokeWidth: selected ? 4 : start === "Z" ? 1.5 : 2.4, strokeDasharray: start === "Z" ? "5 4" : undefined },
-    };
+    const customStroke = Object.hasOwn(WIRE_COLORS, wire.color) ? WIRE_COLORS[wire.color] : undefined;
+    const physical = physicalRoutes?.[circuit.wires.indexOf(wire)];
+    const edgeStyle = { stroke: start === "X" ? stroke : customStroke ?? (selected ? "#a25501" : stroke), strokeWidth: selected ? 4 : start === "Z" ? 1.5 : 2.4, strokeDasharray: start === "Z" ? "5 4" : undefined };
+    const points = physical?.points?.length >= 2 ? physical.points : null;
+    let next = points
+      ? { type: "physical", data: { points }, style: edgeStyle }
+      : { type: "smoothstep", style: edgeStyle };
     if (memoryBoard) {
       const [from, to] = [wire.a, wire.b].map(end => {
         const device = devices.get(end.comp);
-        return { device, name: blueprintOf(device.type).pins[end.pin].name };
+        return { device: { ...device, ...positions[device.id] }, name: blueprintOf(device.type).pins[end.pin].name };
       });
       const signals = [memorySignal(from.device.id, from.name), memorySignal(to.device.id, to.name)];
       const signal = signals.find(item => item.group !== "control") ?? signals[0];
       const net = result.netOf.get(`${wire.a.comp}#${wire.a.pin}`);
       const highlighted = activeNet !== undefined && activeNet === net;
-      const muted = muteNet !== undefined ? muteNet !== net : wireGroup !== "all" && signal.group !== wireGroup;
+      const muted = activeNet !== undefined ? !highlighted : wireGroup !== "all" && signal.group !== wireGroup;
       next = {
         type: "memory",
         data: { ...signal, lane: memoryLane(from, to) },
         ariaLabel: `${MEMORY_WIRE_GROUPS[signal.group].label} ${from.device.label} ${from.name} 至 ${to.device.label} ${to.name}，${levelText(start)}`,
         domAttributes: { "data-wire-group": signal.group, "data-wire-highlighted": String(highlighted), "data-wire-muted": String(muted) },
         style: {
-          stroke: start === "X" ? "#be2c38" : MEMORY_WIRE_GROUPS[signal.group].color,
+          stroke: start === "X" ? "#be2c38" : customStroke ?? MEMORY_WIRE_GROUPS[signal.group].color,
           strokeWidth: highlighted || selected ? 3 : 1.55,
           opacity: muted ? 0.16 : start === "Z" && !highlighted ? 0.68 : 1,
           strokeDasharray: start === "Z" ? "5 3" : undefined,
         },
       };
+    }
+    if (wrongWires?.includes(wire.id)) {
+      next.domAttributes = { ...next.domAttributes, "data-wiring-mistake": "true" };
+      next.style = { ...next.style, stroke: "#be2c38", strokeWidth: selected ? 5 : 3.5, opacity: 1, strokeDasharray: "5 3" };
     }
     return {
       id: wire.id,
@@ -325,27 +284,15 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
       selected,
       ...next,
     };
-  }), [circuit.wires, result, selectedWires, memoryBoard, devices, activeNet, muteNet, wireGroup]);
+  }), [circuit.wires, result, selectedWires, memoryBoard, devices, positions, activeNet, wireGroup, wrongWires]);
 
-  // 指引虚影线：告诉学生“这根线该从哪个脚连到哪个脚”，不可选中、不参与电路
-  const flowEdges = useMemo(() => {
-    if (!showGhost || !guideEndpoints) return edges;
-    const ids = new Set(circuit.components.map(item => item.id));
-    const [a, b] = guideEndpoints;
-    if (!ids.has(a.comp) || !ids.has(b.comp)) return edges;
-    return [...edges, {
-      id: "__guide-wire__",
-      type: "guide",
-      source: a.comp,
-      sourceHandle: String(a.pin),
-      target: b.comp,
-      targetHandle: String(b.pin),
-      selectable: false,
-      deletable: false,
-      focusable: false,
-      data: {},
-    }];
-  }, [circuit.components, edges, guideEndpoints, showGhost]);
+  const preview = wiringPair ? {
+    id: "wiring-guide-preview", source: wiringPair.a.comp, sourceHandle: String(wiringPair.a.pin),
+    target: wiringPair.b.comp, targetHandle: String(wiringPair.b.pin), type: "smoothstep",
+    selectable: false, deletable: false, focusable: false, interactionWidth: 0, ariaLabel: "接线示意",
+    className: "ff-wiring-preview", zIndex: 2,
+    style: { stroke: "#1561a6", strokeWidth: 2.25, strokeDasharray: "8 5" },
+  } : null;
 
   const onEdgesChange = useCallback(changes => {
     const selection = changes.filter(change => change.type === "select" || change.type === "remove");
@@ -358,12 +305,10 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
       }
       return next;
     });
-    // 选中导线时把器件选中态清掉，否则按 Delete 会把残留选中的器件一起删掉
-    if (selection.some(change => change.selected)) setSelectedId(null);
   }, []);
 
   function tracePointedPin(event) {
-    const handle = event.target.closest?.(".ff-handle");
+    const handle = event.buttons === 0 ? event.target.closest?.(".ff-handle") : null;
     const comp = handle?.dataset.nodeid;
     const pin = Number(handle?.dataset.handleid);
     setHoveredPin(current => {
@@ -372,24 +317,41 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
     });
   }
 
+  const onNodesChange = useCallback((changes) => {
+    const moved = {};
+    for (const change of changes) {
+      if (change.type === "position" && change.position) moved[change.id] = change.position;
+    }
+    if (Object.keys(moved).length) setPositions((current) => ({ ...current, ...moved }));
+  }, []);
+
   const onNodeDragStop = useCallback((event, node) => {
     if (formal) onCanvasAction({ type: "move", id: node.id, ...node.position });
     else setCircuit((current) => moveComponent(current, node.id, node.position.x, node.position.y));
+    setPositions((current) => {
+      const next = { ...current };
+      delete next[node.id];
+      return next;
+    });
   }, [formal, onCanvasAction]);
 
   const onConnect = useCallback((connection) => {
     if (connection.source === null || connection.target === null) return;
     const a = { comp: connection.source, pin: Number(connection.sourceHandle) };
     const b = { comp: connection.target, pin: Number(connection.targetHandle) };
-    setGuideStepId(null);
-    if (formal) { onCanvasAction({ type: "connect", a, b }); return; }
+    if (formal) { setArmedWire(null); onCanvasAction({ type: "connect", a, b, color: nextWireColor }); return; }
     const nameOf = (compId, pin) => {
       const component = circuit.components.find((item) => item.id === compId);
       return blueprintOf(component.type).pins[pin]?.name || "引脚";
     };
-    commit(addWire(circuit, a, b), { note: `${a.comp}.${nameOf(a.comp, a.pin)} ↔ ${b.comp}.${nameOf(b.comp, b.pin)}` });
-    setGuideStepId(null);
-  }, [circuit, commit, formal, onCanvasAction]);
+    commit(addWire(circuit, a, b, nextWireColor), { note: `${a.comp}.${nameOf(a.comp, a.pin)} ↔ ${b.comp}.${nameOf(b.comp, b.pin)}` });
+  }, [circuit, commit, formal, nextWireColor, onCanvasAction]);
+
+  function chooseWireColor(color) {
+    if (!selectedWire) setNextWireColor(color);
+    else if (formal) onCanvasAction({ type: 'wire-color', id: selectedWire.id, color });
+    else commit(setWireColor(circuit, selectedWire.id, color), { note: '调整导线颜色' });
+  }
 
   const onNodesDelete = useCallback((deleted) => {
     if (formal) return;
@@ -398,44 +360,18 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
     commit(next, { note: `删除 ${deleted.length} 个器件` });
   }, [circuit, commit, formal]);
 
-  /** 拆线的唯一出口：工具栏按钮、Delete 键、React Flow 自带删除都走这里。 */
-  const dropWires = useCallback((ids) => {
-    const targets = ids.filter(id => circuit.wires.some(wire => wire.id === id));
-    setSelectedWires(new Set());
-    setGuideStepId(null);
-    if (!targets.length) return;
+  const onEdgesDelete = useCallback((deleted) => {
     if (formal) {
-      for (const id of targets) {
-        const wire = circuit.wires.find(item => item.id === id);
+      for (const edge of deleted) {
+        const wire = circuit.wires.find(item => item.id === edge.id);
         if (wire) onCanvasAction({ type: "disconnect", a: wire.a, b: wire.b });
       }
       return;
     }
     let next = circuit;
-    for (const id of targets) next = removeWire(next, id);
-    commit(next, { note: `断开 ${targets.length} 根线` });
+    for (const edge of deleted) next = removeWire(next, edge.id);
+    commit(next, { note: `断开 ${deleted.length} 根线` });
   }, [circuit, commit, formal, onCanvasAction]);
-
-  const onEdgesDelete = useCallback((deleted) => {
-    dropWires(deleted.map(edge => edge.id));
-  }, [dropWires]);
-
-  // 键盘删除兜底：焦点落在按钮/画布任意位置都能拆线（输入框里打字不拦）。
-  useEffect(() => {
-    function onKey(event) {
-      if (event.key !== "Delete" && event.key !== "Backspace") return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      const target = event.target;
-      const tag = target?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
-      if (!selectedWires.size) return;
-      event.preventDefault();
-      event.stopPropagation();
-      dropWires([...selectedWires]);
-    }
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [dropWires, selectedWires]);
 
   function addDevice(type, position) {
     if (formal) return;
@@ -470,14 +406,6 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
   const memories = memoryComponents(circuit);
   const selected = circuit.components.find((component) => component.id === selectedId) ?? null;
   const powered = circuit.powered;
-  /** 节拍观测：把 phase 变成 T1~T4 轨道，学生看得到自己走到第几拍。 */
-  const timerList = useMemo(() => timersOf(circuit), [circuit]);
-  const scope = useMemo(() => cycleSummary(canvasRun?.lastEdges ?? [], timerList), [canvasRun?.lastEdges, timerList]);
-  /** 探针汇总：悬空/无驱动/接通三档数量，给工具栏与观测面板共用同一份口径。 */
-  const probeRow = useMemo(() => probeSummary(result, circuit), [result, circuit]);
-  /** 器件手册抽屉：手册跟着画布走，学生不用退出实验台去翻讲义 PDF。 */
-  const [datasheetOpen, setDatasheetOpen] = useState(false);
-  const presentTypes = useMemo(() => [...new Set(circuit.components.map(item => item.type))], [circuit.components]);
 
   function setPower(on) {
     if (formal) { onCanvasAction({ type: "power" }); return; }
@@ -549,12 +477,12 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
   /** 导出电路文件：教师可以把它发给学生，学生用「载入电路文件」直接打开。 */
   function exportCircuit() {
     try {
-      const text = packCircuitText({ labId: labId ?? storageKey, circuit, title: storageKey });
-      const blob = new Blob([text], { type: "application/json" });
+      const data = JSON.stringify(serializeCircuit(circuit), null, 2);
+      const blob = new Blob([data], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = circuitFileName(labId ?? storageKey);
+      link.download = `${storageKey}-电路-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       URL.revokeObjectURL(url);
       pushLog("已导出电路文件");
@@ -563,27 +491,19 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
     }
   }
 
-  /** 从文件载入电路（教师发的 .json）。跨实验、坏文件都在这里被拦下，不会半途改画布。 */
+  /** 从文件载入电路（教师发的 .json）。 */
   function importCircuit(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) return window.alert("电路文件不能超过 2 MB。");
     const reader = new FileReader();
-    reader.onerror = () => window.alert("无法读取电路文件。");
     reader.onload = () => {
       try {
-        const loaded = unpackCircuitText(String(reader.result), { labId: labId ?? storageKey });
-        if (formal) {
-          onImportLayout(loaded.circuit);
-          return;
-        }
-        const warning = loadGuard(circuit, loaded.circuit);
-        if (warning) pushLog(`载入提示：${warning}`);
-        commit(loaded.circuit, { note: `载入电路文件（${loaded.circuit.components.length} 个器件 / ${loaded.circuit.wires.length} 根线）` });
+        const restored = deserializeCircuit(JSON.parse(String(reader.result)));
+        if (!restored) { pushLog("文件格式不对，无法载入"); return; }
+        commit(restored, { note: `载入电路文件（${restored.components.length} 个器件）` });
         setTimeout(() => flow.fitView({ padding: 0.12, duration: 260 }), 80);
       } catch (error) {
-        if (formal) return window.alert(`无法载入接线：${error.message}`);
         pushLog(`载入失败：${error.message}`);
       }
     };
@@ -591,121 +511,86 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
   }
 
   function autoWire() {
-    pushLog("提示：从器件栏拖入器件，按住引脚拖到另一个引脚即可连线；点中导线后按 Delete 或点「断开选中导线」拆线。");
+    pushLog("提示：从器件栏拖入器件，按住引脚拖到另一个引脚即可连线；Delete 删除选中项。");
   }
 
-  const guidePane = Boolean(wiringGuide) && activePane === "guide";
-  const sidePaneLabel = guide ? "讲义步骤" : "器件";
-  const palettePane = guide ?? (
-    <>
-      <div className="ff-palette-head">
-        <strong>实验设备</strong>
-        <small>{formal ? "在画布引脚之间拖线，点击元件操作" : "拖到画布，或点一下放中间"}</small>
-      </div>
-      {formal ? <>
-        <p>开关、单脉冲和节拍发生器都在电路图上。</p>
-        <p>点一下导线选中它，再按 Delete，或点上方「断开选中导线」拆线。</p>
-      </> : PALETTE.map((group) => (
-        <section className="ff-palette-group" key={group.group}>
-          <h4>{group.group}</h4>
-          <div className="ff-palette-items">
-            {group.items.map(([type, title]) => (
-              <button
-                className="ff-palette-item"
-                draggable
-                key={type}
-                onClick={() => addDevice(type)}
-                onDragStart={(event) => {
-                  event.dataTransfer.setData("text/freeform-device", type);
-                  event.dataTransfer.effectAllowed = "copy";
-                }}
-                title={title}
-                type="button"
-              >
-                {title}
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
-    </>
-  );
-
   return (
-    <div className={`ff-lab${showInspector ? " ff-observing" : ""}${guidePane ? " ff-guide-mode" : ""}`} ref={wrapperRef}>
-      <aside aria-label={guidePane ? "接线指引" : guide ? "实验教程" : "实验器件"} className="ff-palette">
-        {wiringGuide ? (
-          <div className="ff-pane-tabs" role="tablist">
-            <button
-              aria-selected={guidePane}
-              className={guidePane ? "is-active" : ""}
-              onClick={() => setPane("guide")}
-              role="tab"
-              type="button"
-            >
-              接线指引 <em>{guideState.count}/{guideState.total}</em>
-            </button>
-            <button
-              aria-selected={!guidePane}
-              className={!guidePane ? "is-active" : ""}
-              onClick={() => setPane("devices")}
-              role="tab"
-              type="button"
-            >
-              {sidePaneLabel}
-            </button>
-          </div>
-        ) : null}
-        {guidePane ? (
-          <WiringGuide
-            activeStepId={guideStepId}
-            endpoints={guideEndpoints}
-            guide={wiringGuide}
-            signals={guideSignals}
-            onLoadPreset={formal ? () => onCanvasAction({ type: "reference" }) : presetCircuit ? loadPreset : undefined}
-            onPickStep={focusGuideStep}
-            onPlaceDevices={formal ? undefined : placeGuideDevices}
-            onToggleGhost={() => setShowGhost(value => !value)}
-            progress={guideState}
-            showGhost={showGhost}
-          />
-        ) : palettePane}
-      </aside>
+    <div className={`ff-lab${showInspector ? " ff-observing" : ""}${formal ? " ff-formal" : ""}`} ref={wrapperRef}>
+      {!formal && <aside className="ff-palette" aria-label="实验器件">
+        <div className="ff-palette-head">
+          <strong>实验设备</strong>
+          <small>拖到画布，或点一下放中间</small>
+        </div>
+        {PALETTE.map((group) => (
+          <section className="ff-palette-group" key={group.group}>
+            <h4>{group.group}</h4>
+            <div className="ff-palette-items">
+              {group.items.map(([type, title]) => (
+                <button
+                  className="ff-palette-item"
+                  draggable
+                  key={type}
+                  onClick={() => addDevice(type)}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData("text/freeform-device", type);
+                    event.dataTransfer.effectAllowed = "copy";
+                  }}
+                  title={title}
+                  type="button"
+                >
+                  {title}
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </aside>}
 
       <div className="ff-main">
         <div className="ff-toolbar">
-          <button className={powered ? "ff-power on" : "ff-power"} onClick={() => setPower(!powered)} type="button">
-            ⏻ {powered ? "电源已合" : "合上电源"}
-          </button>
+          <div className="ff-power-control" title="总电源控制整块电路的供电，画布上的开关保持各自的位置。">
+            <span>总电源</span>
+            <button className={powered ? "ff-power on" : "ff-power"} aria-pressed={powered} onClick={() => setPower(!powered)} type="button">
+              ⏻ {powered ? "电源已合" : "合上电源"}
+            </button>
+          </div>
+          <label className="ff-wire-color">
+            {selectedWire ? "所选导线颜色" : "新导线颜色"}
+            <select value={selectedWire ? selectedWire.color ?? "" : nextWireColor} onChange={event => chooseWireColor(event.target.value)}>
+              <option value="">自动</option>
+              {Object.keys(WIRE_COLORS).map(color => <option key={color}>{color}</option>)}
+            </select>
+          </label>
+          <span className="ff-switch-help">单击开关切换 0 / 1，按住拖动可移位</span>
           {!formal && <><button onClick={stepTimer} type="button">节拍 +1</button>
           <button onClick={stepClock} type="button">时钟步</button>
           <button onClick={toggleAllClocks} type="button">脉冲翻转</button></>}
           {(!formal || memories.length > 0) && <button onClick={() => setMemoryOpen(true)} type="button">{formal ? "查看存储器" : "存储器读写"}{memories.length ? `（${memories.length}）` : ""}</button>}
-          {formal ? <button className="ff-preset" onClick={() => { setSelectedWires(new Set()); onCanvasAction({ type: "reference" }); }} type="button">载入讲义参考电路</button>
+          {formal ? <button className="ff-preset" onClick={() => { setSelectedWires(new Set()); onCanvasAction({ type: "reference" }); }} type="button">
+            示例接线（扣十分）
+          </button>
             : <><button onClick={saveCircuit} type="button">保存电路</button>
           <button onClick={loadCircuit} type="button">载入电路</button>
           {presetCircuit ? <button className="ff-preset" onClick={loadPreset} type="button">载入讲义参考电路</button> : null}
-          <button onClick={autoWire} type="button">怎么用？</button></>}
           <button onClick={exportCircuit} type="button">导出电路文件</button>
           <label className="ff-import">
             载入电路文件
             <input accept="application/json,.json" onChange={importCircuit} type="file" />
           </label>
-          <button className="ff-datasheet-open" onClick={() => setDatasheetOpen(true)} type="button">器件手册</button>
+          <button onClick={autoWire} type="button">怎么用？</button></>}
           <span className="ff-toolbar-gap" />
-          {selectedWires.size ? (
-            <button className="danger" onClick={() => dropWires([...selectedWires])} type="button">
-              断开选中导线（{selectedWires.size}）
-            </button>
-          ) : null}
+          {formal && <button className="ff-wiring-toggle" aria-pressed={wiringHelp} onClick={() => {
+            setArmedWire(null);
+            onWiringHelp();
+          }} type="button">接线向导</button>}
           <button aria-expanded={showInspector} onClick={() => setShowInspector(value => !value)} type="button">观测面板</button>
-          <button aria-pressed={showProbe} className={probeRow.counts.off && showProbe ? "ff-probe has-off" : "ff-probe"}
-            onClick={() => setShowProbe(value => !value)} title="在引脚上标出悬空 / 已接线 / 接通"
-            type="button">
-            引脚探针{showProbe ? ` ${probeRow.counts.live}/${probeRow.total}` : " 已关"}
-          </button>
+          {formal && <button type="button" disabled={!circuit.wires.length} onClick={() => {
+            setSelectedWires(new Set());
+            onCanvasAction({ type: "clear-wires" });
+          }}>清空导线，自己接线</button>}
           <button className="danger" onClick={formal ? onCanvasReset : clearAll} type="button">{formal ? "重置实验" : "清空"}</button>
         </div>
+        {boardNotice && <p className="ff-board-notice" role="status">{boardNotice}</p>}
         {memoryBoard && <div className="ff-wire-tools">
           <div className="ff-wire-groups" role="group" aria-label="按用途查看导线">
             <button aria-pressed={wireGroup === "all"} onClick={() => setWireGroup("all")} type="button">全部</button>
@@ -721,16 +606,9 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
           </span>
         </div>}
 
-        {timerList.length ? (
-          <TimeScope
-            onStep={formal ? undefined : stepTimer}
-            timer={timerList[0]}
-            text={scope.text}
-          />
-        ) : null}
-
         <div
           className={`ff-canvas${memoryBoard ? " ff-canvas-memory" : ""}`}
+          ref={tourCanvasRef}
           onPointerMove={memoryBoard ? tracePointedPin : undefined}
           onPointerLeave={memoryBoard ? () => setHoveredPin(null) : undefined}
           onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; }}
@@ -744,31 +622,35 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
             </div>
           ) : null}
           <ReactFlow
-            autoPanOnNodeDrag={false}
-            autoPanOnConnect={false}
+            autoPanOnNodeDrag={!formal}
+            nodeClickDistance={4}
+            nodeDragThreshold={4}
             connectionMode={ConnectionMode.Loose}
+            connectOnClick={!wiringHelp}
             deleteKeyCode={["Delete", "Backspace"]}
-            edges={flowEdges}
+            edges={preview ? [...edges, preview] : edges}
             fitView
             fitViewOptions={{ padding: 0.13, minZoom: formal ? 0.15 : 1, maxZoom: 1.25 }}
             minZoom={0.15}
-            nodes={flowNodes}
-            nodesDraggable
+            nodes={positionedNodes}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             onConnect={onConnect}
+            connectionLineStyle={nextWireColor ? { stroke: WIRE_COLORS[nextWireColor], strokeWidth: 2.5 } : undefined}
             onEdgesChange={onEdgesChange}
             onEdgesDelete={onEdgesDelete}
-            onNodeClick={(event, node) => setSelectedId(node.id)}
+            onNodeClick={(event, node) => { setSelectedId(node.id); onSelectDevice?.(node.id); }}
+            onNodeDragStart={memoryBoard ? () => setHoveredPin(null) : undefined}
             onNodeDragStop={onNodeDragStop}
             onNodesChange={onNodesChange}
             onNodesDelete={onNodesDelete}
-            onPaneClick={() => setSelectedId(null)}
+            onPaneClick={() => { setSelectedId(null); onSelectDevice?.(null); }}
             proOptions={{ hideAttribution: true }}
           >
             <Background color="#d6e0e9" gap={16} />
             <Controls showInteractive={false} />
           </ReactFlow>
+          {tourLabId ? <DeviceTourOverlay labId={tourLabId} containerRef={tourCanvasRef} onFinish={() => {}} /> : null}
         </div>
       </div>
 
@@ -786,23 +668,6 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
           ) : null}
           {showFloating && result.floating.length ? (
             <p className="ff-floating-list">{result.floating.join("、")}</p>
-          ) : null}
-        </section>
-
-        <section>
-          <h4>引脚探针</h4>
-          <div className="ff-probe-counts">
-            <span className="ff-conn-live">接通 {probeRow.counts.live}</span>
-            <span className="ff-conn-dead">已接线 · 无电平 {probeRow.counts.dead}</span>
-            <span className="ff-conn-off">悬空 {probeRow.counts.off}</span>
-          </div>
-          {probeRow.off.length ? (
-            <button className="ff-link" onClick={() => setShowProbe(value => !value)} type="button">
-              {showProbe ? "在画布上收起探针标记" : "在画布上标出这些脚"}
-            </button>
-          ) : <p className="ff-empty">所有引脚都已接进网络</p>}
-          {showProbe && probeRow.off.length ? (
-            <p className="ff-floating-list">悬空：{probeRow.off.slice(0, 18).join("、")}{probeRow.off.length > 18 ? ` 等 ${probeRow.off.length} 个` : ""}</p>
           ) : null}
         </section>
 
@@ -829,7 +694,7 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
           <ol className="ff-log">
             {formal ? canvasRun.history.slice(-14).reverse().map((entry, index) => <li key={index}>{entry}</li>)
               : log.slice(0, 14).map((entry) => <li key={entry.id}>{entry.text}</li>)}
-            {(formal ? canvasRun.history : log).length === 0 ? <li className="ff-empty">还没有操作</li> : null}
+            {log.length === 0 ? <li className="ff-empty">还没有操作</li> : null}
           </ol>
         </section>
       </aside>
@@ -840,12 +705,6 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
         onClose={() => setMemoryOpen(false)}
         onWrite={formal ? undefined : (id, address, value) => commit(writeCell(circuit, id, address, value), { note: `存储单元 ${address.toString(16).toUpperCase().padStart(2, "0")}H ← ${value.toString(16).toUpperCase().padStart(2, "0")}H`, evidence: "memoryWrites" })}
         open={memoryOpen}
-      />
-
-      <DatasheetDrawer
-        onClose={() => setDatasheetOpen(false)}
-        open={datasheetOpen}
-        presentTypes={presentTypes}
       />
     </div>
   );

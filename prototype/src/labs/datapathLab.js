@@ -1,5 +1,5 @@
 /**
- * 实验三　数据通路（预接电路 + 学生补 13 条控制线）。
+ * 实验三　数据通路（预接电路 + 学生补齐 13 个控制信号）。
  *
  * 微命令集合取自讲义表 4-1（13 位）：
  *   bit12 S3 · 11 S2 · 10 S1 · 9 S0 · 8 M · 7 ~Cn · 6 ~CE · 5 WE ·
@@ -33,7 +33,7 @@ export const DATAPATH_LAB_WIRES = Object.freeze(MICRO_FIELDS.map((field) => ({
   id: field.key,
   from: `控制开关 ${field.label}`,
   to: `电路控制点 ${field.label}`,
-  hint: `表 1 微控制命令要求接 ${field.label}。`,
+  hint: `表 4-1 微控制命令要求接 ${field.label}。`,
 })));
 
 /**
@@ -78,6 +78,13 @@ export function encodeMicro(micro) {  return MICRO_FIELDS.reduce((word, field) =
 export function microBits(micro) {
   const word = encodeMicro(micro);
   return Array.from({ length: 13 }, (_, index) => (word >> (12 - index)) & 1);
+}
+
+export function matchesDatapathControls(word, expected) {
+  // S3～S0、M、Cn 只影响运算器输出。CE 未选中时，WE 不影响存储器。
+  const aluMask = expected.aluBus === 1 ? 0b1111110000000 : 0;
+  const ramMask = expected.ce === 1 ? 1 << 5 : 0;
+  return ((word ^ encodeMicro(expected)) & ~(aluMask | ramMask)) === 0;
 }
 
 export function observeDatapathLab(state) {
@@ -127,7 +134,7 @@ export function applyDatapathLabAction(state, action) {
       const wired = state.wired.includes(id) ? state.wired.filter((item) => item !== id) : [...state.wired, id];
       const next = { ...state, wired };
       const done = DATAPATH_LAB_WIRES.every((wire) => wired.includes(wire.id));
-      return { state: pushLog(next, done ? "13 条控制线已全部接好。" : `已${wired.includes(id) ? "连接" : "拆除"}控制线 ${id.toUpperCase()}`), feedback: { tone: done ? "ok" : "info", message: done ? "控制线齐了，可以按表 4-2 设微命令。" : "按表 1 逐条接控制信号线。" } };
+      return { state: pushLog(next, done ? "13 个控制信号已全部接好。" : `已${wired.includes(id) ? "连接" : "拆除"}控制线 ${id.toUpperCase()}`), feedback: { tone: done ? "ok" : "info", message: done ? "控制线齐了，可以按表 4-2 设微命令。" : "按表 4-1 逐条接控制信号线。" } };
     }
     case "switch":
     case "switches": {
@@ -267,7 +274,7 @@ export const DATAPATH_ANSWER_KEY = Object.freeze({
 
 export const DATAPATH_LAB_HELP = Object.freeze([
   "预置：DR1、DR2、AR 的 ~MR 置 1，时序发生器 Step 置 1，再开电源。",
-  "按表 1 把 13 条控制线接到电路上方的控制开关。",
+  "按表 4-1 接齐 13 个控制信号，注意同一个开关可以接到多个引脚。",
   "A+B：SW=03H→DR1；SW=02H→AR；存储器操作数→DR2（B 从 RAM 实际读出）；DR1+DR2 经总线写回 DR1。",
   "C-D→E：17H→DR1、08H→DR2、00H→AR，最后一次周期要 ~CE=0、WE=1 才真正写入 00H。",
   "每一步单击 Start 走一个 CPU 周期，观察 T1～T4 与总线灯。",

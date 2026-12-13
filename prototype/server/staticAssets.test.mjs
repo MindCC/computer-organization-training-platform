@@ -8,9 +8,10 @@ import { gzipSync, brotliCompressSync, gunzipSync, brotliDecompressSync } from '
 import express from 'express';
 import { staticAssets } from './staticAssets.js';
 
-test('static assets negotiate compression, caching, HEAD and byte ranges', async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'zcyl-static-'));
-  await mkdir(path.join(root, 'assets'));
+test('static assets under a hidden checkout negotiate compression, caching, HEAD and byte ranges', async () => {
+  const workspace = await mkdtemp(path.join(os.tmpdir(), 'zcyl-static-'));
+  const root = path.join(workspace, '.checkout', 'dist');
+  await mkdir(path.join(root, 'assets'), { recursive: true });
   const data = Buffer.from('export const text="课程";'.repeat(200));
   const file = path.join(root, 'assets', 'index-hash.js');
   await Promise.all([writeFile(file, data), writeFile(`${file}.gz`, gzipSync(data)), writeFile(`${file}.br`, brotliCompressSync(data)), writeFile(path.join(root, 'index.html'), '<html>hello</html>'),writeFile(path.join(root,'plain.css'),'body{}')]);
@@ -42,5 +43,5 @@ test('static assets negotiate compression, caching, HEAD and byte ranges', async
     assert.equal(plain.status, 200); assert.equal(plain.headers['content-encoding'], undefined);
     assert.equal((await request('/%2e%2e/private.js')).status, 404);
     assert.equal((await request('/.vite/manifest.json')).status, 404);
-  } finally { await new Promise(resolve => server.close(resolve)); await rm(root, { recursive: true, force: true }); }
+  } finally { await new Promise(resolve => server.close(resolve)); await rm(workspace, { recursive: true, force: true }); }
 });

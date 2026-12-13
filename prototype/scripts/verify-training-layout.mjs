@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { clickTopNavItem } from './nav-helpers.mjs';
 const require = createRequire("E:/workspace/composition-principle-platform/prototype/package.json");
 const { chromium } = require("playwright");
 
@@ -14,8 +15,7 @@ try {
   await page.waitForTimeout(400);
   await page.locator(".demo-login-button").first().click();
   await page.waitForTimeout(1800);
-  const training = page.locator("button,a", { hasText: "实训平台" });
-  if (await training.count()) await training.first().click();
+  await clickTopNavItem(page, '实训平台');
   await page.waitForTimeout(1200);
   const cards = await page.locator(".training-chapter:not(.is-collapsed)").evaluateAll((items) => items.map((card) => ({
     height: card.getBoundingClientRect().height,

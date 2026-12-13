@@ -69,28 +69,24 @@ export async function createCourseLabRecording(page, directory, name, enabled) {
       if (chapter) chapters.push({ start: time, title: message });
       await page.waitForTimeout(pause);
     },
-    async showReport(filename, notes, image) {
+    async showPdf(screenshot) {
       if (!capture) return;
-      await page.evaluate(({ filename, notes, image }) => {
-        const frame = document.createElement("div");
-        frame.id = "course-lab-video-report";
-        Object.assign(frame.style, { position: "fixed", inset: "0", zIndex: "2147483645", display: "grid", justifyItems: "center", padding: "3%", background: "white" });
-        const heading = document.createElement("h2");
-        heading.textContent = "Word 报告内容摘录 · " + filename;
-        const board = document.createElement("img");
-        board.src = image;
-        board.alt = "实验报告电路截图";
-        board.style.maxHeight = "60vh";
-        frame.append(heading, board);
-        for (const note of notes) {
-          const p = document.createElement("p");
-          p.textContent = note;
-          frame.append(p);
-        }
-        document.body.append(frame);
-      }, { filename, notes, image });
-      await page.waitForTimeout(3200);
-      await page.locator("#course-lab-video-report").evaluate(element => element.remove());
+      const pictures = screenshot.pages.map(item => item.dataUrl);
+      for (const dataUrl of pictures) {
+        await page.evaluate(src => {
+          const frame = document.createElement("div");
+          frame.id = "course-lab-video-pdf";
+          Object.assign(frame.style, { position: "fixed", inset: "0", zIndex: "2147483645", display: "grid", placeItems: "center", background: "#e7edf4" });
+          const pdfPage = document.createElement("img");
+          pdfPage.src = src;
+          pdfPage.alt = "实验报告 PDF 页面";
+          Object.assign(pdfPage.style, { maxWidth: "100%", maxHeight: "100dvh", objectFit: "contain" });
+          frame.append(pdfPage);
+          document.body.append(frame);
+        }, dataUrl);
+        await page.waitForTimeout(3200);
+        await page.locator("#course-lab-video-pdf").evaluate(element => element.remove());
+      }
     },
     async save() {
       if (!capture) return;

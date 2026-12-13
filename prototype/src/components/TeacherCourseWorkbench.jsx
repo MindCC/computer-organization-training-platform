@@ -3,6 +3,7 @@ import { api } from "../apiClient.js";
 import { CourseLabReview } from "./CourseLabReview.jsx";
 import { TeacherXiaoxinPolicy } from "./TeacherXiaoxinPolicy.jsx";
 
+
 const defaultDraft = () => ({ title: "", summary: "", learningObjectives: [""], guideChallengeId: "computer-components", guideScript: [{ id: "cpu", title: "观察 CPU", instruction: "点击并观察 CPU 的位置。", action: { type: "highlightPart", partId: "cpu" }, completion: "acknowledge" }], assignmentOutline: { title: "", description: "" }, projectOutline: { title: "", description: "", milestones: [{ id: "proposal", title: "方案草稿", description: "说明分工和部件协作。" }] } });
 
 export function TeacherCourseWorkbench({ classId, students = [], readOnly = false, readOnlyReason = '' }) {

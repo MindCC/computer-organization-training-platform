@@ -156,6 +156,9 @@ if [[ -d "$PROTO_DIR/dist" ]]; then cp -a "$PROTO_DIR/dist" "$backup_dir/dist"; 
 log '在独立目录准备新版代码、依赖和前端'
 install -d -m 755 "$stage_dir/source"
 repo_git archive "$target" | tar -x -C "$stage_dir/source"
+if [[ -f "$stage_dir/source/deploy/ensure-course-lab-pdf.sh" ]]; then
+  bash "$stage_dir/source/deploy/ensure-course-lab-pdf.sh"
+fi
 chown -R "$REPO_USER" "$stage_dir/source"
 staged_proto="$stage_dir/source/prototype"
 (

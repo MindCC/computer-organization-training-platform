@@ -12,6 +12,12 @@
 }
 .ff-lab.ff-observing { grid-template-columns: clamp(112px, 13vw, 178px) minmax(0, 1fr) minmax(200px, 18%); }
 .ff-lab .ff-inspector[hidden] { display: none; }
+.ff-lab.ff-formal { grid-template-columns: minmax(0, 1fr); }
+.ff-power-control, .ff-wire-color { display: inline-flex; align-items: center; flex: none; gap: 5px; }
+.ff-wire-color select { padding: 4px; border: 1px solid #aebfce; border-radius: 5px; background: #fff; color: inherit; font: inherit; }
+@media (min-width: 961px) {
+  .ff-lab.ff-formal.ff-observing { grid-template-columns: minmax(0, 1fr) minmax(150px, 22%); }
+}
 
 /* ---------------------------------------------------------------- 器件栏 */
 .ff-palette {
@@ -155,7 +161,49 @@
 .ff-chip.is-selected { border-color: var(--teal, #2ba98e); box-shadow: 0 0 0 2px rgba(43, 169, 142, .2); }
 .ff-chip-face { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1.1; pointer-events: none; }
 .ff-chip-readout { font: 600 10px/1.1 ui-monospace, Consolas, monospace; color: #0d5948; }
-.ff-timer button { background: #edf7f2; border: 1px solid #b4d6c7; border-radius: 5px; color: #175841; cursor: pointer; padding: 4px 10px; }
+.ff-timer { flex-direction: column; gap: 3px; }
+.ff-timer-start {
+  position: relative;
+  min-width: 67px;
+  min-height: 23px;
+  padding: 2px 7px;
+  border: 1px solid #438477;
+  border-radius: 5px;
+  background: #d9eee7;
+  box-shadow: 0 2px 0 #367466;
+  color: #12483b;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.ff-timer-start:hover { background: #c0e4d9; }
+.ff-timer-start:focus-visible { outline: 2px solid #1561a6; outline-offset: 2px; }
+.ff-timer-start:active { transform: translateY(2px); box-shadow: none; background: #acd8ca; }
+.ff-timer-status {
+  color: #53677e;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.ff-timer-status.is-recorded { color: #115e49; }
+.ff-timer-status.is-warning { color: #79410c; }
+.ff-timer-flash {
+  position: absolute;
+  inset: -3px;
+  border: 2px solid #147b65;
+  border-radius: 7px;
+  pointer-events: none;
+  animation: ff-timer-ack 0.55s ease-out both;
+}
+@keyframes ff-timer-ack {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ff-timer-flash { animation-timing-function: steps(1, end); }
+}
 .ff-chip-name {
   font-size: 12px;
   font-weight: 700;
@@ -199,6 +247,37 @@
   min-height: 13px;
   z-index: 12;
 }
+.ff-lab .react-flow__handle.ff-handle[data-wiring-pin] {
+  z-index: 14;
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  min-height: 12px;
+  box-shadow: 0 0 0 2px var(--ff-wiring-color), 0 0 0 5px var(--ff-wiring-halo);
+}
+.ff-lab .react-flow__handle.ff-handle[data-wiring-pin]:hover,
+.ff-lab .react-flow__handle.ff-handle[data-wiring-pin]:focus-visible { z-index: 15; outline: 2px solid var(--ff-wiring-color); outline-offset: 5px; }
+.ff-handle[data-wiring-pin="start"] { --ff-wiring-color: #155c9c; --ff-wiring-halo: #68aaf76b; }
+.ff-handle[data-wiring-pin="end"] { --ff-wiring-color: #a64c17; --ff-wiring-halo: #f8a4687d; }
+.ff-handle[data-wiring-pin]::after {
+  content: attr(data-wiring-tag);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--ff-wiring-color);
+  color: white;
+  font: 600 11px/1.35 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ff-handle[data-wiring-pin][data-handlepos="bottom"]::after { top: calc(100% + 4px); bottom: auto; }
+.ff-wiring-preview, .ff-wiring-preview .react-flow__edge-path { pointer-events: none; }
+.ff-toolbar .ff-wiring-toggle { color: #155c9c; border-color: #9dbdde; }
+.ff-toolbar .ff-wiring-toggle[aria-pressed="true"] { background: #e3effb; border-color: #5b8fc0; }
+.ff-board-notice { margin: 0; padding: 4px 8px; border-radius: 5px; background: #e4f5ed; color: #1e6049; font-size: 12px; }
 
 /* 开关 / 灯 / 脉冲 / 时钟：小元件自己画，不套芯片框 */
 .ff-switch, .ff-pulse, .ff-clock {
@@ -215,27 +294,14 @@
   justify-content: center;
   overflow: hidden;
 }
-
-/* 开关：外层用于拖动（拖抓握条），内层按钮只负责拨动 */
-.ff-switch {
-  display: flex;
-  flex-direction: column;
-  cursor: grab;
-  overflow: visible;
-}
+.ff-switch { touch-action: none; }
+/* 开关：外层整块可拖（cursor: grab），内层按钮只负责拨动 */
+.ff-switch { align-items: stretch; cursor: grab; }
 .ff-switch:active { cursor: grabbing; }
-.ff-switch-grip {
-  flex: 0 0 8px;
-  width: 100%;
-  border-radius: 3px 3px 0 0;
-  background:
-    radial-gradient(circle, #9fb0c1 1px, transparent 1.2px) 0 0 / 5px 4px repeat,
-    #e3ecf4;
-  border-bottom: 1px solid #c3d1de;
-}
 .ff-switch-btn {
   flex: 1 1 auto;
   width: 100%;
+  height: 100%;
   border: 0;
   background: transparent;
   padding: 0;
@@ -254,10 +320,10 @@
   height: 12px;
   background: #7d90a3;
   border-radius: 2px;
-  top: 4px;
+  top: 18px;
   transition: top .12s ease;
 }
-.ff-switch.is-on .ff-switch-lever { top: 18px; background: #e2564f; }
+.ff-switch.is-on .ff-switch-lever { top: 4px; background: #e2564f; }
 .ff-switch-text { font-size: 9px; color: #55677a; line-height: 1; margin-bottom: 2px; }
 
 .ff-led {
@@ -301,11 +367,56 @@
 .ff-led.is-conflict .ff-led-lens { border-color: #a45a13; background: #ffe1a6; color: #79410c; }
 .ff-led.is-selected .ff-led-base { outline: 2px solid #287757; }
 .ff-node-guided { outline: 2px solid #c68013; outline-offset: 5px; border-radius: 5px; }
+.ff-node-beacon {
+  position: absolute;
+  inset: -8px;
+  border: 3px solid #cf860d;
+  border-radius: 8px;
+  box-shadow: 0 0 0 4px #ffbe413d;
+  pointer-events: none;
+  animation: ff-locate-device 1.55s ease-out both;
+}
+@keyframes ff-locate-device {
+  0%, 45%, 70% { opacity: 1; }
+  30%, 56% { opacity: 0.35; }
+  100% { opacity: 0; }
+}
 
-.ff-pulse span, .ff-clock span {
+.ff-pulse > span, .ff-clock > span {
   width: 11px; height: 11px; border-radius: 50%;
   background: #c3d0db; border: 1px solid #8fa3b6;
 }
+.ff-pulse { cursor: pointer; background: #e8f2f9; }
+.ff-pulse > span { background: #7695ad; border-color: #59778d; box-shadow: 0 2px 0 #405e74; }
+.ff-pulse:hover, .ff-pulse:focus-visible { border-color: #1561a6; background: #dcefff; }
+.ff-pulse:active > span { transform: translateY(2px) scale(0.85); box-shadow: none; }
+.ff-pulse > .ff-pulse-flash { animation: ff-pulse-feedback 0.72s ease-out; }
+.ff-pulse-status {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  border-radius: 4px;
+  padding: 2px 5px;
+  background: #fff1cc;
+  color: #79410c;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ff-pulse-status:empty { padding: 0; }
+.ff-pulse-status.is-sent { background: #e2f4ee; color: #115e49; }
+@keyframes ff-pulse-feedback {
+  0%, 40% { background: #f07736; border-color: #ae3f12; box-shadow: 0 0 0 4px #ff9c6652; transform: scale(1.12); }
+  100% { background: #7695ad; border-color: #59778d; box-shadow: 0 2px 0 #405e74; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ff-node-beacon { animation: ff-locate-device-static 1.55s steps(1, end) both; }
+  .ff-pulse > .ff-pulse-flash { animation: ff-pulse-feedback 0.72s steps(1, end); }
+}
+@keyframes ff-locate-device-static { from { opacity: 1; } to { opacity: 0; } }
 .ff-pulse.is-high span, .ff-clock.is-high span { background: #e2564f; border-color: #d9402f; box-shadow: 0 0 6px rgba(226, 86, 79, .6); }
 .ff-clock { border-style: dashed; }
 
@@ -329,6 +440,19 @@
   color: #55677a;
   white-space: nowrap;
 }
+.ff-switch-grip {
+  top: -17px;
+  min-width: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  line-height: 13px;
+  cursor: grab;
+  user-select: none;
+}
+.ff-switch-grip:active { cursor: grabbing; }
+.ff-switch-grip > span { color: #374f68; font-weight: 800; }
+.ff-switch-help { color: #53677e; font-size: 11px; }
 
 /* ---------------------------------------------------------------- 观测面板 */
 .ff-inspector {
@@ -405,6 +529,7 @@
 }
 @media (max-width: 960px) {
   .ff-lab.ff-observing { grid-template-columns: clamp(112px, 13vw, 178px) minmax(0, 1fr); }
+  .ff-lab.ff-formal.ff-observing { grid-template-columns: minmax(0, 1fr); }
   .ff-observing .ff-inspector { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
@@ -414,176 +539,43 @@
 .ff-toolbar .ff-store { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted, #66768a); }
 .ff-toolbar .ff-store select { padding: 4px 6px; font-size: 11px; border: 1px solid var(--line, #dce5eb); border-radius: 6px; background: #fff; color: var(--ink, #15263d); }
 
-/* ---------------------------------------------------------------- 接线指引 */
-.ff-lab.ff-guide-mode { grid-template-columns: clamp(190px, 21vw, 268px) minmax(0, 1fr); }
-.ff-lab.ff-guide-mode.ff-observing { grid-template-columns: clamp(190px, 21vw, 268px) minmax(0, 1fr) minmax(200px, 18%); }
+/* ── 元件导览：蒙版 + 逐件高亮 + 原理讲解 ── */
+.ff-tour-launch { position: absolute; right: 12px; top: 10px; z-index: 6; padding: 6px 12px; border: 1px solid #087b70; border-radius: 999px; background: #e7f5f0; color: #086057; font-size: 12px; font-weight: 600; cursor: pointer; }
+.ff-tour-launch:hover { background: #d7efe7; }
+.ff-tour { position: absolute; inset: 0; z-index: 20; }
+.ff-tour-mask { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ff-tour-ring { position: absolute; border: 2px solid #f2b33d; border-radius: 10px; box-shadow: 0 0 0 4px rgba(242, 179, 61, 0.28); pointer-events: none; transition: all 160ms ease; }
+.ff-tour-card { position: absolute; width: 340px; max-width: calc(100% - 32px); padding: 14px 16px; border: 1px solid #d7e2e4; border-radius: 14px; background: #fff; box-shadow: 0 18px 48px rgba(12, 32, 44, 0.28); }
+.ff-tour-card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.ff-tour-step { color: #52707c; font-size: 12px; font-weight: 600; }
+.ff-tour-skip { border: 0; background: transparent; color: #7b919c; font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.ff-tour-skip:hover { color: #d1495b; }
+.ff-tour-card h4 { margin: 2px 0 10px; font-size: 16px; font-weight: 600; color: #123f47; }
+.ff-tour-card p { margin: 0 0 8px; font-size: 13px; line-height: 1.65; color: #33505a; }
+.ff-tour-card p b { color: #1c4d55; font-weight: 600; }
+.ff-tour-warn { padding: 8px 10px; border-radius: 8px; background: #fff6e8; color: #7a5320 !important; }
+.ff-tour-warn b { color: #8a5a1c !important; }
+.ff-tour-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.ff-tour-card button.primary-button, .ff-tour-card button.ghost-button { font-size: 13px; }
+.ff-tour-card.is-principle { width: 400px; }
+.ff-tour-intro { color: #2f5058 !important; }
+.ff-tour-principle { margin: 6px 0 0; padding-left: 20px; color: #33505a; font-size: 13px; line-height: 1.8; }
+.ff-tour-principle li { margin-bottom: 4px; }
+.ff-tour-hint { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.9); color: #46626d; font-size: 11px; }
 
-.ff-pane-tabs { display: flex; gap: 3px; padding: 3px; margin-bottom: 7px; border: 1px solid var(--line, #dce5eb); border-radius: 7px; background: #f4f8fb; }
-.ff-pane-tabs button {
-  flex: 1; padding: 5px 6px; border: 0; border-radius: 5px; background: transparent;
-  font-size: 11px; color: #4c6076; cursor: pointer; white-space: nowrap;
-}
-.ff-pane-tabs button.is-active { background: #fff; color: #10243a; font-weight: 600; box-shadow: 0 1px 2px rgba(16, 36, 58, .12); }
-.ff-pane-tabs button em { font-style: normal; font-size: 10px; color: #7d8fa1; }
+.ff-tour-card.is-goal { width: 420px; }
+.ff-tour-goal-block { margin: 10px 0 12px; padding: 10px 12px; border-radius: 10px; background: #f4f8f9; }
+.ff-tour-goal-label { display: inline-block; margin-bottom: 6px; padding: 1px 8px; border-radius: 999px; background: #e2efec; color: #086057; font-size: 11px; font-weight: 600; }
+.ff-tour-goal-list { margin: 0; padding-left: 20px; color: #33505a; font-size: 13px; line-height: 1.7; }
+.ff-tour-goal-list li { margin-bottom: 4px; }
+.ff-tour-pass { margin: 0 0 4px; padding: 8px 10px; border-left: 3px solid #087b70; border-radius: 6px; background: #f0f7f5; color: #35585f !important; font-size: 12px; }
 
-.ff-guide { font-size: 11px; color: #22374d; }
-.ff-guide-empty { padding: 10px 6px; color: #66768a; }
-.ff-guide-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 0 2px 5px; }
-.ff-guide-head strong { font-size: 12px; }
-.ff-guide-head span { font-size: 10px; color: #66768a; font-variant-numeric: tabular-nums; }
-.ff-guide-bar { height: 4px; border-radius: 3px; background: #e3ecf3; overflow: hidden; }
-.ff-guide-bar i { display: block; height: 100%; background: linear-gradient(90deg, #2ba98e, #1f8f78); transition: width .25s ease; }
-.ff-guide-intro { margin: 7px 2px 8px; color: #53677b; line-height: 1.5; }
+.ff-tour-card.is-real-life { width: 430px; }
+.ff-tour-life-list { margin: 6px 0 10px; padding: 0; list-style: none; display: grid; gap: 8px; }
+.ff-tour-life-list li { padding: 9px 11px; border-radius: 9px; background: #f6f9fb; border-left: 3px solid #7fa8c9; }
+.ff-tour-life-list strong { display: block; color: #1c4d55; font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+.ff-tour-life-list span { display: block; color: #40606b; font-size: 12.5px; line-height: 1.65; }
+.ff-tour-takeaway { margin: 0; padding: 8px 10px; border-radius: 8px; background: #fff6e8; color: #7a5320 !important; font-size: 12.5px; line-height: 1.6; }
 
-.ff-guide-devices { border: 1px dashed #cddae6; border-radius: 7px; padding: 7px; margin-bottom: 8px; background: #fbfdff; }
-.ff-guide-devices h4 { margin: 0 0 6px; font-size: 11px; color: #1f3b57; }
-.ff-guide-devices ul { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.ff-guide-devices li { display: flex; align-items: center; gap: 4px; font-size: 10px; color: #8494a5; }
-.ff-guide-devices li.ok { color: #1f7a5c; }
-.ff-guide-devices li b { font-weight: 500; }
-.ff-guide-devices li em { font-style: normal; margin-left: auto; font-variant-numeric: tabular-nums; }
-.ff-guide-place {
-  width: 100%; padding: 6px 8px; border: 1px solid #2ba98e; border-radius: 6px;
-  background: #f0fbf8; color: #166b55; font-size: 11px; font-weight: 600; cursor: pointer;
-}
-.ff-guide-place:hover { background: #e2f7f1; }
-.ff-guide-link { margin-top: 4px; width: 100%; border: 0; background: none; color: #2e6e9e; font-size: 10px; cursor: pointer; text-decoration: underline; }
-
-.ff-guide-next { border: 1px solid #f0c9a8; border-radius: 7px; padding: 7px; margin-bottom: 7px; background: #fffaf5; }
-.ff-guide-next > span { font-size: 10px; color: #9a5a24; font-weight: 600; }
-.ff-guide-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 5px 0 6px; font-size: 11px; }
-.ff-guide-pair b { padding: 2px 5px; border-radius: 4px; background: #fff; border: 1px solid #f0d3b6; font-weight: 600; color: #75340a; }
-.ff-guide-pair i { color: #b2641e; font-style: normal; font-size: 13px; }
-.ff-guide-next button {
-  width: 100%; padding: 5px 8px; border: 1px solid #e0a06a; border-radius: 6px;
-  background: #fff; color: #9a4d10; font-size: 11px; font-weight: 600; cursor: pointer;
-}
-.ff-guide-next button:hover { background: #fff3e8; }
-
-.ff-guide-done { border: 1px solid #a8ddc9; border-radius: 7px; padding: 8px; margin-bottom: 7px; background: #f1fbf7; }
-.ff-guide-done strong { display: block; color: #146c52; font-size: 12px; }
-.ff-guide-done span { font-size: 10px; color: #4b7a68; }
-
-.ff-guide-ghost { display: flex; align-items: center; gap: 5px; margin-bottom: 8px; font-size: 10px; color: #53677b; cursor: pointer; }
-.ff-guide-ghost input { margin: 0; }
-
-.ff-guide-groups { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
-.ff-guide-group-head {
-  width: 100%; display: flex; align-items: baseline; gap: 4px; padding: 3px 4px;
-  border: 1px solid transparent; border-radius: 5px; background: none; text-align: left;
-  font-size: 10px; font-weight: 700; color: #33495f; cursor: pointer;
-}
-.ff-guide-group-head:hover { background: #f2f8fd; border-color: #dbe6ef; }
-.ff-guide-group.is-active .ff-guide-group-head { color: #9a4d10; }
-.ff-guide-caret { color: #8fa1b2; font-size: 9px; }
-.ff-guide-group-title { min-width: 0; }
-.ff-guide-group-head em { margin-left: auto; font-style: normal; font-weight: 400; color: #93a4b4; font-variant-numeric: tabular-nums; }
-.ff-guide-group-head em.is-done { color: #1f8f6b; }
-.ff-guide-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.ff-guide-step {
-  width: 100%; display: flex; align-items: center; gap: 4px; text-align: left;
-  padding: 3px 5px; border: 1px solid transparent; border-radius: 5px;
-  background: #fbfdff; font-size: 10px; color: #33495f; cursor: pointer; line-height: 1.35;
-}
-.ff-guide-step:hover { border-color: #cddae6; background: #f2f8fd; }
-.ff-guide-step.is-done { color: #7f9187; background: #f5faf7; }
-.ff-guide-step.is-done .ff-guide-check { color: #1f8f6b; }
-.ff-guide-step.is-picked { border-color: #e0a06a; background: #fff6ec; }
-.ff-guide-check { flex: 0 0 auto; font-size: 10px; color: #a9b7c4; }
-.ff-guide-pair-mini { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
-.ff-guide-pair-mini b { font-weight: 500; }
-.ff-guide-pair-mini i { font-style: normal; color: #9fb0c0; }
-
-/* 指引要高亮的引脚：一圈会呼吸的橙环 */
-.ff-lab .react-flow__handle.ff-handle-guide {
-  box-shadow: 0 0 0 3px rgba(217, 72, 15, .35), 0 0 0 1px #d9480f;
-  animation: ff-guide-pulse 1.4s ease-in-out infinite;
-}
-@keyframes ff-guide-pulse {
-  0%, 100% { box-shadow: 0 0 0 3px rgba(217, 72, 15, .3), 0 0 0 1px #d9480f; }
-  50% { box-shadow: 0 0 0 7px rgba(217, 72, 15, .12), 0 0 0 1px #d9480f; }
-}
-/* 指引虚影线走一个“流过去”的动画 */
-.ff-guide-wire { animation: ff-guide-flow .9s linear infinite; pointer-events: none; }
-@keyframes ff-guide-flow { to { stroke-dashoffset: -24; } }
-
-/* ---------------------------------------------------------------- 引脚探针 / 节拍观测 */
-/* 三态只用颜色描述现状：接通=绿、接了线但没驱动=琥珀、悬空=不改外观。
-   不出现红色，免得学生把“还没接”读成“被扣分”。 */
-.ff-lab .react-flow__handle.ff-handle.ff-conn-live { border-color: #ffffff; }
-.ff-lab .react-flow__handle.ff-handle.ff-conn-dead { border-color: #ffffff; }
-
-.ff-pin-name.ff-conn-off { color: #8b9bab; }
-.ff-pin-name.ff-conn-dead { color: #a8712a; }
-.ff-pin-name.ff-conn-live { color: #12564a; }
-
-.ff-toolbar .ff-probe { border-color: #b7d7ca; }
-.ff-toolbar .ff-probe.has-off { border-color: #e2c79a; }
-.ff-toolbar .ff-probe[aria-pressed="true"] { background: #eef8f4; }
-
-.ff-probe-counts {
-  display: flex; flex-wrap: wrap; gap: 4px 8px;
-  font-size: 10px; color: #55677e; margin-bottom: 5px;
-}
-.ff-probe-counts .ff-conn-live { color: #14705a; font-weight: 600; }
-.ff-probe-counts .ff-conn-dead { color: #a8712a; }
-.ff-probe-counts .ff-conn-off { color: #7a8899; }
-
-.ff-time-scope {
-  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px;
-  padding: 5px 8px; border: 1px solid var(--line, #dce5eb); border-radius: 8px;
-  background: #fbfdff; font-size: 11px; color: #445a71;
-}
-.ff-time-title { font-weight: 600; color: #344b64; }
-.ff-time-track { display: flex; align-items: stretch; gap: 3px; margin: 0; padding: 0; list-style: none; }
-.ff-time-phase {
-  display: flex; align-items: baseline; gap: 3px;
-  min-width: 44px; padding: 2px 6px; border-radius: 5px;
-  border: 1px solid #dbe4ec; background: #f3f7fb; color: #7a8b9c;
-  font-variant-numeric: tabular-nums;
-}
-.ff-time-phase b { font-size: 11px; font-weight: 600; }
-.ff-time-phase em { font-style: normal; font-size: 10px; }
-.ff-time-phase.is-done { border-color: #cfe3da; background: #f2faf7; color: #4b7f6e; }
-.ff-time-phase.is-current {
-  border-color: #2ba98e; background: #e6f6f1; color: #125a48; font-weight: 700;
-  box-shadow: 0 0 0 2px rgba(43, 169, 142, .16);
-}
-.ff-time-phase.is-current.is-high { background: #d6f0e8; }
-.ff-time-note { color: #5a6e84; }
-.ff-time-step {
-  margin-left: auto; padding: 3px 9px; border: 1px solid #b7d7ca; border-radius: 5px;
-  background: #eef8f4; color: #175841; font: inherit; cursor: pointer;
-}
-
-/* ---------------------------------------------------------------- 器件手册抽屉 */
-.ff-dialog.ff-datasheet { width: min(620px, 92vw); }
-.ff-datasheet-group { margin: 10px 0 0; }
-.ff-datasheet-group h4 { margin: 0 0 5px; font-size: 11px; color: #66768a; letter-spacing: .05em; text-transform: uppercase; }
-.ff-datasheet-group ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
-.ff-datasheet-group li {
-  display: flex; align-items: baseline; gap: 7px;
-  padding: 5px 8px; border: 1px solid #e2eaf1; border-radius: 6px; background: #fbfdff;
-  font-size: 12px;
-}
-.ff-datasheet-group li.is-on-board { border-color: #b7d7ca; background: #f2faf7; }
-.ff-datasheet-group li a { color: #1d5c8c; text-decoration: none; }
-.ff-datasheet-group li a:hover { text-decoration: underline; }
-.ff-datasheet-group li em {
-  font-style: normal; font-size: 10px; color: #14705a;
-  border: 1px solid #b7e2d2; border-radius: 999px; padding: 0 5px;
-}
-.ff-datasheet-group li code { margin-left: auto; font-size: 10px; color: #8b9bab; }
-.ff-datasheet-open { border-color: #c9d9e8; }
-
-/* 接线指引里的“接了但没电平”：琥珀色提示，不打断接线，也不冒充错误 */
-.ff-guide-signal-note {
-  margin: 4px 0 6px; padding: 5px 7px; border-radius: 5px;
-  background: #fdf6e9; border: 1px solid #f0dcb0; color: #8a5910; font-size: 11px; line-height: 1.5;
-}
-.ff-guide-step.is-dead .ff-guide-pair-mini b { color: #8a5910; }
-.ff-guide-signal {
-  margin-left: auto; font-style: normal; font-size: 10px;
-  color: #8a5910; border: 1px solid #f0dcb0; border-radius: 999px; padding: 0 5px;
-}
-.ff-guide-step.is-live .ff-guide-check { color: #14705a; }
+.ff-tour-device-life { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: #eef6fb; border-left: 3px solid #4f93c4; color: #2f5568 !important; font-size: 12.5px; line-height: 1.62; }
+.ff-tour-device-life b { color: #1c4d55; }

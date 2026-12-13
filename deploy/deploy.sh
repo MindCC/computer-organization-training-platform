@@ -40,6 +40,7 @@ die() { printf '\033[31m[deploy] %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" = "0" ] || die "请用 root 执行（sudo bash deploy/deploy.sh）"
 [ -f "$PROTO_DIR/package.json" ] || die "找不到 $PROTO_DIR/package.json —— 请确认代码已经上传到 $APP_DIR"
+bash "$REPO_DIR/deploy/ensure-course-lab-pdf.sh"
 
 # ── 1. Node ────────────────────────────────────────────────────────────────
 if ! command -v node >/dev/null 2>&1; then

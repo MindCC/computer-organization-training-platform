@@ -362,7 +362,7 @@ export function useLabState({
     selectChallenge, handleInputChange, runStep, runAll, allowSkipLocked,
     submitBlocked, submitBlockedReason, prerequisiteTitle,
     submitChallenge, completeOverviewChallenge, handleCircuitFlowResult, resetChallenge, fillReferenceStructure,
-    selectedCourseLabId, currentCourseLab: selectedCourseLabId ? courseLabOf(selectedCourseLabId) : null, selectCourseLab, exitCourseLab, handleCourseLabResult,
+    selectedCourseLabId, currentCourseLab: selectedCourseLabId ? courseLabOf(selectedCourseLabId) : null, selectCourseLab, exitCourseLab, handleCourseLabResult, handleCourseLabResult,
     handleDrop, handlePaletteDragStart, handlePlacedComponentDragStart,
     handleWireDragStart, handleWireDragMove, handleWireHoverChange, handleWireDragEnd,
     handleRemoveConnection,

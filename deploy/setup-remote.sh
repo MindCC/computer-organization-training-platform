@@ -36,6 +36,7 @@ ENVEOF
 fi
 chown root:"$APP_USER" "$ENV_FILE" 2>/dev/null || true
 set -a; . "$ENV_FILE"; set +a
+bash "$APP_DIR/deploy/ensure-course-lab-pdf.sh"
 
 # ── 目录与归属 ──────────────────────────────────────────────────────────
 mkdir -p "$DATA_DIR"

@@ -18,30 +18,14 @@ export function createCourseLabReportRouter({ service, requireRole, audit, teach
 
   router.post("/student/course-lab-reports", student, send(async (req, res) => {
     if (req.body?.surface !== "canvas") return res.status(400).json({ error: "请在最新版讲义实验画布上操作后提交。" });
-    // 班级集中交卷时，支持轮询的客户端不必一直占用同一条 HTTP 连接。
-    const timer = req.get("Prefer") === "respond-async" && setTimeout(() => {
-      if (!res.headersSent) res.status(202).json({ pending: true });
-    }, 5000);
-    try {
-      const result = await service.submitReport({ ...req.body, studentId: req.user.id });
-      const { report } = result;
-      if (!result.duplicate) audit(req, "course_lab_report_saved", {
-        targetType: "course_lab_report",
-        targetId: report.id,
-        metadata: { labId: report.labId, size: report.size, score: report.score, passed: report.passed },
-      });
-      if (!res.headersSent) res.status(result.duplicate ? 200 : 201).json(result);
-    } catch (error) {
-      if (!res.headersSent) throw error;
-      console.error("讲义报告生成失败", error.message);
-    } finally {
-      clearTimeout(timer);
-    }
-  }));
-
-  router.get("/student/course-lab-reports/status/:submissionId", student, send((req, res) => {
-    res.set("Cache-Control", "private, no-store");
-    res.json(service.submissionStatus(req.user.id, req.params.submissionId));
+    const result = await service.submitReport({ ...req.body, studentId: req.user.id });
+    const { report } = result;
+    if (!result.duplicate) audit(req, "course_lab_report_saved", {
+      targetType: "course_lab_report",
+      targetId: report.id,
+      metadata: { labId: report.labId, size: report.size, score: report.score, passed: report.passed },
+    });
+    res.status(result.duplicate ? 200 : 201).json(result);
   }));
 
   router.put("/student/course-lab-reports/progress", student, send((req, res) => {
