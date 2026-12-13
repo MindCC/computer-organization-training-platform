@@ -24,6 +24,7 @@ await mkdir(artifactDir, { recursive: true });
 
 let browser;
 let fallbackBrowser;
+let initializationFailurePage;
 try {
   browser = await chromium.launch({ channel: "msedge", headless: true });
 } catch {
@@ -92,6 +93,13 @@ try {
   const classPayload = await response.json();
   const classId = classPayload.class.id;
 
+  response = await fetch(apiUrl + "/api/teacher/classes/" + classId + "/skip-locked", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", Cookie: cookies },
+    body: JSON.stringify({ allow: true }),
+  });
+  await expectOk(response, "enable skip locked for isolated QA class");
+
   const csv = "学号,姓名,初始密码\n" + studentUsername + ",验证学生," + studentPassword;
   response = await fetch(apiUrl + "/api/teacher/classes/" + classId + "/import-students", {
     method: "POST",
@@ -131,6 +139,24 @@ try {
   await page.waitForSelector(".exploded-stepbar", { timeout: 10_000 });
   check("Step bar visible", await page.locator(".exploded-stepbar").isVisible());
   check("Step dots present", await page.locator(".exploded-step-indicator span").count() === 8);
+  const stepOneSelections = [];
+  for (const position of [
+    { x: 0.3, y: 0.3 }, { x: 0.5, y: 0.3 }, { x: 0.7, y: 0.3 },
+    { x: 0.3, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 0.7, y: 0.5 },
+    { x: 0.3, y: 0.7 }, { x: 0.5, y: 0.7 }, { x: 0.7, y: 0.7 },
+  ]) {
+    const closePartCard = page.locator('.exploded-info-card button[aria-label="关闭部件详情"]');
+    if (await closePartCard.isVisible().catch(() => false)) await closePartCard.click();
+    const canvasBox = await canvas.boundingBox();
+    if (!canvasBox) continue;
+    await canvas.click({ position: { x: canvasBox.width * position.x, y: canvasBox.height * position.y } });
+    const selectedLabel = page.locator(".exploded-info-card strong");
+    if (await selectedLabel.isVisible().catch(() => false)) {
+      stepOneSelections.push((await selectedLabel.textContent())?.trim());
+    }
+  }
+  check("Canvas raycast callback selects a visible part", stepOneSelections.length > 0);
+  check("Hidden assembly-step parts cannot intercept canvas selection", stepOneSelections.every((label) => label === "机箱"));
   for (let step = 1; step <= 8; step += 1) {
     const label = await page.locator(".exploded-step-desc strong").textContent();
     check("Assembly step " + step + " has label", Boolean(label?.trim()));
@@ -237,6 +263,7 @@ try {
   await Promise.allSettled([
     browser?.close(),
     fallbackBrowser?.close(),
+    initializationFailurePage?.close(),
   ]);
 }
 

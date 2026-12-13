@@ -104,7 +104,7 @@ export function OverviewExplodedView({ autoPlay = false, completed = false, onCo
         fallback={<ThreeSceneFallback completed={completed} context="overview" onComplete={onComplete} />}
         onPartSelect={(partId) => {
           const part = COMPUTER_PARTS.find((item) => item.id === partId) ?? null;
-          setSelectedPart(part);
+          setSelectedPart((current) => (current?.id === partId ? null : part));
         }}
         viewState={sceneViewState}
       />

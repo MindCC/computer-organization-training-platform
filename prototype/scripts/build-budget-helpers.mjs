@@ -8,7 +8,6 @@ const gzipAsync = promisify(gzip);
 
 export function collectStaticChunkKeys(manifest, entryKey, { excludeEntries = false } = {}) {
   const visited = new Set();
-
   function visit(key) {
     if (visited.has(key)) return;
     const chunk = manifest[key];
@@ -16,7 +15,6 @@ export function collectStaticChunkKeys(manifest, entryKey, { excludeEntries = fa
     visited.add(key);
     for (const dependency of chunk.imports ?? []) visit(dependency);
   }
-
   visit(entryKey);
   return [...visited]
     .filter((key) => !excludeEntries || !manifest[key].isEntry)

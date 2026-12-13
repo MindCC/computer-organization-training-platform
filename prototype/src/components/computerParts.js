@@ -1,12 +1,4 @@
-import { Group } from "three/src/objects/Group.js";
-import { BoxGeometry } from "three/src/geometries/BoxGeometry.js";
-import { CylinderGeometry } from "three/src/geometries/CylinderGeometry.js";
-import { ExtrudeGeometry } from "three/src/geometries/ExtrudeGeometry.js";
-import { PlaneGeometry } from "three/src/geometries/PlaneGeometry.js";
-import { RingGeometry } from "three/src/geometries/RingGeometry.js";
-import { SphereGeometry } from "three/src/geometries/SphereGeometry.js";
-import { MeshStandardMaterial } from "three/src/materials/MeshStandardMaterial.js";
-import { Shape } from "three/src/extras/core/Shape.js";
+import { BoxGeometry, CylinderGeometry, PlaneGeometry, RingGeometry, MeshStandardMaterial, SphereGeometry, ExtrudeGeometry, Shape, Group } from "three";
 
 // ── Materials ──
 const matCPU_IHS = new MeshStandardMaterial({ color: "#dce3e8", metalness: 0.58, roughness: 0.32 });
