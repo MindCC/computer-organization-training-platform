@@ -34,6 +34,9 @@ export function stepMicro(state) {
   const next = cloneState(current);
   let changes = [];
   let explanation = "";
+  // execute 阶段的实际传送由具体操作决定（LOAD/STORE/ADD/HALT 各不相同），
+  // 必须由 executeOperation 回报，不能按 phase 套一张固定表。
+  let executeTransfers = null;
   switch (current.phase) {
     case "fetch-address":
       next.mar = current.pc;
@@ -77,6 +80,7 @@ export function stepMicro(state) {
       const result = executeOperation(current, next);
       changes = changed(current, next, result.fields);
       explanation = result.explanation;
+      executeTransfers = result.transfers;
       break;
     }
     case "write-back":
@@ -87,7 +91,7 @@ export function stepMicro(state) {
       break;
     default: next.trap = `未知微步骤：${current.phase}`; changes = changed(current, next, ["trap"]); explanation = "状态无效，处理器停止。";
   }
-  return { state: next, trace: trace(next, current.phase, changes, explanation) };
+  return { state: next, trace: trace(next, current.phase, changes, explanation, executeTransfers) };
 }
 
 export function executeInstruction(state) {
@@ -111,24 +115,87 @@ export function runEdu16(state, { maxInstructions = 1000 } = {}) {
 
 function executeOperation(current, next) {
   const decoded = decode(current.ir);
-  if (!decoded) { next.trap = `非法操作码：${current.ir >> 12}`; return { fields: ["trap"], explanation: "操作码未定义，处理器停止。" }; }
+  if (!decoded) { next.trap = `非法操作码：${current.ir >> 12}`; return { fields: ["trap"], transfers: [], explanation: "操作码未定义，处理器停止。" }; }
   switch (decoded.opcode) {
-    case EDU16_OPCODES.HALT: next.halted = true; next.instructionCount += 1; return { fields: ["halted", "instructionCount"], explanation: "HALT 停止执行。" };
-    case EDU16_OPCODES.LOAD: next.acc = current.mdr; break;
-    case EDU16_OPCODES.STORE: next.memory[current.mar] = current.acc; break;
-    case EDU16_OPCODES.ADD: next.acc = word(current.acc + current.mdr); break;
-    case EDU16_OPCODES.SUB: next.acc = word(current.acc - current.mdr); break;
-    case EDU16_OPCODES.AND: next.acc = current.acc & current.mdr; break;
-    case EDU16_OPCODES.OR: next.acc = current.acc | current.mdr; break;
-    case EDU16_OPCODES.JZ: if (current.acc === 0) next.pc = operand(current.ir); break;
-    case EDU16_OPCODES.JMP: next.pc = operand(current.ir); break;
+    case EDU16_OPCODES.HALT:
+      next.halted = true;
+      next.instructionCount += 1;
+      // HALT 只改控制状态，不发生数据传送，也不写回。
+      next.phase = "write-back";
+      return { fields: ["halted", "instructionCount"], transfers: [], explanation: "HALT 停止执行。" };
+    case EDU16_OPCODES.LOAD:
+      next.acc = current.mdr;
+      break;
+    case EDU16_OPCODES.STORE:
+      next.memory[current.mar] = current.acc;
+      break;
+    case EDU16_OPCODES.ADD:
+      next.acc = word(current.acc + current.mdr);
+      break;
+    case EDU16_OPCODES.SUB:
+      next.acc = word(current.acc - current.mdr);
+      break;
+    case EDU16_OPCODES.AND:
+      next.acc = current.acc & current.mdr;
+      break;
+    case EDU16_OPCODES.OR:
+      next.acc = current.acc | current.mdr;
+      break;
+    case EDU16_OPCODES.JZ:
+      // 只有条件成立、PC 真的被改写时才算一次传送。
+      if (current.acc === 0) { next.pc = operand(current.ir); break; }
+      next.phase = "write-back";
+      return { fields: [], transfers: [], explanation: "JZ 条件不成立，PC 保持不变。" };
+    case EDU16_OPCODES.JMP:
+      next.pc = operand(current.ir);
+      break;
   }
   next.phase = "write-back";
-  return { fields: decoded.opcode === EDU16_OPCODES.STORE ? ["memory"] : decoded.opcode === EDU16_OPCODES.JZ || decoded.opcode === EDU16_OPCODES.JMP ? ["pc"] : ["acc"], explanation: `${decoded.name} 的执行结果已产生。` };
+  return { fields: executeFieldsOf(decoded.opcode), transfers: executeTransfersOf(decoded.opcode), explanation: `${decoded.name} 的执行结果已产生。` };
 }
 
-function trace(state, phase, changes, explanation) { return { phase, changes, explanation, activeTransfers: transferFor(phase), registers: { pc: state.pc, mar: state.mar, mdr: state.mdr, ir: state.ir, acc: state.acc } }; }
-function transferFor(phase) { return ({ "fetch-address": ["PC→MAR"], "fetch-read": ["M(MAR)→MDR"], "fetch-load-ir": ["MDR→IR", "PC+1→PC"], "operand-address": ["IR.address→MAR"], "operand-read": ["M(MAR)→MDR"], execute: ["MDR/ACC→ALU"] })[phase] ?? []; }
+/** execute 阶段实际改动的寄存器/内存字段。 */
+function executeFieldsOf(opcode) {
+  if (opcode === EDU16_OPCODES.STORE) return ["memory"];
+  if (opcode === EDU16_OPCODES.JZ || opcode === EDU16_OPCODES.JMP) return ["pc"];
+  return ["acc"];
+}
+
+/**
+ * execute 阶段实际发生的数据传送。
+ * 按指令逐条给出，不再用「MDR/ACC→ALU」一句概括全部操作。
+ */
+function executeTransfersOf(opcode) {
+  switch (opcode) {
+    case EDU16_OPCODES.LOAD: return ["MDR→ACC"];
+    case EDU16_OPCODES.STORE: return ["ACC→M(MAR)"];
+    case EDU16_OPCODES.ADD:
+    case EDU16_OPCODES.SUB:
+    case EDU16_OPCODES.AND:
+    case EDU16_OPCODES.OR:
+      return ["ACC→ALU", "MDR→ALU", "ALU→ACC"];
+    case EDU16_OPCODES.JZ:
+    case EDU16_OPCODES.JMP:
+      return ["IR.address→PC"];
+    default: return [];
+  }
+}
+
+/**
+ * 生成一拍的可观测轨迹。
+ * execute 阶段的 activeTransfers 由具体操作回报（executeTransfers），
+ * 其他阶段沿用固定的取指/操作数通路。
+ */
+function trace(state, phase, changes, explanation, executeTransfers = null) {
+  return {
+    phase,
+    changes,
+    explanation,
+    activeTransfers: phase === "execute" && executeTransfers ? executeTransfers : transferFor(phase),
+    registers: { pc: state.pc, mar: state.mar, mdr: state.mdr, ir: state.ir, acc: state.acc },
+  };
+}
+function transferFor(phase) { return ({ "fetch-address": ["PC→MAR"], "fetch-read": ["M(MAR)→MDR"], "fetch-load-ir": ["MDR→IR", "PC+1→PC"], "operand-address": ["IR.address→MAR"], "operand-read": ["M(MAR)→MDR"] })[phase] ?? []; }
 function decode(ir) { const opcode = ir >> 12; return OPCODE_NAMES[opcode] ? { opcode, name: OPCODE_NAMES[opcode] } : null; }
 function needsOperand(opcode) { return opcode !== EDU16_OPCODES.HALT; }
 function operand(ir) { return ir & ADDRESS_MAX; }
