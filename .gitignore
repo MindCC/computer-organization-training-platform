@@ -64,3 +64,9 @@ deliverables/*/inspection/
 deliverables/*/build/
 deliverables/*/lo-profile/
 deliverables/*/lo-*/
+
+# 交接包原件（含 5MB 以上证据截图与外部素材）不入库，只提交实施记录与填好的清单
+/deliverables/coa-platform/*
+!/deliverables/coa-platform/implementation/
+!/deliverables/coa-platform/implementation/**
+/deliverables/coa-platform-handoff.zip
