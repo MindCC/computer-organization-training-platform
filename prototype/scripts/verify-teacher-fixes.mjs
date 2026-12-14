@@ -124,7 +124,9 @@ try {
 
   // 学情洞察：课程路线覆盖率按章节排列，带章节百分比
   await statsNav.getByRole("button", { name: "学情洞察" }).click();
-  await page.locator(".teacher-quest-overview").waitFor({ state: "visible", timeout: 10_000 });
+  // 该组件在多个面板装载：只认当前可见的那一份（手册 A00）
+const visibleOverview = page.locator(".teacher-quest-overview:visible");
+await visibleOverview.first().waitFor({ state: "visible", timeout: 10_000 });
   const chapterCount = await page.locator(".teacher-quest-chapter").count();
   assert.ok(chapterCount >= 5, `coverage lists chapters (${chapterCount})`);
   const firstChapterRate = await page.locator(".teacher-quest-chapter-rate strong").first().innerText();

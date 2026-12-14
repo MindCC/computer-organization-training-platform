@@ -16,7 +16,7 @@ page.on("pageerror", (e) => pageErrors.push(e.message));
 await gotoApp(page, appUrl);
 await fillLoginForm(page, { username: "teacher", password: "ChangeMe123!" });
 await submitLoginForm(page);
-await page.waitForTimeout(2500);
+await page.locator(".profile-button").waitFor({ state: "visible", timeout: 20_000 });
 
 // API 创建第二个教师会话（模拟另一设备）
 await fetch(apiUrl + "/api/auth/login", {

@@ -169,7 +169,8 @@ try {
   await page.locator(".teacher-studio-summary .metric-card").first().waitFor({ state: "visible", timeout: 20_000 });
   assert.equal(await page.locator(".teacher-studio-summary .metric-card").count(), 4, "four class metric cards render");
   assert.equal(await page.locator(".hardware-teacher-summary").count(), 1, "hardware summary block renders");
-  assert.equal(await page.locator(".teacher-quest-overview").count(), 1, "quest overview renders");
+  const overviewTotal = await page.locator(".teacher-quest-overview").count();
+assert.equal(await page.locator(".teacher-quest-overview:visible").count(), 1, `quest overview renders (visible); total=${overviewTotal}`);
 
   // 学情分析助手
   await openTeacherWorkspace(page, TEACHER_WORKSPACE.statistics, TEACHER_WORKSPACE.assistant);

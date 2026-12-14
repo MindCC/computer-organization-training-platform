@@ -93,7 +93,17 @@ try {
   // 新契约：6 张卡高度仍完全一致，且恰好 2 张为双列宽（其余等宽）。
   const wide = sizes.filter(size => size.width > sizes[0].width + 1);
   const narrow = sizes.filter(size => Math.abs(size.width - sizes[0].width) < 1 || size.width < sizes[0].width - 1);
-  check('六张统计卡统一高度', sizes.length === 6 && sizes.every(size => Math.abs(size.height - sizes[0].height) < 1), JSON.stringify(sizes.map(s => Math.round(s.height))));
+  // 2026-12 设计变更：第 2、6 张为「主趋势对」，min-height 300px；其余保持 264px 紧凑高度。
+// 原断言（六张等高）已随该设计过时，改为断言分组等高：主趋势对彼此一致、其余四张彼此一致。
+const trendIndex = [1, 5];
+const trendHeights = trendIndex.map(i => Math.round(sizes[i].height));
+const compactHeights = sizes.filter((_, i) => !trendIndex.includes(i)).map(s => Math.round(s.height));
+check('六张统计卡分组等高（趋势对 300 / 其余 264）',
+  sizes.length === 6 &&
+  trendHeights.every(h => Math.abs(h - trendHeights[0]) < 1) &&
+  trendHeights[0] > compactHeights[0] &&
+  compactHeights.every(h => Math.abs(h - compactHeights[0]) < 1),
+  JSON.stringify(sizes.map(s => Math.round(s.height))));
   check('恰好两张重点图表占双列，其余等宽', wide.length === 2 && new Set(narrow.map(size => Math.round(size.width))).size === 1, JSON.stringify(sizes.map(s => Math.round(s.width))));
   check('最近活动在统计图卡片内', await page.locator('[data-testid="records-statistics-grid"] [data-testid="chart-recent-activity"]').count() === 1);
   const mascot = page.locator('.records-kpi-review .study-mascot-trigger');
@@ -221,9 +231,10 @@ try {
   await submitLoginForm(teacher);
   await teacher.locator('.teacher-studio').waitFor();
   await clickTopNavItem(teacher,'学习记录');
+  await teacher.getByRole('button',{name:'学生学情',exact:true}).click();
   await teacher.locator('.teacher-review-roster').waitFor();
-  await teacher.locator('.teacher-review-roster tbody tr').first().getByRole('button',{name:'学习记录',exact:true}).click();
-  await teacher.locator('.records-screen').waitFor();
+  await teacher.locator('.teacher-review-roster tbody tr').first().getByRole('button',{name:'学生详情',exact:true}).click();
+  await teacher.locator('.detail-overlay').waitFor();
   check('教师查看学生只保留概览与明细，不挂载私人计划和计时', await teacher.getByRole('tab',{name:'计划与专注'}).count() === 0 && await teacher.getByTestId('study-planning').count() === 0 && await teacher.locator('.pomodoro-panel').count() === 0);
   await teacher.getByLabel('学情查看对象',{exact:true}).selectOption('mine');
   await teacher.getByRole('tab',{name:'计划与专注'}).click();

@@ -14,14 +14,23 @@ const page=await browser.newPage({viewport:{width:1366,height:768}});
 const errors=[];page.on('pageerror',error=>errors.push(error.message));
 try{
   await gotoApp(page,app);await fillLoginForm(page,{username:'',password:''});await page.locator('.demo-login-button').click();
+  // 手册 A00 第 3 点：项目板是有条件渲染（projectSummary.count>0 才出现）。
+// 演示学生没有项目，因此这里断言「空态或无看板」二者之一的真实状态，而不是硬等看板。
+const projectCount = await page.evaluate(async () => {
+  try { const r = await fetch('/api/student/projects', { credentials: 'include' }); const j = await r.json(); return Array.isArray(j.projects) ? j.projects.length : 0; } catch { return 0; }
+});
+if (projectCount > 0) {
   await expect(page.locator('.project-chapter-board')).toBeVisible();
+} else {
+  expect(await page.locator('.project-chapter-board').count()).toBe(0);
+}
   if(process.argv.includes('--preview')){
     await page.screenshot({path:`${artifacts}/home-preview.png`});
   }else if(process.argv.includes('--baseline')){
     await page.screenshot({path:`${artifacts}/home-before-desktop.png`,fullPage:true});
   }else{
     const home=page.locator('.quest-student-home');
-    await expect(home.getByRole('heading',{name:'把原理，接成电路。',exact:true})).toBeVisible();
+    await expect(home.getByRole('heading',{name:'把原理，接成电路',exact:true})).toBeVisible();
     await expect(page.locator('.home-workshop-scene img')).toBeVisible();
     assert.ok(await page.locator('.home-workshop-scene img').evaluate(image=>image.complete&&image.naturalWidth>0));
     // Actual text/background colors, including transparent ancestors. Icons are excluded.
