@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { DownloadSimple } from "@phosphor-icons/react";
 import { api } from "../apiClient.js";
 import { COURSE_LABS, courseLabOf } from "../labs/labCatalog.js";
@@ -6,6 +6,7 @@ import { useVisibilityInterval } from "../hooks/useVisibilityInterval.js";
 import { buildReportBlocks, reportFileName } from "../labs/labReport.js";
 import { buildFreeformBlocks, practiceReportName } from "../labs/freeform/report.js";
 import { downloadDocx } from "../shared/docxBuilder.js";
+import { filterReviewStudents, paginateReviewStudents } from "./courseLabReviewList.js";
 import "./courseLabReview.css";
 
 const stages = { wiring: "接线中", experiment: "实验进行中", writing: "撰写报告", ready: "待提交" };
@@ -18,6 +19,8 @@ export function CourseLabReview({ classId, submissions = [] }) {
   const [overview, setOverview] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [page, setPage] = useState(0);
+  const [keyword, setKeyword] = useState("");
   const fetching = useRef(false);
 
   async function refresh() {
@@ -36,6 +39,8 @@ export function CourseLabReview({ classId, submissions = [] }) {
   }
   useEffect(() => { refresh(); }, [classId]);
   useVisibilityInterval(refresh, 10000, Boolean(classId));
+  // 换班级时回到第一页
+  useEffect(() => { setPage(0); setKeyword(""); }, [classId]);
 
   const reports = overview?.reports ?? [];
   const students = new Map((overview?.students ?? []).map(student => [student.id, student]));
@@ -45,6 +50,10 @@ export function CourseLabReview({ classId, submissions = [] }) {
   const archiveByCell = indexRows(reports, row => row.labId);
   const attemptByCell = indexRows([...submissions].reverse(), row => row.challengeId);
   const progressByCell = indexRows(overview?.progress ?? [], row => row.labId);
+
+  // 按姓名或学号过滤后分页，每页 20 人
+  const filtered = useMemo(() => filterReviewStudents([...students.values()], keyword), [students, keyword]);
+  const { pageCount, current, rows: pageRows } = paginateReviewStudents(filtered, page);
 
   async function download(item) {
     const lab = courseLabOf(item.challengeId);
@@ -75,14 +84,24 @@ export function CourseLabReview({ classId, submissions = [] }) {
       </div>
       {loadError ? <p className="teacher-message" role="status">{loadError}</p> : null}
       {note ? <p className="teacher-message">{note}</p> : null}
-      {students.size === 0 ? <p className="empty-state">{overview ? "当前班级还没有学生。" : "正在读取班级实验进度。"}</p> : (
+      {students.size === 0 ? <p className="empty-state">{overview ? "当前班级还没有学生。" : "正在读取班级实验进度。"}</p> : <>
+        <div className="cl-review-toolbar">
+          <label className="cl-review-search">
+            <span className="sr-only">按姓名或学号筛选</span>
+            <input value={keyword} onChange={event => { setKeyword(event.target.value); setPage(0); }}
+              placeholder="筛选姓名或学号" type="search" />
+          </label>
+          <span className="cl-review-count">
+            共 {filtered.length} 人{keyword.trim() ? `（已筛选）` : ""} · 第 {current + 1}/{pageCount} 页
+          </span>
+        </div>
         <div className="cl-review-table">
           <table>
             <thead>
               <tr><th>学生</th>{COURSE_LABS.map(lab => <th key={lab.id}>{lab.shortTitle}</th>)}</tr>
             </thead>
             <tbody>
-              {[...students.values()].map(student => (
+              {pageRows.map(student => (
                 <tr key={student.id}>
                   <th scope="row">{student.name}{student.username && <small>{student.username}</small>}</th>
                   {COURSE_LABS.map(({ id }) => {
@@ -117,10 +136,16 @@ export function CourseLabReview({ classId, submissions = [] }) {
                   })}
                 </tr>
               ))}
+              {pageRows.length === 0 ? <tr><td colSpan={COURSE_LABS.length + 1} className="cl-review-empty">没有匹配的学生。</td></tr> : null}
             </tbody>
           </table>
         </div>
-      )}
+        {pageCount > 1 ? <nav className="cl-review-pager" aria-label="学生分页">
+          <button type="button" className="ghost-button" disabled={current === 0} onClick={() => setPage(current - 1)}>上一页</button>
+          <span>第 {current + 1} / {pageCount} 页</span>
+          <button type="button" className="ghost-button" disabled={current >= pageCount - 1} onClick={() => setPage(current + 1)}>下一页</button>
+        </nav> : null}
+      </>}
     </section>
   );
-}
+}

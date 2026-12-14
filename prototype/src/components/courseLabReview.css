@@ -24,3 +24,13 @@
 }
 .cl-review-fail { border-color: #f0dcb0; background: #fff8e8; color: #8a6116; }
 .cl-review-ok small, .cl-review-fail small { font-size: 10px; }
+
+/* ── 进度表：筛选、计数与分页 ── */
+.cl-review-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.cl-review-search input { width: 220px; padding: 7px 12px; border: 1px solid #cfdae4; border-radius: 9px; background: #fff; font-size: 13px; color: #25364a; }
+.cl-review-search input:focus-visible { outline: 2px solid #2474d8; outline-offset: 1px; }
+.cl-review-count { color: #5b7080; font-size: 12.5px; }
+.cl-review-pager { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 14px; font-size: 13px; color: #48596b; }
+.cl-review-pager button { font-size: 13px; }
+.cl-review-pager button:disabled { opacity: .45; cursor: not-allowed; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
