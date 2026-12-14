@@ -23,7 +23,7 @@ export function CourseLabWorksheet({ worksheet, entries, onEdit, cpu, alu }) {
         <thead><tr>{worksheet.columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
         <tbody>{worksheet.rows.map(([label, ...cells]) => <tr key={label}>
           <th scope="row">{label}{worksheet.rowHints?.[label] ? <em>{worksheet.rowHints[label]}</em> : null}</th>
-          {cells.map((cell, i) => <td key={i}>{typeof cell === "object" ? <input
+          {cells.map((cell, i) => <td key={i}>{typeof cell === "object" ? <><input
             aria-label={cell.label} aria-invalid={Boolean(entries[cell.key] && cell.value && entries[cell.key] !== cell.value)}
             inputMode={cell.maxLength > 2 ? "numeric" : "text"} maxLength={cell.maxLength}
             value={entries[cell.key] ?? (cpu || alu ? "" : cell.value)}
@@ -36,7 +36,10 @@ export function CourseLabWorksheet({ worksheet, entries, onEdit, cpu, alu }) {
             onChange={event => {
               const value = cell.maxLength > 2 ? event.target.value.replace(/[^01]/g, "") : event.target.value.toUpperCase().replace(/[^0-9A-F]/g, "");
               onEdit({ ...entries, [cell.key]: value });
-            }} /> : cell}</td>)}
+            }} />
+            {entries[cell.key] && cell.value && entries[cell.key] !== cell.value &&
+              <small className="cl-cell-mismatch">实测 {cell.value}</small>}
+          </> : cell}</td>)}
         </tr>)}</tbody>
       </table>
     </div>

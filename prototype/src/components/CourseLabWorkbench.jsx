@@ -113,6 +113,14 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const wiringPair = wiringGuide?.missing.find(pair => pair.id === wiringSelection) ?? wiringGuide?.missing[0];
   const wiringPoints = courseWiringPoints(run, progress);
   const evidence = useMemo(() => courseCanvasMeasurements(run), [run]);
+  /** 运算器顶部那格原来只写「F7～F0」，学生看不出当前灯态；有灯就给出十六进制读数。 */
+  const lampReading = useMemo(() => {
+    if (!alu) return null;
+    const ids = ["LED7", "LED6", "LED5", "LED4", "LED3", "LED2", "LED1", "LED0"];
+    if (!ids.every(id => run.circuit.components.some(component => component.id === id))) return null;
+    const bits = ids.map(id => String(run.result.pinValue(id, 0))).join("");
+    return /^[01]{8}$/.test(bits) ? `${hex8(parseInt(bits, 2))}H` : null;
+  }, [alu, run]);
   const lastCycle = evidence.cycles.at(-1);
   const worksheet = useMemo(() => courseWorksheet(lab.id, evidence), [lab.id, evidence]);
   const edits = cpu ? answers.microWords : answers.tableEntries;
@@ -297,6 +305,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
     setReportVisible(true);
     requestAnimationFrame(() => {
       const scroll = reportSection.current.querySelector(".cl-report-scroll");
+      if (!scroll) return;
       if (section === "prediction") {
         if (!predictionField.current) return;
         predictionField.current.focus({ preventScroll: true });
@@ -310,10 +319,27 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
         return;
       }
       const details = guideDetails.current;
+      if (!details) return;
       details.open = true;
-      const table = details.querySelector(`[data-guide-table="${section}"]`);
-      scroll.scrollTop = (table?.closest(".cl-table-wrap") ?? details).offsetTop;
+      // 展开后再量一次位置：折叠时表格高度为 0，同步量到的 offsetTop 会把它滚出视野。
+      requestAnimationFrame(() => {
+        const table = details.querySelector(`[data-guide-table="${section}"]`);
+        const target = table?.closest(".cl-table-wrap") ?? details;
+        const top = target.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+        scroll.scrollTop += top - 8;
+        details.focus?.({ preventScroll: true });
+      });
     });
+  }
+
+  function locateFirstMismatch() {
+    const scroll = reportSection.current?.querySelector(".cl-report-scroll");
+    const input = scroll?.querySelector('.cl-report-worksheet input[aria-invalid="true"]');
+    if (!input || !scroll) return;
+    input.focus({ preventScroll: true });
+    const top = input.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
+    scroll.scrollTop += top - 72;
+    input.select?.();
   }
 
   async function submit() {
@@ -357,8 +383,8 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
           <div><h2>{lab.title}</h2><p>{lab.goal}</p></div>
           <div className="cl-hero-stats">
             <div><span>引脚连通</span><strong>{progress.connected}/{progress.total}</strong></div>
-            <div><span>{cpu ? "当前微地址" : "数据指示灯"}</span>
-              <strong>{alu ? "F7～F0" : cpu ? (evidence.uaddr === null ? "—" : addressLabel(evidence.uaddr)) : canvasBusText(run)}</strong></div>
+            <div><span>{alu ? "F7～F0 灯态" : cpu ? "当前微地址" : "数据指示灯"}</span>
+              <strong>{alu ? (lampReading ?? "高阻") : cpu ? (evidence.uaddr === null ? "—" : addressLabel(evidence.uaddr)) : canvasBusText(run)}</strong></div>
             <div><span>实测进度</span><strong>{progress.done}/{progress.totalMeasurements}</strong></div>
             <div title={run.wiringSource === "reference" ? "示例接线会直接扣掉 10 分接线分。把线一根根删光，或点「清空导线，自己接线」，再自己接满可重新拿到 10 分。" : undefined}>
               <span>接线分</span><strong>{run.wiringSource === "reference" ? "扣 10 分" : run.wiringSource === "manual" && !wiringPoints ? "待核对" : `${wiringPoints}/10`}</strong></div>
@@ -377,7 +403,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
           onSelectDevice={id => setFocusDeviceIds(id ? [id] : [])} />
         </div>
         {reportVisible && <LabPaneResize label="调整步骤与报告栏宽度" controls="cl-report-pane"
-          minWidth={255} maxShare={0.44} onResize={setReportWidth} />}
+          minWidth={255} maxShare={0.66} onResize={setReportWidth} />}
         <section ref={reportSection} id="cl-report-pane" className="cl-panel cl-report-pane" aria-label="实验记录和报告" hidden={!reportVisible}>
           <header><h3>实验步骤与报告</h3></header>
           <div className="cl-report-scroll" tabIndex={0} aria-label="实验表格与报告填写">
@@ -451,12 +477,14 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
           <PredictionReview steps={guideSteps} predictions={predictions} />
         </fieldset>
           <CourseLabGuideDetails labId={lab.id} steps={guideSteps} datapath={lab.id === "dsvlab-datapath"} detailsRef={guideDetails} worksheet={worksheet}
-            onLocateDevice={locateDevice} />
+            onLocateDevice={locateDevice} onWidenReport={() => setReportWidth(950)} />
           </div>
           <footer>
           {submitBlocked && <p>请用学生账号提交报告。</p>}
           {!submitBlocked && studentContext && !submissionClass && <p role="status">
-            {studentContext.classes.length ? "账号有多个授课班级，请联系老师确认后提交。" : "请联系老师将账号加入授课班级。"}
+            {studentContext.classes.length
+              ? `账号同时在 ${studentContext.classes.length} 个授课班级（${studentContext.classes.map(item => item.name).join("、")}）。讲义报告只能归入唯一班级，请老师先在班级名单里移除多余归属，再刷新本页提交。`
+              : "请联系老师将账号加入授课班级。"}
           </p>}
           {progressWarning && <p role="status">班级进度正在重新同步。</p>}
           {progress.passed && practiceReminder && <p className="cl-practice-reminder">
@@ -464,7 +492,10 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
               {practiceStarted ? "继续独立题" : "去做独立题"}
             </button>}
           </p>}
-          {mismatches.length > 0 && <p role="status">{mismatches[0].label}与实测不一致，请核对标红的格子。</p>}
+          {mismatches.length > 0 && <p role="status">
+            {mismatches[0].label} 填的是 {edits[mismatches[0].key]}，实测是 {mismatches[0].value}。请对照标红的格子改正。
+            <button className="cl-link-button" type="button" onClick={locateFirstMismatch}>定位到错格</button>
+          </p>}
           {message && <p role="status">{message}</p>}
           <div className="cl-actions">
             <button ref={submitButton} className="primary-button" disabled={submitBlocked || busy || !progress.passed || !submissionClass || flags.includes("0") || mismatches.length > 0} onClick={submit} type="button">

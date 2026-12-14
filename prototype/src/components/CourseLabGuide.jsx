@@ -249,19 +249,23 @@ function LessonPlan({ labId, steps, predictions, onSelect }) {
 export function CourseLabGuide({ labId, steps, index, onSelect, locating, onLocate, onLocateDevice, onJump, notice, practiceAction,
   observation, predictions, onPredict, run, progress, fetchPrediction }) {
   const step = steps[index];
-  const locate = step.targets?.length > 0 && <button className="ghost-button" type="button" aria-pressed={locating} onClick={onLocate}>
-    {locating ? "恢复全图" : "定位本步元件"}
-  </button>;
   return (
     <aside className="cl-canvas-guide" aria-label="实验教程" tabIndex={-1}>
-      <div className="cl-guide-heading"><strong>{step.task ? "自己试一试" : "示例 · 跟着做"}</strong><span>{index + 1}/{steps.length}</span></div>
+      <div className="cl-guide-heading">
+        <strong>{step.task ? "自己试一试" : "示例 · 跟着做"}</strong>
+        <div className="cl-guide-heading-tools">
+          {step.targets?.length > 0 && <button className="ghost-button" type="button" aria-pressed={locating} onClick={onLocate}>
+            {locating ? "恢复全图" : "定位本步元件"}
+          </button>}
+          <span>{index + 1}/{steps.length}</span>
+        </div>
+      </div>
       <LessonPlan key={index} labId={labId} steps={steps} predictions={predictions} onSelect={onSelect} />
       <h3>{step.title}</h3>
       <StepText step={step} labId={labId} onLocateDevice={onLocateDevice} guided />
       {step.probe === "fetch" && fetchPrediction.trim() && <FetchComparison prediction={fetchPrediction} run={run} />}
       {step.probe && <Prediction id={step.probe} trial={predictions?.[step.probe]} onPredict={onPredict} run={run} progress={progress} />}
       {observation && <MemoryComparison key={step.experiment + observation.pulse} stage={step.experiment} observation={observation} onLocateDevice={onLocateDevice} />}
-      {!step.experiment && locate}
       {step.jump && <button className="ghost-button" type="button" onClick={() => onJump(step.jump)}>{jumpLabels[step.jump]}</button>}
       {practiceAction}
       {notice && <div className="cl-guide-notice" role="status">
@@ -271,7 +275,6 @@ export function CourseLabGuide({ labId, steps, index, onSelect, locating, onLoca
       <div className="cl-guide-nav" aria-label="教程翻页">
         <button className="ghost-button" type="button" disabled={index === 0} onClick={() => onSelect(index - 1)}>上一步</button>
         <button className="ghost-button" type="button" disabled={index === steps.length - 1} onClick={() => onSelect(index + 1)}>下一步</button>
-        {step.experiment && locate}
       </div>
       <button className="cl-guide-full" type="button" onClick={() => onJump("guide")}>查看完整教程</button>
       <details className="cl-guide-lamp-key">
@@ -352,7 +355,7 @@ export function CoursePracticeGuide({ labId, answers, error, onChange, onReviewE
   );
 }
 
-function DatapathGuideTables({ onLocateDevice, worksheet }) {
+function DatapathGuideTables({ onLocateDevice, onWidenReport, worksheet }) {
   const { connections, cycles } = useMemo(datapathGuideTables, []);
   return (
     <div className="cl-guide-tables">
@@ -369,29 +372,37 @@ function DatapathGuideTables({ onLocateDevice, worksheet }) {
           </tr>)}</tbody>
         </table>
       </div>
+      <p className="cl-guide-table-note">
+        表格较宽：「微命令」一列按 S3→SW-BUS 顺序列出 13 位。
+        {onWidenReport
+          ? <button className="cl-link-button" type="button" onClick={onWidenReport}>加宽报告栏看全 13 个开关</button>
+          : "右侧逐个开关的取值可左右滑动查看。"}
+      </p>
       <div className="cl-table-wrap" data-guide-table="cycles">
-        <table>
+        <table className="cl-cycles-table">
           <caption>表 4-2 加法示例与表 4-3 减法实测</caption>
-          <thead><tr><th scope="col">表／拍</th><th scope="col">操作</th><th scope="col">SW7～SW0</th>
+          <thead><tr><th scope="col">表／拍</th><th scope="col">操作</th><th scope="col">SW7～SW0</th><th scope="col">微命令</th><th scope="col">实测总线</th>
             {connections.map(row => <th key={row.key} scope="col" title={row.switchName}>
               <DeviceLink ids={[row.switchId]} onLocate={onLocateDevice}>{row.signal}</DeviceLink>
             </th>)}
-            <th scope="col">实测总线</th></tr></thead>
+          </tr></thead>
           <tbody>{cycles.map((row, index) => <tr key={`${row.table}:${row.step}`}>
             <th scope="row">{row.table}／{row.step}</th><td>{row.action}</td><td>{row.data || "无需拨数据位"}</td>
-            {[...(row.table === "4-2" ? row.switches : worksheet.rows[index][1].value || "—".repeat(connections.length))]
-              .map((value, bit) => <td key={connections[bit].key}>{value}</td>)}
+            <td className="cl-cycle-bits"><code>{row.switches}</code></td>
             <td>{worksheet.rows[index][2]}</td>
+            {/* 4-3 给出参考接法；学生改设开关时，以「实测总线」一列为准。 */}
+            {[...row.switches].map((value, bit) => <td key={connections[bit].key}>{value}</td>)}
           </tr>)}</tbody>
         </table>
       </div>
+      <p className="cl-guide-table-note">表 4-3 是参考接法。自己改设时，只要 CE、WE 和锁存开关能让本拍读写正确即可，结果看「实测总线」。</p>
     </div>
   );
 }
 
-export function CourseLabGuideDetails({ labId, steps, datapath, detailsRef, onLocateDevice, worksheet }) {
+export function CourseLabGuideDetails({ labId, steps, datapath, detailsRef, onLocateDevice, worksheet, onWidenReport }) {
   return (
-    <details ref={detailsRef} className="cl-panel cl-lab-steps cl-guide-details">
+    <details ref={detailsRef} className="cl-panel cl-lab-steps cl-guide-details" tabIndex={-1}>
       <summary>{datapath ? "完整教程与微命令表" : "完整教程"}</summary>
       <ol>{steps.map(step => <li key={step.title}>
         <strong>{step.title}</strong>
@@ -399,7 +410,7 @@ export function CourseLabGuideDetails({ labId, steps, datapath, detailsRef, onLo
         <StepText step={step} labId={labId} onLocateDevice={onLocateDevice} />
       </li>)}</ol>
       <p className="cl-guide-led-key"><strong>读灯</strong> 1 亮、0 灭、Z 高阻、X 电平冲突。按位号从大到小读，例如 D7 到 D0。</p>
-      {datapath && <DatapathGuideTables onLocateDevice={onLocateDevice} worksheet={worksheet} />}
+      {datapath && <DatapathGuideTables onLocateDevice={onLocateDevice} onWidenReport={onWidenReport} worksheet={worksheet} />}
     </details>
   );
 }

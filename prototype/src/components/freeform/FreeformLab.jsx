@@ -127,6 +127,15 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
   const devices = useMemo(() => new Map(circuit.components.map(device => [device.id, device])), [circuit.components]);
   const focusedDevice = focusedPin ? devices.get(focusedPin.comp) : undefined;
   const focusedName = focusedDevice ? blueprintOf(focusedDevice.type).pins[focusedPin.pin]?.name : undefined;
+  /** 观测量化成数：学生读灯时可以直接对二进制和十六进制，不用自己数 8 盏灯。 */
+  const lampIds = ["LED7", "LED6", "LED5", "LED4", "LED3", "LED2", "LED1", "LED0"];
+  const lampVisible = lampIds.every(id => devices.has(id));
+  const lampBinary = lampVisible ? lampIds.map(id => String(result.pinValue(id, 0))).join("") : "";
+  const lampValue = /^[01]{8}$/.test(lampBinary) ? parseInt(lampBinary, 2) : null;
+  const registerReadout = formal ? [["DR1", "DR1"], ["DR2", "DR2"], ["AR", "AR"]]
+    .filter(([label, id]) => devices.has(id))
+    .map(([label, id]) => [label, result.byteValue(id, "Q")]) : [];
+  const microAddress = formal && devices.has("U_uAR") ? result.byteValue("U_uAR", "Q", 4) : null;
   /** 操作证据：判分要确认“电路真跑过”，光摆器件不算。 */
   const activityRef = useRef({ clockSteps: 0, edges: 0, switches: 0, pulses: 0, timerSteps: 0, memoryWrites: 0 });
   const activity = useCallback(() => ({ ...activityRef.current }), []);
@@ -135,7 +144,7 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
     if (!guideFocus) return;
     const nodes = guideFocus.ids.map(id => ({ id }));
     const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220;
-    void flow.fitView({ nodes: nodes.length ? nodes : undefined, padding: nodes.length ? 0.28 : 0.13, duration, maxZoom: 1.25 });
+    void flow.fitView({ nodes: nodes.length ? nodes : undefined, padding: nodes.length ? 0.28 : 0.13, duration, maxZoom: 1.5 });
   }, [flow, guideFocus]);
 
   const startDevice = wiringPair?.a.comp;
@@ -668,6 +677,19 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
           ) : null}
           {showFloating && result.floating.length ? (
             <p className="ff-floating-list">{result.floating.join("、")}</p>
+          ) : null}
+          {formal && (lampVisible || registerReadout.length > 0 || microAddress !== null) ? (
+            <div className="ff-readout">
+              {lampVisible ? <div className="ff-lamp-readout">
+                <span>{canvasRun.labId === "dsvlab-alu" ? "F7～F0" : "D7～D0"}</span>
+                <code>{lampBinary.replace(/[^01]/g, "–")}</code>
+                <em>{lampValue === null ? "含高阻" : `${hex8(lampValue)}H`}</em>
+              </div> : null}
+              {registerReadout.length && canvasRun.labId !== "dsvlab-alu" ? <p className="ff-register-readout">
+                {registerReadout.map(([label, value]) => `${label} ${value == null ? "高阻" : `${hex8(value)}H`}`).join(" · ")}
+              </p> : null}
+              {microAddress !== null ? <p className="ff-register-readout">µA {addressLabel(microAddress)}</p> : null}
+            </div>
           ) : null}
         </section>
 

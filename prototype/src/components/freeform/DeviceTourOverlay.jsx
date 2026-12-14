@@ -8,11 +8,17 @@ import { DEVICE_REAL_LIFE } from "../../labs/freeform/deviceRealLife.js";
  * 元件导览：蒙版 + 逐个高亮 + 原理讲解。
  * 用 DOM 实测器件位置（不依赖画布内部坐标），缩放/滚动都能跟随。
  */
+/**
+ * 同一次页面会话里已经关掉的导览：即使画布因切换步骤/模式被重新挂载，
+ * 也不再把蒙层弹回盖住开关和 Start。localStorage 被隐私模式禁用时这层兜底仍然有效。
+ */
+const dismissedThisSession = new Set();
+
 export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   const tour = DEVICE_TOURS[labId];
   const dismissalKey = `ff-tour-seen:${labId}`;
   const [open, setOpen] = useState(() => {
-    if (!tour) return false;
+    if (!tour || dismissedThisSession.has(labId)) return false;
     try { return localStorage.getItem(dismissalKey) !== "1"; } catch { return false; }
   });
   const [step, setStep] = useState(0);
@@ -75,9 +81,10 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
 
   const finish = useCallback(() => {
     setOpen(false);
+    dismissedThisSession.add(labId);
     try { localStorage.setItem(dismissalKey, "1"); } catch { /* 忽略隐私模式 */ }
     onFinish?.();
-  }, [onFinish, dismissalKey]);
+  }, [onFinish, dismissalKey, labId]);
 
   const next = () => {
     if (phase === "devices" && step < total - 1) { setStep(value => value + 1); return; }

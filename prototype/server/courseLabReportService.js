@@ -14,6 +14,14 @@ import { fillCourseLabTemplate } from "./courseLabTemplate.js";
 const error = (status, message) => Object.assign(new Error(message), { status });
 const notFound = () => error(404, "报告不存在");
 
+/**
+ * 演示副本（演示教师名下的「××（演示副本）」）只用于课堂演示，里面的花名册
+ * 是从真实班级整份复制的。真实学生因此会同时挂在「原班」和「原班（演示副本）」
+ * 两个班里，被当成多班级账号挡住报告提交。判定提交班级时忽略演示副本，
+ * 只有学生确实只属于演示副本时才回退到它，避免把演示身份也挡在门外。
+ */
+const DEMO_COPY_CLASS = /（演示副本）$/;
+
 async function circuitDiagram(lab, snapshot) {
   const width = 1100;
   const height = 44 + 60 * snapshot.wired.length;
@@ -93,12 +101,19 @@ export function createCourseLabReportService({ db }) {
     return classes[0];
   }
 
+  /** 真正用于提交的班级：先排除课堂演示副本，只剩副本时再退回副本。 */
+  function submissionClassesFor(studentId) {
+    const rows = classesFor.all(studentId);
+    const real = rows.filter(row => !DEMO_COPY_CLASS.test(row.name));
+    return real.length ? real : rows;
+  }
+
   function getStudentContext(studentId, labId) {
     const user = db.prepare("SELECT username, display_name AS displayName FROM users WHERE id=? AND role='student'").get(studentId);
     if (!user) throw notFound();
     const latest = db.prepare(`SELECT ${metadata} FROM course_lab_reports
       WHERE student_id=? AND lab_id=? AND attempt_id IS NOT NULL ORDER BY id DESC LIMIT 1`).get(studentId, labId);
-    const classes = classesFor.all(studentId);
+    const classes = submissionClassesFor(studentId);
     return { ...user, studentNo: user.username, classes, submissionClass: classes.length === 1 ? classes[0] : null, report: latest ? dto(latest) : null };
   }
 
@@ -192,7 +207,7 @@ export function createCourseLabReportService({ db }) {
     return db.transaction(() => {
       const repeated = existingResult();
       if (repeated) return repeated;
-      const currentClasses = classesFor.all(studentId);
+      const currentClasses = submissionClassesFor(studentId);
       if (currentClasses.length !== 1 || currentClasses[0].id !== selectedClass.id) {
         throw error(409, "班级归属已变化，请刷新后提交。");
       }
@@ -235,7 +250,7 @@ export function createCourseLabReportService({ db }) {
   }
 
   function saveProgress({ studentId, labId, classId, actions, completedFields, surface }) {
-    const { id: assignedClassId } = requireSubmissionClass(classesFor.all(studentId), classId);
+    const { id: assignedClassId } = requireSubmissionClass(submissionClassesFor(studentId), classId);
     const fieldTotal = labId === "dsvlab-cpu" ? CPU_REPORT_ROWS.length + Number(surface !== "canvas") :
       labId === "dsvlab-alu" && surface === "canvas" ? ALU_REPORT_KEYS.length : 1;
     if (!Array.isArray(completedFields) || completedFields.length !== fieldTotal
