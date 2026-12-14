@@ -5,6 +5,7 @@ import { DOMParser } from "@xmldom/xmldom";
 import { createClass, createUser, migrate, openDatabase } from "./db.js";
 import { createCourseLabReportService } from "./courseLabReportService.js";
 import { courseLabOf } from "../src/labs/labCatalog.js";
+import { aluSubtractionObserved, aluSubtractionSentence, compareAluSubtraction } from "./courseLabTemplate.js";
 
 test("讲义报告按原模板填入实测，原子保存成绩与 Word，重试返回同一条记录", async () => {
   const db = openDatabase(":memory:");
@@ -118,4 +119,121 @@ test("讲义实验只自动归入唯一的有效班级", async () => {
   } finally {
     db.close();
   }
+});
+
+test("演示副本不能把真实学生变成多班级账号", async () => {
+  const db = openDatabase(":memory:");
+  try {
+    migrate(db);
+    const teacher = createUser(db, { username: "teach", displayName: "教师", role: "teacher", passwordHash: "unused" });
+    const student = createUser(db, { username: "2026001", displayName: "测试学生", role: "student", passwordHash: "unused" });
+    const real = createClass(db, teacher.id, "计组一班");
+    const copy = createClass(db, teacher.id, "计组一班（演示副本）");
+    const enroll = db.prepare("INSERT INTO class_members (class_id, student_id) VALUES (?, ?)");
+    enroll.run(real.id, student.id);
+    enroll.run(copy.id, student.id);
+    const service = createCourseLabReportService({ db });
+    const context = service.getStudentContext(student.id, "dsvlab-memory");
+    assert.deepEqual(context.classes, [{ id: real.id, name: "计组一班" }]);
+    assert.deepEqual(context.submissionClass, { id: real.id, name: "计组一班" });
+    assert.doesNotThrow(() => service.saveProgress({
+      studentId: student.id, labId: "dsvlab-memory", actions: [], completedFields: [false],
+    }));
+
+    // 只属于演示副本的账号仍然按副本判定，不会被这条规则挤成“无班级”。
+    db.prepare("DELETE FROM class_members WHERE student_id=? AND class_id=?").run(student.id, real.id);
+    assert.deepEqual(service.getStudentContext(student.id, "dsvlab-memory").submissionClass,
+      { id: copy.id, name: "计组一班（演示副本）" });
+  } finally {
+    db.close();
+  }
+});
+
+/* ── A03　实验一 Word 不把手填值写成采样值 ──────────────────────
+ * 反例（巡检 01 §2 P0）：减法格填 00000000，服务归档 59 分未通过，
+ * 解包文档却出现「实测灯态 00000000」并宣称与 BEH 一致。
+ * 先把纯函数的四种情形钉住，再用真实服务跑一次端到端。 */
+
+test("A03-1 减法三值比较：实测与抄录不符时不得声称一致", () => {
+  const mismatch = compareAluSubtraction({ observed: "10111110", entered: "00000000" });
+  assert.equal(mismatch.observed, "10111110", "实测值来自画布采样");
+  assert.equal(mismatch.entered, "00000000", "抄录值来自学生填写");
+  assert.equal(mismatch.expected, "10111110");
+  assert.equal(mismatch.matchesObservation, false);
+  assert.equal(mismatch.matchesTheory, false);
+
+  const sentence = aluSubtractionSentence(mismatch);
+  assert.match(sentence, /画布实测 10111110/);
+  assert.match(sentence, /你记录的是 00000000/);
+  assert.match(sentence, /两者不同/);
+  assert.ok(!/结果一致/.test(sentence), "不符时不得写“结果一致”");
+  assert.ok(!/BEH/.test(sentence), "不符时不得把学生填的值解释成 BEH");
+});
+
+test("A03-2 三值一致时才给出补码结论", () => {
+  const same = compareAluSubtraction({ observed: "10111110", entered: "10111110" });
+  assert.equal(same.matchesObservation, true);
+  assert.equal(same.matchesTheory, true);
+  const sentence = aluSubtractionSentence(same);
+  assert.match(sentence, /BEH/);
+  assert.match(sentence, /结果一致/);
+});
+
+test("A03-3 缺实测或缺填写都有明确交代，不编造位串", () => {
+  const noSample = compareAluSubtraction({ observed: null, entered: "00000000" });
+  assert.equal(noSample.observed, null);
+  assert.match(aluSubtractionSentence(noSample), /未采集到画布实测/);
+
+  const noEntered = compareAluSubtraction({ observed: "10111110", entered: "" });
+  assert.equal(noEntered.entered, null);
+  assert.match(aluSubtractionSentence(noEntered), /未填写/);
+
+  // 0 是合法采样值，不能被当成「没有数据」
+  assert.equal(aluSubtractionObserved({ subtraction: 0 }), "00000000");
+  assert.equal(aluSubtractionObserved({ subtraction: 190 }), "10111110");
+  assert.equal(aluSubtractionObserved({ subtraction: null }), null);
+  assert.equal(aluSubtractionObserved({}), null);
+  assert.equal(aluSubtractionObserved({ subtraction: -1 }), null);
+  assert.equal(aluSubtractionObserved({ subtraction: 256 }), null);
+});
+
+test("A03-4 实测与抄录相同但偏离理论值时，提示核对置数", () => {
+  const drift = compareAluSubtraction({ observed: "00000000", entered: "00000000" });
+  assert.equal(drift.matchesObservation, true);
+  assert.equal(drift.matchesTheory, false);
+  const sentence = aluSubtractionSentence(drift);
+  assert.match(sentence, /与理论值 10111110 不同/);
+  assert.ok(!/结果一致/.test(sentence));
+});
+
+test("A03-5 真实服务：未通过画布校验的提交被 422 拒绝，不产出误导性报告", async () => {
+  const db = openDatabase(":memory:");
+  try {
+    migrate(db);
+    const teacher = createUser(db, { username: "teach", displayName: "教师", role: "teacher", passwordHash: "unused" });
+    const student = createUser(db, { username: "2026009", displayName: "学生", role: "student", passwordHash: "unused" });
+    const courseClass = createClass(db, teacher.id, "报告班");
+    db.prepare("INSERT INTO class_members (class_id, student_id) VALUES (?, ?)").run(courseClass.id, student.id);
+    const service = createCourseLabReportService({ db });
+    const labId = "dsvlab-alu";
+    const lab = courseLabOf(labId);
+    const actions = lab.wires.map(wire => ({ type: "wire", id: wire.id }));
+    const answers = {
+      principle: "按讲义完成。",
+      summary: "本次观察到减法由加补码实现。",
+      tableEntries: Object.fromEntries(
+        ["alu-0-0","alu-0-1","alu-0-2","alu-0-3","alu-0-4","alu-0-5","alu-0-6","alu-0-7",
+         "alu-1-0","alu-1-1","alu-1-2","alu-1-3","alu-1-4","alu-1-5","alu-1-6","alu-1-7"]
+          .map(key => [key, "00000000"]).concat([["alu-subtraction", "00000000"]]),
+      ),
+    };
+    // 只连线、没做置数与读回：画布校验不通过，服务必须拒绝，而不是生成一份写着“一致”的报告
+    const outcome = await service
+      .submitReport({ studentId: student.id, labId, submissionId: "a03-wrong", answers, actions })
+      .then(() => null, error => error);
+    assert.ok(outcome, "未通过画布校验的提交必须被拒绝");
+    assert.equal(outcome.status, 422);
+    const reports = service.classReportOverview({ classId: courseClass.id, ownsClass: () => true }).reports;
+    assert.equal(reports.length, 0, "被拒绝的提交不得留下归档报告");
+  } finally { db.close(); }
 });

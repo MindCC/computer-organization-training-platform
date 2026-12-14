@@ -99,6 +99,50 @@ function paragraph(value, { caption = false, keepNext = false } = {}) {
  * 实验总结：按本次真实实测数据生成结论，替代原模板「请分析收获与不足」的手写提示。
  * 每条都是学生这次做完可以核对的事实，不是套话。
  */
+/** 减法题的理论低 8 位：65H − A7H 按补码得 BEH。 */
+export const ALU_SUBTRACTION_EXPECTED = "10111110";
+
+/**
+ * 从快照取「画布实测」的减法灯态。
+ * 只认合法整数（0 是合法值），拿不到就返回 null——不能凭空编一个位串。
+ */
+export function aluSubtractionObserved(snapshot) {
+  const raw = snapshot?.sample?.subtraction ?? snapshot?.subtraction;
+  if (!Number.isInteger(raw) || raw < 0 || raw > 255) return null;
+  return bitString(raw);
+}
+
+/**
+ * 比较减法的三份数据：画布实测、学生抄录、理论值。
+ * 纯函数，供评分表与正文共用同一来源，避免两处口径漂移。
+ */
+export function compareAluSubtraction({ observed = null, entered, expected = ALU_SUBTRACTION_EXPECTED } = {}) {
+  const enteredText = typeof entered === "string" ? entered.trim() : "";
+  const validEntered = /^[01]{8}$/.test(enteredText) ? enteredText : null;
+  const observedText = typeof observed === "string" && /^[01]{8}$/.test(observed) ? observed : null;
+  return {
+    observed: observedText,
+    entered: validEntered,
+    expected,
+    matchesObservation: Boolean(observedText && validEntered && observedText === validEntered),
+    matchesTheory: Boolean(validEntered && validEntered === expected),
+  };
+}
+
+/** 把比较结果写成一句可核对的话；四种情形分开说，不含未经验证的“一致”。 */
+export function aluSubtractionSentence(comparison) {
+  const { observed, entered, expected, matchesObservation, matchesTheory } = comparison;
+  if (!observed) return "减法格未采集到画布实测灯态，本报告不对这一格下结论。";
+  if (!entered) return `画布实测 ${observed}，但减法格未填写，无法判断抄录是否一致。`;
+  if (!matchesObservation) {
+    return `画布实测 ${observed}。你记录的是 ${entered}，两者不同。请检查减法选择端及抄录顺序。`;
+  }
+  if (matchesTheory) {
+    return `减法 65H−A7H 画布实测 ${observed}，你记录的与之相同；无符号十六进制为 BEH，按补码解释为 −42H（即十进制 −66），与 65H + A7H 取反 + 1 = BEH 的结果一致，说明 Cn=0 时减法由“加补码”实现。`;
+  }
+  return `画布实测 ${observed}，你记录与之相同，但与理论值 ${expected} 不同。请核对置数与端子连接后再判断。`;
+}
+
 function summaryBlock(snapshot, answers) {
   const lines = [];
   const detail = snapshot.scoreDetails ?? {};
@@ -114,10 +158,13 @@ function summaryBlock(snapshot, answers) {
     const hasSubtraction = /^[01]{8}$/.test(entries["alu-subtraction"] ?? "");
     lines.push(`本次共记录 ${basic + (hasSubtraction ? 1 : 0)} 格灯态：${basic} 格基本运算、${hasSubtraction ? 1 : 0} 格减法结果。`);
     lines.push(`DR1 实测 ${bitString(snapshot.readback?.dr1 ? 0x65 : snapshot.registers.dr1)}，DR2 实测 ${bitString(snapshot.readback?.dr2 ? 0xa7 : snapshot.registers.dr2)}。`);
-    const subtraction = entries["alu-subtraction"];
-    if (hasSubtraction) {
-      lines.push(`减法 65H−A7H 实测灯态 ${subtraction}，无符号十六进制为 BEH，按补码解释为 −42H（即十进制 −66）；与 65H + A7H 取反 + 1 = BEH 的结果一致，说明 Cn=0 时减法由“加补码”实现。`);
-    }
+    // 减法格：区分「画布实测」「学生抄录」「理论值」，不能把学生填的位串当成实测结论。
+    const comparison = compareAluSubtraction({
+      observed: aluSubtractionObserved(snapshot),
+      entered: entries["alu-subtraction"],
+      expected: ALU_SUBTRACTION_EXPECTED,
+    });
+    lines.push(aluSubtractionSentence(comparison));
     lines.push("结论：同一组 S3～S0 在 M=0 时执行算术运算、M=1 时执行逻辑运算；做减法须把 Cn 置 0 补上进位，两片 181 的进位链才能正确串联成 8 位运算。");
   }
 

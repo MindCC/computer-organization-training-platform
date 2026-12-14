@@ -209,7 +209,13 @@ export function createExamPracticeService({ db }) {
       if (clientId) {
         const existing = existingByClientStmt.get(studentId, clientId);
         if (existing) {
-          // 重复提交：直接回放首次判分，不重复写记录
+          // 同一次提交号只能对应同一题、同一答案。
+          // 换题或改答复用旧 ID 说明是另一次作答（或客户端 bug），
+          // 必须冲突而不是回放另一题的判分与解析。
+          if (existing.question_id !== row.id || existing.answer !== answer) {
+            fail("这次提交与上次内容不同，请检查题目后重新提交", 409);
+          }
+          // 重复提交：回放首次判分，不重复写记录
           return { ...buildResult(row, existing), repeated: true };
         }
       }

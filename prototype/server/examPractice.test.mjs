@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 考研真题 · 学生刷题回归测试
  *
  * 这个功能的**使用者是学生**（老师明确纠正过：不是教师管理功能），所以这里锁定学生侧行为：
@@ -362,5 +362,136 @@ test("按章节与知识点筛选可用，且筛选结果仍不含答案", async
     assert.equal(byPoint.questions.length, 1);
     assert.equal(byPoint.questions[0].knowledgePointId, "concept-pipeline");
     assert.ok(!/"answer"/.test(JSON.stringify(byPoint)), "筛选结果同样不能含答案");
+  } finally { await ctx.close(); }
+});
+
+/* ── A01　同一次提交必须对应同一题与同一答案 ────────────────────────
+ * 反例（巡检 01 §2 P0）：两道 Cache 题共用同一 clientSubmissionId，
+ * 第二题被回放了第一题的判分。以下六组先把当前行为钉成断言。 */
+
+async function submitQuestion(base, cookie, body) {
+  const res = await fetch(`${base}/api/student/exam-practice/answers`, {
+    method: "POST", headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify(body),
+  });
+  const payload = await res.json().catch(() => ({}));
+  return { status: res.status, body: payload };
+}
+
+/** 两道同章 Cache 题：容量不同，正确答案不同（一行 / 两行）。 */
+async function cacheFixture(tag) {
+  const file = tempFile(tag);
+  for (const suffix of ["", "-shm", "-wal"]) { try { fs.rmSync(file + suffix, { force: true }); } catch { /* ignore */ } }
+  const db = openDatabase(file);
+  migrate(db);
+  const passwordHash = await hashPassword(PASSWORD);
+  const teacher = createUser(db, { username: "teacher", displayName: "任课教师", role: "teacher", passwordHash });
+  const student = createUser(db, { username: "student", displayName: "学生甲", role: "student", passwordHash });
+  const other = createUser(db, { username: "student2", displayName: "学生乙", role: "student", passwordHash });
+  const service = createQuestionBankService({ db, assignmentService: createAssignmentService({ db, repository: createAssignmentRepository(db) }) });
+  for (const [capacity, answer] of [["32 B", "一行"], ["64 B", "两行"]]) {
+    service.create({
+      teacherId: teacher.id, source: "import",
+      input: {
+        chapterId: "ch4", type: "choice", examTag: "考研真题", origin: `历年真题·Cache·容量 ${capacity}`,
+        knowledgePointId: "concept-cache-mapping",
+        stem: `某机 Cache 容量 ${capacity}、行长 32 B，主存块调入时需读取几行？`,
+        options: ["一行", "两行", "四行", "八行"], answer,
+        analysis: `容量 ${capacity} 与行长 32 B 的比值决定行数。`,
+      },
+    });
+  }
+  const rows = db.prepare("SELECT id FROM question_bank ORDER BY id").all();
+  service.setShared({ teacherId: teacher.id, ids: rows.map((row) => row.id), shared: true });
+  const app = createApp({ db });
+  const server = app.listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return {
+    base, db, questionIds: rows.map((row) => row.id), student, other,
+    async close() {
+      await new Promise((resolve) => server.close(resolve));
+      db.close();
+      for (const suffix of ["", "-shm", "-wal"]) { try { fs.rmSync(file + suffix, { force: true }); } catch { /* ignore */ } }
+    },
+  };
+}
+
+test("A01-1 同题同答同 ID：只入库一次，第二次标记 repeated", async () => {
+  const ctx = await cacheFixture("a01-same");
+  try {
+    const cookie = await login(ctx.base, "student");
+    const body = { questionId: ctx.questionIds[0], answer: "一行", clientSubmissionId: "submit-same-1" };
+    const first = await submitQuestion(ctx.base, cookie, body);
+    assert.equal(first.status, 200, "首次提交应成功");
+    assert.equal(first.body.correct, true);
+    assert.notEqual(first.body.repeated, true, "首次提交不应标记 repeated");
+
+    const second = await submitQuestion(ctx.base, cookie, body);
+    assert.equal(second.status, 200);
+    assert.equal(second.body.repeated, true, "同题同答同 ID 应回放并标记 repeated");
+    assert.equal(second.body.correct, first.body.correct);
+    const count = ctx.db.prepare("SELECT count(*) AS n FROM exam_practice_attempts WHERE student_id = ?").get(ctx.student.id).n;
+    assert.equal(count, 1, "重放不得重复入库");
+  } finally { await ctx.close(); }
+});
+
+test("A01-2 换题复用同一 ID：冲突 409，且不回传另一题判分", async () => {
+  const ctx = await cacheFixture("a01-switch");
+  try {
+    const cookie = await login(ctx.base, "student");
+    const first = await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "一行", clientSubmissionId: "submit-switch-1" });
+    assert.equal(first.status, 200);
+
+    const second = await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[1], answer: "两行", clientSubmissionId: "submit-switch-1" });
+    assert.equal(second.status, 409, "换题复用提交号必须冲突");
+    assert.ok(!JSON.stringify(second.body).includes("一行"), "冲突响应不得回传另一题的判分内容");
+  } finally { await ctx.close(); }
+});
+
+test("A01-3 同题改答复用同一 ID：冲突 409", async () => {
+  const ctx = await cacheFixture("a01-answer");
+  try {
+    const cookie = await login(ctx.base, "student");
+    const first = await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "一行", clientSubmissionId: "submit-answer-1" });
+    assert.equal(first.status, 200);
+    const second = await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "两行", clientSubmissionId: "submit-answer-1" });
+    assert.equal(second.status, 409, "同题改答复用提交号必须冲突");
+  } finally { await ctx.close(); }
+});
+
+test("A01-4 同题换新 ID：允许重新作答并如实判分", async () => {
+  const ctx = await cacheFixture("a01-newid");
+  try {
+    const cookie = await login(ctx.base, "student");
+    await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "一行", clientSubmissionId: "submit-newid-1" });
+    const second = await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "两行", clientSubmissionId: "submit-newid-2" });
+    assert.equal(second.status, 200);
+    assert.equal(second.body.correct, false, "换 ID 后应按新答案判错");
+    assert.notEqual(second.body.repeated, true);
+  } finally { await ctx.close(); }
+});
+
+test("A01-5 另一学生可独立复用同一提交号", async () => {
+  const ctx = await cacheFixture("a01-other");
+  try {
+    const cookie = await login(ctx.base, "student");
+    const otherCookie = await login(ctx.base, "student2");
+    const first = await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "一行", clientSubmissionId: "shared-id" });
+    assert.equal(first.status, 200);
+    const other = await submitQuestion(ctx.base, otherCookie, { questionId: ctx.questionIds[1], answer: "两行", clientSubmissionId: "shared-id" });
+    assert.equal(other.status, 200, "跨学生的相同提交号互不影响");
+    assert.equal(other.body.correct, true);
+  } finally { await ctx.close(); }
+});
+
+test("A01-6 下架题不能用重试提交号取得解析", async () => {
+  const ctx = await cacheFixture("a01-unpublish");
+  try {
+    const cookie = await login(ctx.base, "student");
+    await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "一行", clientSubmissionId: "submit-unpublish-1" });
+    ctx.db.prepare("UPDATE question_bank SET is_shared = 0 WHERE id = ?").run(ctx.questionIds[0]);
+    const retry = await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "一行", clientSubmissionId: "submit-unpublish-1" });
+    assert.ok([403, 404, 409].includes(retry.status), `下架题重试不应取得判分，实际 ${retry.status}`);
+    assert.ok(!/"analysis"/.test(JSON.stringify(retry.body)), "下架题不得回传解析");
   } finally { await ctx.close(); }
 });
