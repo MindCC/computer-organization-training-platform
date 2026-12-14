@@ -66,6 +66,23 @@ function clientIdOf(value) {
   return value;
 }
 
+/**
+ * 把 SQLite 的 UTC 时间字符串换算成上海（UTC+8）日历日，格式 YYYY-MM-DD。
+ * 接受 "YYYY-MM-DD HH:MM:SS" 与带 T/Z 的 ISO 形式；无法解析返回 null。
+ */
+export function shanghaiDayOf(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return null;
+  // SQLite 的 CURRENT_TIMESTAMP 不带时区标记，按 UTC 解析
+  const normalized = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(text) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(text)
+    ? `${text.replace(" ", "T")}Z`
+    : text;
+  const time = Date.parse(normalized);
+  if (!Number.isFinite(time)) return null;
+  const shanghai = new Date(time + 8 * 3600 * 1000);
+  return shanghai.toISOString().slice(0, 10);
+}
+
 export function createExamPracticeService({ db }) {
   const sharedQuestionsStmt = db.prepare(`${SHARED_EXAM_SELECT} ORDER BY q.chapter_id, q.id`);
   const questionByIdStmt = db.prepare(`${SHARED_EXAM_SELECT} AND q.id = ?`);
@@ -114,7 +131,7 @@ export function createExamPracticeService({ db }) {
         if (row.correct) point.correct += 1;
         byKnowledgePoint.set(row.knowledge_point_id, point);
       }
-      // 按「卷子」聚合进度（套卷视图用）：题目来自哪份文档
+      // 卷子进度仍按每题最近一次
       const paperKey = row.document_id ?? 0;
       if (row.document_id) {
         const paper = byPaper.get(paperKey) ?? { documentId: row.document_id, answered: 0, correct: 0 };
@@ -122,8 +139,13 @@ export function createExamPracticeService({ db }) {
         if (row.correct) paper.correct += 1;
         byPaper.set(paperKey, paper);
       }
-      // 坚持天数：按作答日期（本地时区）去重
-      const day = String(row.created_at ?? "").slice(0, 10);
+    }
+
+    // 累计练习日：从「全部有效作答」去重，而不是每题最近一次。
+    // SQLite 的 CURRENT_TIMESTAMP 存 UTC 字符串，必须显式按 UTC 解析再换算成
+    // 上海日历日，不能依赖进程或浏览器时区（否则 23:59 与次日 00:01 会被并成一天）。
+    for (const row of rows) {
+      const day = shanghaiDayOf(row.created_at);
       if (day) days.add(day);
     }
 
@@ -153,6 +175,10 @@ export function createExamPracticeService({ db }) {
       correct,
       wrong,
       accuracy: latest.size ? Number((correct / latest.size).toFixed(3)) : 0,
+      // 累计练习天数（全部有效作答按上海日历日去重）。
+      // streakDays 为过渡期兼容字段，与 practiceDayCount 同值；将来若要单列
+      // 「连续天数」，需另定中断规则，不能复用这个值。
+      practiceDayCount: days.size,
       streakDays: days.size,
       favorites: favoriteSetOf(studentId).size,
       byChapter: [...byChapter.values()],

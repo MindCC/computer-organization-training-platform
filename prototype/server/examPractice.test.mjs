@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 考研真题 · 学生刷题回归测试
  *
  * 这个功能的**使用者是学生**（老师明确纠正过：不是教师管理功能），所以这里锁定学生侧行为：
@@ -493,5 +493,75 @@ test("A01-6 下架题不能用重试提交号取得解析", async () => {
     const retry = await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "一行", clientSubmissionId: "submit-unpublish-1" });
     assert.ok([403, 404, 409].includes(retry.status), `下架题重试不应取得判分，实际 ${retry.status}`);
     assert.ok(!/"analysis"/.test(JSON.stringify(retry.body)), "下架题不得回传解析");
+  } finally { await ctx.close(); }
+});
+
+/* ── A02　练习天数应从全部有效作答去重 ────────────────────────
+ * 反例（巡检 01 §2 P1）：同一题两个不同提交号、日期固定为 10 月 1、2 日，
+ * 响应 streakDays=1。当前 statOf 只遍历每题最近一次。
+ * 口径：practiceDayCount = 全部有效作答按上海日历日去重；
+ *       最新正确率仍按每题最近一次（保留现有语义）。 */
+
+test("A02-1 同一题两天作答计为 2 个累计练习日", async () => {
+  const ctx = await cacheFixture("a02-two-days");
+  try {
+    const cookie = await login(ctx.base, "student");
+    const q = ctx.questionIds[0];
+    await submitQuestion(ctx.base, cookie, { questionId: q, answer: "一行", clientSubmissionId: "day-one-001" });
+    await submitQuestion(ctx.base, cookie, { questionId: q, answer: "一行", clientSubmissionId: "day-two-002" });
+    // 把两次作答分别挪到 10 月 1 日与 10 月 2 日（UTC 正午，上海同为当日）
+    const rows = ctx.db.prepare("SELECT id FROM exam_practice_attempts WHERE student_id = ? ORDER BY id").all(ctx.student.id);
+    ctx.db.prepare("UPDATE exam_practice_attempts SET created_at = ? WHERE id = ?").run("2026-10-01 04:00:00", rows[0].id);
+    ctx.db.prepare("UPDATE exam_practice_attempts SET created_at = ? WHERE id = ?").run("2026-10-02 04:00:00", rows[1].id);
+
+    const stats = await (await fetch(`${ctx.base}/api/student/exam-practice/stats`, { headers: { cookie } })).json();
+    assert.equal(stats.answered, 1, "题目数仍按每题最近一次计");
+    assert.ok(stats.practiceDayCount !== undefined, "应提供 practiceDayCount");
+    assert.equal(stats.practiceDayCount, 2, "同一题两天应为 2 个累计练习日");
+    assert.equal(stats.streakDays, 2, "过渡期 streakDays 与累计日一致");
+  } finally { await ctx.close(); }
+});
+
+test("A02-2 同日两题只计 1 天；跨上海午夜的 UTC 时间要分开", async () => {
+  const ctx = await cacheFixture("a02-same-day");
+  try {
+    const cookie = await login(ctx.base, "student");
+    await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[0], answer: "一行", clientSubmissionId: "same-a-001" });
+    await submitQuestion(ctx.base, cookie, { questionId: ctx.questionIds[1], answer: "两行", clientSubmissionId: "same-b-002" });
+    const rows = ctx.db.prepare("SELECT id FROM exam_practice_attempts WHERE student_id = ? ORDER BY id").all(ctx.student.id);
+    // 同一天两题
+    ctx.db.prepare("UPDATE exam_practice_attempts SET created_at = ? WHERE id = ?").run("2026-10-01 04:00:00", rows[0].id);
+    ctx.db.prepare("UPDATE exam_practice_attempts SET created_at = ? WHERE id = ?").run("2026-10-01 06:00:00", rows[1].id);
+    let stats = await (await fetch(`${ctx.base}/api/student/exam-practice/stats`, { headers: { cookie } })).json();
+    assert.equal(stats.practiceDayCount, 1, "同日多题只算 1 天");
+
+    // 15:59 与 16:01 UTC：上海时间分别落在 10-01 23:59 与 10-02 00:01
+    ctx.db.prepare("UPDATE exam_practice_attempts SET created_at = ? WHERE id = ?").run("2026-10-01 15:59:00", rows[0].id);
+    ctx.db.prepare("UPDATE exam_practice_attempts SET created_at = ? WHERE id = ?").run("2026-10-01 16:01:00", rows[1].id);
+    stats = await (await fetch(`${ctx.base}/api/student/exam-practice/stats`, { headers: { cookie } })).json();
+    assert.equal(stats.practiceDayCount, 2, "UTC 字符串须按 UTC 解析，跨上海午夜计 2 天");
+  } finally { await ctx.close(); }
+});
+
+test("A02-3 无记录为 0；隔天再答不增加累计日；错改对只改最新正确率", async () => {
+  const ctx = await cacheFixture("a02-misc");
+  try {
+    const cookie = await login(ctx.base, "student");
+    let stats = await (await fetch(`${ctx.base}/api/student/exam-practice/stats`, { headers: { cookie } })).json();
+    assert.equal(stats.practiceDayCount, 0, "无记录应为 0");
+
+    const q = ctx.questionIds[0];
+    await submitQuestion(ctx.base, cookie, { questionId: q, answer: "两行", clientSubmissionId: "misc-001" });
+    const rows = ctx.db.prepare("SELECT id FROM exam_practice_attempts WHERE student_id = ? ORDER BY id").all(ctx.student.id);
+    ctx.db.prepare("UPDATE exam_practice_attempts SET created_at = ? WHERE id = ?").run("2026-10-01 04:00:00", rows[0].id);
+    // 错 → 对：同一题换新 ID 再答
+    await submitQuestion(ctx.base, cookie, { questionId: q, answer: "一行", clientSubmissionId: "misc-002" });
+    const rows2 = ctx.db.prepare("SELECT id FROM exam_practice_attempts WHERE student_id = ? ORDER BY id").all(ctx.student.id);
+    ctx.db.prepare("UPDATE exam_practice_attempts SET created_at = ? WHERE id = ?").run("2026-10-01 05:00:00", rows2[1].id);
+
+    stats = await (await fetch(`${ctx.base}/api/student/exam-practice/stats`, { headers: { cookie } })).json();
+    assert.equal(stats.practiceDayCount, 1, "隔天再答仍是同一累计日");
+    assert.equal(stats.correct, 1, "最新正确率按每题最近一次：错改对后为对");
+    assert.equal(stats.wrong, 0);
   } finally { await ctx.close(); }
 });

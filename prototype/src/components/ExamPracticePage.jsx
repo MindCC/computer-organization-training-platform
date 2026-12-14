@@ -1,8 +1,8 @@
-/**
+﻿/**
  * 考研真题 · 学生刷题（2026-10-15，按「刷题软件」的信息架构重做）
  *
  * 结构借鉴常见备考软件：
- *   home     首页仪表盘：总进度环 + 未做题/错题数/正确率/坚持天数 + 功能入口 + 两个二级入口
+ *   home     首页仪表盘：总进度环 + 未做题/错题数/正确率/累计练习天数 + 功能入口 + 两个二级入口
  *   papers   真题套卷：按卷（年份）折叠分组，每卷显示「已练/总数」进度
  *   topics   专项练习：按章节折叠分组，内含各知识点及其进度
  *   practice 答题：单题作答 → 判分 → 解析 → 出处 → 知识点回跳
@@ -251,7 +251,7 @@ export function ExamPracticePage({ onOpenChallenge, onOpenKnowledgePoint }) {
           <div><strong>{Math.max(0, (stats?.totalAvailable ?? 0) - (stats?.answered ?? 0))}</strong><small>未做题</small></div>
           <div><strong>{stats?.wrong ?? 0}</strong><small>错题数</small></div>
           <div><strong>{stats ? Math.round((stats.accuracy ?? 0) * 100) : 0}%</strong><small>正确率</small></div>
-          <div><strong>{stats?.streakDays ?? 0}</strong><small>坚持天数</small></div>
+          <div><strong>{stats?.practiceDayCount ?? stats?.streakDays ?? 0}</strong><small>累计练习天数</small></div>
         </div>
       </header>
 

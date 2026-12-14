@@ -4,7 +4,7 @@
  * 老师纠正过：这个功能是给学生刷题用的（不是教师管理）。
  * 之后又按参考刷题软件（进度仪表盘 + 真题套卷 + 专项练习）重做了信息架构，
  * 因此这里验证的是重做后的结构：
- *   · 首页仪表盘：进度环 / 未做题·错题数·正确率·坚持天数 / 四个快捷入口 / 两个二级入口
+ *   · 首页仪表盘：进度环 / 未做题·错题数·正确率·累计练习天数 / 四个快捷入口 / 两个二级入口
  *   · 真题套卷：按卷列出，带进度与「待练习」状态
  *   · 专项练习：按章节折叠，展开后是知识点，带各自进度
  *   · 答题：作答前不含答案与解析，提交后给出判分/参考答案/解析/出处/知识点
@@ -68,7 +68,7 @@ try {
   /* ---------- 首页仪表盘 ---------- */
   check("首页有进度环", await view.locator(".ep-ring svg").count() === 1);
   const heroStats = await view.locator(".ep-hero-stats").textContent();
-  for (const label of ["未做题", "错题数", "正确率", "坚持天数"]) {
+  for (const label of ["未做题", "错题数", "正确率", "累计练习天数"]) {
     check(`首页统计含「${label}」`, heroStats.includes(label), "");
   }
   const quickCount = await view.locator(".ep-quick button, .ep-quick-link").count();
