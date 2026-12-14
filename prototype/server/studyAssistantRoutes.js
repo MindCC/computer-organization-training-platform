@@ -31,6 +31,12 @@ export function createStudyAssistantRouter({ db, requireRole, options = {} }) {
     const referenceBuild = rawRefs.length
       ? buildCitations({ db, ownerId: id, refs: rawRefs })
       : { citations: [], grounding: body.referenceConsent === 'selected-references' ? 'insufficient' : 'none', dropped: [] };
+    // 模型调用前先确认本轮选中的资料仍可读；一条都不剩时提示重新选择，不带着失效资料继续回答。
+    if (rawRefs.length > 0 && referenceBuild.citations.length === 0) {
+      return res.status(409).json({ error: { code: 'REFERENCES_CHANGED', message: '课程资料已变更，请重新选择后再提问' } });
+    }
+    // 记录实际送入模型的资料标识、版本和摘要，模型返回后按这一组原样复核。
+    const sentReferences = referenceBuild.citations.map(({ ref, version, digest }) => ({ ref, version, digest }));
     const payload = { question: body.question, consent: body.consent, stateConsent:body.stateConsent,
       lectureExcerpt: body.lectureExcerpt, materialConsent: body.materialConsent,
       context: { questionId: context.questionId, conceptId: context.conceptId, chapterId: context.chapterId, lectureIndex: context.lectureIndex, assembly:body.stateConsent==='current-task-state'?context.assembly:undefined,circuit:body.stateConsent==='current-task-state'?context.circuit:undefined } };
@@ -42,12 +48,19 @@ export function createStudyAssistantRouter({ db, requireRole, options = {} }) {
       const answer = await askStudyAssistant(payload, {...options,selectedMemory,selectedDialogue,
         // 受权资料只以不可信数据块进入模型，模型只看到别名与原文，看不到 ref、标题与个人路径。
         referenceMaterials: modelCitations(referenceBuild.citations)});
-      // 外部等待返回后重新核验：引用是否仍可读、仍属本次授权范围。
-      const recheck = referenceBuild.citations.length
-        ? buildCitations({ db, ownerId: id, refs: referenceBuild.citations.map(({ ref, version, digest }) => ({ ref, version, digest })), quotes: Array.isArray(answer.quotes) ? answer.quotes : [] })
-        : referenceBuild;
-      const citations = recheck.citations;
-      const grounding = citations.length ? recheck.grounding : (referenceBuild.citations.length ? 'unavailable' : referenceBuild.grounding);
+      // 外部等待返回后重新核验所有权、班级资格、发布状态、版本与摘要；
+      // 只要实际送入模型的资料中有一条失效，整次回答作废，不返回、不写历史、不联动课堂。
+      let citations = [], grounding = referenceBuild.grounding;
+      if (sentReferences.length > 0) {
+        const recheck = buildCitations({ db, ownerId: id, refs: sentReferences, quotes: Array.isArray(answer.quotes) ? answer.quotes : [] });
+        const stillValid = recheck.citations.length === sentReferences.length
+          && sentReferences.every((sent) => recheck.citations.some((item) => item.ref === sent.ref && item.version === sent.version && item.digest === sent.digest));
+        if (!stillValid) {
+          return res.status(409).json({ error: { code: 'REFERENCES_CHANGED', message: '课程资料已变更，请重新选择后再提问' } });
+        }
+        citations = recheck.citations;
+        grounding = recheck.grounding;
+      }
       // 含可撤回/私有资料的回答：历史只留安全摘要，不写正文、摘录或模型引句。
       const persistedAnswer = citations.length
         ? {
@@ -56,16 +69,19 @@ export function createStudyAssistantRouter({ db, requireRole, options = {} }) {
             referenceRefs: citations.map(({ ref, version, digest, locator }) => ({ ref, version, digest, locator })),
           }
         : answer;
-      const conversationId=saveAiConversation(db, { studentId:id, kind:'question', question:body.question, answer:persistedAnswer, context:payload.context });
-      let classroomAnswer;
-      if (role === 'student') {
-        if(classroom&&!['COURSE_SCOPE_REJECTED','COURSE_SCOPE_UNVERIFIED','COURSE_ANSWER_REJECTED'].includes(answer.reason)) {
-          // Recheck after the asynchronous reply: an ended/changed stage cannot unlock another one.
-          const current=taskChainQuestionContext(db,id,classroom);
+      // 课堂阶段复查放在落库之前；仍有效时对话记录与课堂联动在同一事务里写入。
+      const rejected = ['COURSE_SCOPE_REJECTED','COURSE_SCOPE_UNVERIFIED','COURSE_ANSWER_REJECTED'].includes(answer.reason);
+      let conversationId, classroomAnswer;
+      db.transaction(() => {
+        const current = role === 'student' && classroom && !rejected
+          ? taskChainQuestionContext(db, id, classroom)
+          : null;
+        conversationId = saveAiConversation(db, { studentId:id, kind:'question', question:body.question, answer:persistedAnswer, context:payload.context });
+        if (current) {
           db.prepare('INSERT INTO classroom_stage_ai_answers (session_id,student_id,stage_id,conversation_id) VALUES (?,?,?,?)').run(current.sessionId,id,current.stageId,conversationId);
-          classroomAnswer={...current,conversationId};
+          classroomAnswer = { ...current, conversationId };
         }
-      }
+      })();
       res.json({...answer, conversationId, ...(citations.length || referenceBuild.grounding !== 'none' ? { citations, grounding } : {}), ...(classroomAnswer?{classroomAnswer}:{}) });
     }
     catch (error) { res.status(error.status ?? 500).json({ error: { code: 'STUDY_QUESTION_INVALID', message: error.status ? error.message : '提问暂时失败，请重试。' } }); }
