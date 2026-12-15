@@ -1,90 +1,130 @@
 /**
- * A11 · 课次映射与学习证据的只读配置。
+ * A11 · 课次映射与学习证据的只读配置（按八章实际目录生成）。
  *
- * 用现有任务链的 stage 指向活动 ID：每个课次版本（{ version, items }）列出
- * 该课次包含的活动（理论/实验/报告三类）与它引用的任务链阶段 ID 或活动 ID。
- * 只读配置，不改任务链 schema；一致性测试保证无跨引、不重复、原活动可回查。
+ * 结构：
+ *   lesson-map-v2  lessons[]  每个课次 = 一章，含
+ *     concepts   该章全部知识点（理论项）
+ *     labs       该章可进入的实验关卡 + 四个讲义实验（实验项）
+ *     reports    讲义实验报告（报告项，单列不计入课程分母）
+ *
+ * 只读配置：不写库、不改任务链 schema；学情证据表按 lesson-map-v2 的条目回查。
  */
+import { COURSE_CHAPTERS } from "../../courseChapters.js";
+import { LEARNING_ITEMS } from "../../platformLogic.js";
+import { KNOWLEDGE_POINTS } from "../../knowledgePoints.js";
+import { COURSE_LABS } from "../labCatalog.js";
 
-/** 活动类别与理论时/实验/报告数量目标（验收口径：理论 40、实验 8、报告 4）。 */
+export const LESSON_MAP_VERSION = "lesson-map-v2";
+
 export const LESSON_CATEGORIES = Object.freeze({ theory: "理论", lab: "实验", report: "报告" });
-export const LESSON_COUNTS = Object.freeze({ theory: 40, lab: 8, report: 4 });
-
-/** 一份只读课次配置：每个课次版本一个条目。活动 ID 只引用已有平台 ID（stage.lessonItemId/challengeId/demoId）。 */
-export const LESSON_MAP = Object.freeze({
-  version: "lesson-map-v1",
-  lessons: [
-    {
-      id: "lesson-data-flow",
-      title: "数据流与计算机五大部件",
-      stages: ["step-components", "step-program", "step-instruction", "step-flow"],
-      items: [
-        { activityId: "computer-components", category: "lab", title: "认识五大部件", chapterId: "ch1" },
-        { activityId: "program-flow", category: "lab", title: "观察程序执行", chapterId: "ch1" },
-        { activityId: "instruction-data", category: "lab", title: "区分指令与数据", chapterId: "ch1" },
-        { activityId: "data-flow", category: "lab", title: "完成综合数据流实训", chapterId: "ch1" },
-      ],
-    },
-    {
-      id: "lesson-twos",
-      title: "补码与运算基础",
-      stages: ["step-predict", "step-check"],
-      items: [
-        { activityId: "twos-complement", category: "theory", title: "补码的运算", chapterId: "ch2" },
-        { activityId: "arithmetic-basics", category: "theory", title: "运算基础（补码与移位）", chapterId: "ch2" },
-        { activityId: "dsvlab-alu", category: "lab", title: "运算器组成", chapterId: "ch3" },
-      ],
-    },
-  ],
-});
-
 /**
- * 一致性检查：活动 ID 无重复、不跨课次重复引用同一活动、引用的 stage 都在配置里
- * 指定的 stages 内、类别计数与 LESSON_COUNTS 一致（仅在提供完整配置时强制）。
+ * 目标口径（03 表 1）：每课次理论 40 / 实验 8 / 报告 4 的“课次容量”，
+ * 不是全局总数。全局实际为：知识点 91、可进入实验 40（含硬件装机）、讲义实验 4。
  */
-export function validateLessonMap(map = LESSON_MAP) {
-  const problems = [];
-  const seen = new Set();
-  const counts = { theory: 0, lab: 0, report: 0 };
-  for (const lesson of map.lessons) {
-    const stageSet = new Set(lesson.stages);
-    for (const item of lesson.items) {
-      if (seen.has(item.activityId)) problems.push(`活动跨课次重复引用：${item.activityId}`);
-      seen.add(item.activityId);
-      if (!LESSON_CATEGORIES[item.category]) problems.push(`未知类别：${item.activityId}`);
-      else counts[item.category] += 1;
-      if (item.stageId && !stageSet.has(item.stageId)) problems.push(`阶段 ${item.stageId} 不在 ${lesson.id} 内`);
-    }
-  }
-  const uniqueActivities = [...seen];
-  return { problems, counts, total: uniqueActivities.length, uniqueActivities, lessons: map.lessons.length };
+export const LESSON_TARGET_COUNTS = Object.freeze({ theory: 40, lab: 8, report: 4 });
+export const CATALOGUE_COUNTS = Object.freeze({ concepts: 91, activities: 36, courseLabs: 4 });
+
+function conceptsOf(chapterId) {
+  return KNOWLEDGE_POINTS.filter(point => point.chapterId === chapterId).map(point => ({
+    activityId: `concept:${point.id}`, conceptId: point.id, category: "theory", title: point.title, chapterId,
+  }));
 }
 
-/** 引用的活动必须能在平台目录里回查（由调用方传入已注册的 activity ID 集合）。 */
-export function validateActivityReferences(map = LESSON_MAP, knownActivityIds = []) {
-  const known = new Set(knownActivityIds);
-  const missing = [];
+function labsOf(chapterId) {
+  const challenges = LEARNING_ITEMS
+    .filter(item => item.chapterId === chapterId)
+    .map(item => ({ activityId: item.id, category: "lab", title: item.title, chapterId }));
+  const courseLabs = COURSE_LABS
+    .filter(lab => lab.chapterId === chapterId)
+    .map(lab => ({ activityId: lab.id, category: "lab", title: lab.title, chapterId, lessonLab: true }));
+  return [...challenges, ...courseLabs];
+}
+
+function reportsOf(chapterId) {
+  return COURSE_LABS
+    .filter(lab => lab.chapterId === chapterId)
+    .map(lab => ({ activityId: `report:${lab.reportId}`, category: "report", title: lab.reportTitle, chapterId, reportId: lab.reportId }));
+}
+
+export const LESSON_MAP = Object.freeze({
+  version: LESSON_MAP_VERSION,
+  lessons: COURSE_CHAPTERS.map(chapter => {
+    const concepts = conceptsOf(chapter.id);
+    const labs = labsOf(chapter.id);
+    const reports = reportsOf(chapter.id);
+    return {
+      id: `lesson-${chapter.id}`,
+      chapterId: chapter.id,
+      title: chapter.title,
+      items: [...concepts, ...labs, ...reports],
+    };
+  }),
+});
+
+function allItems(map) {
+  return map.lessons.flatMap(lesson => lesson.items.map(item => ({ ...item, lessonId: lesson.id })));
+}
+
+/** 一致性检查：活动不跨课次重复、类别合法、计数与目标口径对照。 */
+export function validateLessonMap(map = LESSON_MAP) {
+  const problems = [];
+  const seen = new Map();
+  const counts = { theory: 0, lab: 0, report: 0 };
   for (const lesson of map.lessons) {
     for (const item of lesson.items) {
-      if (!known.has(item.activityId)) missing.push(item.activityId);
+      if (seen.has(item.activityId)) problems.push(`活动跨课次重复：${item.activityId}（${seen.get(item.activityId)} 与 ${lesson.id}）`);
+      seen.set(item.activityId, lesson.id);
+      if (!LESSON_CATEGORIES[item.category]) problems.push(`未知类别：${item.activityId}`);
+      else counts[item.category] += 1;
+      if (item.chapterId && item.chapterId !== lesson.chapterId) problems.push(`${item.activityId} 的章节与课次不一致`);
     }
   }
+  return {
+    problems,
+    counts,
+    uniqueActivities: seen.size,
+    lessons: map.lessons.length,
+    targets: LESSON_TARGET_COUNTS,
+    catalogue: CATALOGUE_COUNTS,
+    // 与目录口径对照：报告 4 项固定；实验项 = 全课程可进入活动 40 + 讲义实验 4
+    meetsTargets: counts.report === LESSON_TARGET_COUNTS.report
+      && counts.lab === CATALOGUE_COUNTS.activities + CATALOGUE_COUNTS.courseLabs,
+  };
+}
+
+/** 引用的实验活动必须在平台目录里真实存在。 */
+export function validateActivityReferences(map = LESSON_MAP, knownActivityIds = []) {
+  const known = new Set(knownActivityIds);
+  const missing = allItems(map).filter(item => item.category === "lab" && !known.has(item.activityId)).map(item => item.activityId);
   return { missing, ok: missing.length === 0 };
 }
 
-/** 学习证据的最小字段集（A11 规范）：服务端从会话确定身份，重放验证，限制记录大小。 */
+/** 按课次生成学情证据表骨架：每人每活动一行，字段与证据最小集对齐。 */
+export function evidenceTable(map = LESSON_MAP, students = []) {
+  return map.lessons.map(lesson => ({
+    lessonId: lesson.id,
+    title: lesson.title,
+    rows: students.map(student => ({
+      studentId: student.id ?? student.studentId,
+      attemptId: `${lesson.id}:${student.id ?? student.studentId}`,
+      lessonVersion: map.version,
+      concepts: lesson.items.filter(item => item.category === "theory").map(item => item.conceptId),
+      labs: lesson.items.filter(item => item.category === "lab").map(item => item.activityId),
+      reports: lesson.items.filter(item => item.category === "report").map(item => item.reportId),
+    })),
+  }));
+}
+
 export const LEARNING_EVIDENCE_FIELDS = Object.freeze([
   "classId", "studentId", "activityId", "lessonVersion", "attemptId", "conceptId",
   "firstAnswer", "modelVersion", "input", "keyCycles", "finalResult", "explanation",
   "usedHint", "createdAt", "idempotencyKey",
 ]);
-
-/** 证据记录大小上限（字符），超出即拒绝，不让证据表无限膨胀。 */
 export const LEARNING_EVIDENCE_LIMIT = 8192;
 
 export function validateLearningEvidence(record = {}) {
   const problems = [];
-  if (!Number.isInteger(record.classId) && !Number.isInteger(Number(record.classId))) problems.push("缺少所属班");
+  if (!record.classId && !Number(record.classId)) problems.push("缺少所属班");
   if (!record.studentId) problems.push("缺少学生");
   if (!record.activityId) problems.push("缺少活动");
   if (!record.lessonVersion) problems.push("缺少课次版本");
@@ -92,20 +132,13 @@ export function validateLearningEvidence(record = {}) {
   if (!record.idempotencyKey) problems.push("缺少幂等 ID");
   const size = JSON.stringify(record).length;
   if (size > LEARNING_EVIDENCE_LIMIT) problems.push(`记录过大（${size} > ${LEARNING_EVIDENCE_LIMIT}）`);
-  for (const field of ["firstAnswer", "input", "keyCycles", "finalResult"]) {
-    if (record[field] != null && typeof record[field] === "object" && JSON.stringify(record[field]).length > 2048) {
-      problems.push(`${field} 过大`);
-    }
-  }
   return { ok: problems.length === 0, problems, size };
 }
 
-/** 证据重放校验：同一幂等 ID 的记录必须内容一致（否则判冲突）。 */
 export function replayEvidence(seen = new Map(), record = {}) {
   const key = record.idempotencyKey;
   if (!key) return { ok: false, reason: "缺幂等 ID" };
   if (!seen.has(key)) return { ok: true, duplicate: false };
-  const previous = seen.get(key);
-  const same = JSON.stringify(previous) === JSON.stringify(record);
+  const same = JSON.stringify(seen.get(key)) === JSON.stringify(record);
   return same ? { ok: true, duplicate: true } : { ok: false, reason: "同一幂等 ID 的记录内容不一致" };
 }

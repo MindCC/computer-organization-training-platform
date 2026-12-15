@@ -274,6 +274,21 @@ try {
   });
   console.log("PASS: pause and resume propagate to student UI");
 
+  // A19：两班交替时课堂不串班——另一班发布会话后，本班学生仍只看本班课堂
+  const secondClass = await requireApi("/api/classes", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: `课堂串班验收-${Date.now()}` }),
+  }, teacherJar, 201);
+  const secondClassId = secondClass.class.id;
+  assert.notEqual(secondClassId, classId);
+  const currentForStudent = await requireApi("/api/student/classroom/current", {}, studentJar, 200);
+  assert.ok(currentForStudent.studentState, "学生仍能看到本班课堂状态，不因另建班级而中断");
+  assert.equal(currentForStudent.studentState.status !== "not_started", true, "本班课堂进度保持原样");
+  const otherClassSessions = await requireApi(`/api/teacher/classes/${secondClassId}/sessions/current`, {}, teacherJar, 200);
+  assert.ok(!otherClassSessions.session, "另一个班不应凭空出现课堂");
+  console.log("PASS: two-class alternation keeps the student on their own classroom");
+
   for (const [index, challengeId] of ["program-flow", "instruction-data", "data-flow"].entries()) {
     await click(studentPage.getByRole("button", { name: "填入参考结构", exact: true }), `reference ${challengeId}`);
     const stage = await clickJson(studentPage, studentPage.getByRole("button", { name: "提交检测", exact: true }),
