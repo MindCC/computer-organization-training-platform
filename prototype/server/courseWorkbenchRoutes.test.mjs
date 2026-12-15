@@ -43,6 +43,9 @@ test("teacher publishes a course, assigns a team, then reviews the student's mil
     await request(baseUrl, `/api/teacher/classes/${classId}/import-students`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ csv: "course-student,学生,Student123!" }) }, teacherJar);
     const studentLogin = await request(baseUrl, "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "course-student", password: "Student123!" }) }, studentJar);
     assert.equal(studentLogin.response.status, 200);
+    assert.equal(studentLogin.body.user.profile.mustChangePassword, true);
+    const changed = await request(baseUrl, "/api/auth/change-password", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ currentPassword: "Student123!", nextPassword: "FirstLogin123!" }) }, studentJar);
+    assert.equal(changed.response.status, 200, JSON.stringify(changed.body));
     const studentId = studentLogin.body.user.id;
 
     result = await request(baseUrl, `/api/teacher/classes/${classId}/course-drafts`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }, teacherJar);

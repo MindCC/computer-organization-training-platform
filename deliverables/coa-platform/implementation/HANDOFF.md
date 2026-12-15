@@ -111,7 +111,7 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 
 `verify-learning-coach.mjs`（导航文案仍写「学习记录」）在未含本次改动的 HEAD 基线上即失败，属仓库预先存在的不一致。`verify-primary-navigation.mjs` 现已通过（`09694c7` 与本轮 A08 后 `--production --seed-demo` 实测），改动顶栏样式后应复跑防回归。`verify-learning-atlas.mjs --production --seed-demo` 已通过至手机八区选择，但末尾双指缩放断言在当前环境未放大（待确认是否基线已有）。
 
-`0a857fa` 之后，凡导入账号首次登录都会被强制改密弹窗拦截；只验证其它功能的脚本需在导入学生后调用 `scripts/lib/qaLogin.mjs` 的 `completeFirstLoginPasswordChange` 再登录（已适配：`student-home`、`sessions`、`classroom`、`teacher-homework`、`study-companion`）。`verify-study-companion.mjs` 过闸后仍停在既有 `[data-connector="psu-cpu"]` 断点，与今日改动无关。
+`0a857fa` 之后，导入账号首次登录会被强制改密：前端弹不可关闭的弹窗，服务端也拦截未改密学生的非认证接口（403 `PASSWORD_CHANGE_REQUIRED`）；改密规则（不能与当前密码/学号相同、两次输入一致）在服务端同样校验，初始密码非学号时弹窗文案按 `initialPasswordIsStudentNo` 切换。只验证其它功能的脚本在导入学生后需调用 `scripts/lib/qaLogin.mjs` 的 `completeFirstLoginPasswordChange` 再登录（已适配：`student-home`、`sessions`、`classroom`、`teacher-homework`、`study-companion`、`class-management`、`teacher-dashboard`、`task-library`、`task-library-learning`、`learning-atlas` 后半段）。`verify-study-companion.mjs` 过闸后仍停在既有 `[data-connector="psu-cpu"]` 断点，与今日改动无关；未适配的旧脚本导入学生后会因 403 提前失败。
 
 ### 5. 浏览器脚本的常见失效模式（本轮实测归纳）
 

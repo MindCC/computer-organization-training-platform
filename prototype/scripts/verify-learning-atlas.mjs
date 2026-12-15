@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
-import { gotoApp, fillLoginForm, submitLoginForm } from './lib/qaLogin.mjs';
+import { gotoApp, fillLoginForm, submitLoginForm, completeFirstLoginPasswordChange } from './lib/qaLogin.mjs';
 import { KNOWLEDGE_POINTS, knowledgePointsByChapter, knowledgeEvidenceOf } from '../src/knowledgePoints.js';
 import { buildAdventureMap } from '../src/adventureMapModel.js';
 import { questionsForKp } from '../src/assignmentQuestions.js';
@@ -180,7 +180,8 @@ try {
   await json(teacher.request, '/api/teacher/classes/' + classroom.id + '/import-students', { csv: '学号,姓名,初始密码\n' + studentNo + ',地图测试学生,Student123!' });
   await json(context.request, '/api/auth/logout', {});
   await page.setViewportSize({ width: 1366, height: 768 });
-  await login(studentNo);
+  await completeFirstLoginPasswordChange(app, studentNo, 'Student123!');
+  await login(studentNo, 'ChangedPass123!');
   await expect(map).toBeVisible();
 
   const freshProgress = (await json(context.request, '/api/student/progress')).progress;

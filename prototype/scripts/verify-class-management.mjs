@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
-import { gotoApp, fillLoginForm, submitLoginForm } from './lib/qaLogin.mjs';
+import { gotoApp, fillLoginForm, submitLoginForm, completeFirstLoginPasswordChange } from './lib/qaLogin.mjs';
 import { clickTopNavItem } from './nav-helpers.mjs';
 import { maskStudentName } from '../server/studentNamePrivacy.js';
 
@@ -31,7 +31,7 @@ try{
   const download=page.waitForEvent('download');await importer.getByRole('button',{name:'下载初始口令 CSV',exact:true}).click();assert.ok((await download).suggestedFilename().endsWith('.csv'));
   // Server errors are shown next to the import; saved roster and credentials survive.
   await page.route(`**/api/teacher/classes/${id}/import-students`,r=>r.fulfill({status:400,json:{error:'验收CSV格式错误'}}));await importer.getByRole('button',{name:'导入学生',exact:true}).click();await expect(importer.getByRole('alert')).toContainText('验收CSV格式错误');await expect(importer.locator('.teacher-credential-row code')).toHaveText(password);await page.unroute(`**/api/teacher/classes/${id}/import-students`);
-  const student=await browser.newPage({viewport:{width:1366,height:768}});await gotoApp(student,app);await fillLoginForm(student,{username,password});await submitLoginForm(student);await expect(student.locator('.quest-student-home')).toBeVisible();await student.close();
+  const studentLoginPass=await completeFirstLoginPasswordChange(app,username,password);const student=await browser.newPage({viewport:{width:1366,height:768}});await gotoApp(student,app);await fillLoginForm(student,{username,password:studentLoginPass});await submitLoginForm(student);await expect(student.locator('.quest-student-home')).toBeVisible();await student.close();
   await importer.getByLabel('学生导入 CSV').fill(`学号,姓名,初始密码\n${username}-2,粘贴验收学生,Student123!`);await importer.getByRole('button',{name:'导入学生',exact:true}).click();await expect(management.locator('.class-roster')).toContainText(maskStudentName('粘贴验收学生'));
   await expect(importer.locator('.teacher-credential-row')).toHaveCount(2);await expect(importer.locator('.teacher-credential-row').first().locator('code')).toHaveText(password);
   await page.getByRole('button',{name:'创建班级',exact:true}).click();await management.getByLabel('新班级名称').fill('取消不会创建');await management.getByRole('button',{name:'取消创建',exact:true}).click();await expect(management.getByLabel('新班级名称')).toHaveCount(0);

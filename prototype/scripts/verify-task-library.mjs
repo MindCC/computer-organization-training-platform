@@ -4,7 +4,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { expect } from '@playwright/test';
 import { knowledgePointsByChapter } from '../src/knowledgePoints.js';
-import { fillLoginForm } from './lib/qaLogin.mjs';
+import { fillLoginForm, completeFirstLoginPasswordChange } from './lib/qaLogin.mjs';
 const url=process.env.PROTOTYPE_APP_URL??'http://127.0.0.1:5173',apiUrl=process.env.PROTOTYPE_API_URL??url;
 const teacherUser=process.env.TEACHER_USERNAME??'teacher',teacherPass=process.env.TEACHER_PASSWORD??'ChangeMe123!';
 // 每次运行用独立学号：脚本会发布一个活动课堂且不结束它，固定学号会让第二次运行
@@ -101,7 +101,7 @@ try{
   await card.getByRole('button',{name:'查看',exact:true}).click();await page.getByRole('dialog',{name:'教师任务预览'}).waitFor();await page.getByRole('button',{name:'关闭演示',exact:true}).click();
   await page.screenshot({path:path.join(dir,'task-library-populated.png'),fullPage:true});
   await card.getByRole('button',{name:'发布',exact:true}).click();const published=await posted(page,`/api/teacher/task-library/${task.id}/publish`,()=>page.getByRole('button',{name:'确认发布',exact:true}).click());assert.equal(published.session.status,'live');
-  const student={};await api(student,'/api/auth/login','POST',{username:studentNo,password:'Student123!'});await api(student,`/api/student/classroom/${published.session.id}/enter`,'POST');
+  const studentPass=await completeFirstLoginPasswordChange(apiUrl,studentNo,'Student123!');const student={};await api(student,'/api/auth/login','POST',{username:studentNo,password:studentPass});await api(student,`/api/student/classroom/${published.session.id}/enter`,'POST');
   for(const stage of updated.task.config.taskChain.stages){await api(student,`/api/student/classroom/${published.session.id}/complete-stage`,'POST',{stageId:stage.id,evidence:stage.submissionMode==='text'?{text:'负数用补码表示，符号位一起参加运算，进位不同于溢出。'}:{completed:true},clientSubmissionId:`flow-submit-${stage.id}`});}
   await page.getByRole('button',{name:'任务库',exact:true}).click();await card.getByRole('button',{name:'学情',exact:true}).click();const dialog=page.getByRole('dialog',{name:'补码讨论工作流（已核对） 学情'});await dialog.getByText('1 / 1 人次完成 · 100%',{exact:true}).waitFor();await dialog.getByRole('button',{name:'查看本次课堂',exact:true}).click();await dialog.locator('.task-learning-stages ol>li').first().getByRole('button',{name:'查看学生反馈',exact:true}).click();await dialog.getByRole('region',{name:'单个任务学生反馈'}).getByText(/负数用补码表示/).waitFor();await dialog.getByRole('button',{name:'关闭',exact:true}).click();
   // 学生视角：同一个任务发布到第二个班级后，学生首页显示「老师发布了课堂任务」；
@@ -114,7 +114,7 @@ try{
   assert.equal(secondary.session.status,'live');
   const studentContext=await browser.newContext({viewport:{width:1366,height:768}});
   const studentPage=await studentContext.newPage();studentPage.on('pageerror',error=>errors.push(error.message));
-  await studentPage.goto(url);await fillLoginForm(studentPage,{username:uiStudentNo,password:'Student123!'});await studentPage.locator('[data-login-role="student"]').click();await studentPage.locator('.login-submit').click();
+  const uiStudentPass=await completeFirstLoginPasswordChange(apiUrl,uiStudentNo,'Student123!');await studentPage.goto(url);await fillLoginForm(studentPage,{username:uiStudentNo,password:uiStudentPass});await studentPage.locator('[data-login-role="student"]').click();await studentPage.locator('.login-submit').click();
   await studentPage.locator('.student-chain-home').waitFor({timeout:30_000});
   await expect(studentPage.getByText('老师发布了课堂任务',{exact:true})).toBeVisible();
   await studentPage.screenshot({path:path.join(dir,'task-withdraw-student-before.png'),fullPage:true});

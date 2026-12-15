@@ -50,6 +50,16 @@ async function request(baseUrl, path, options = {}, jar = {}) {
   return { response, body };
 }
 
+async function completeFirstLogin(baseUrl, jar, currentPassword, nextPassword = "FirstLogin123!") {
+  const result = await request(baseUrl, "/api/auth/change-password", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ currentPassword, nextPassword }),
+  }, jar);
+  assert.equal(result.response.status, 200, `first login password change failed: ${JSON.stringify(result.body)}`);
+  return result;
+}
+
 test("cross-origin classroom POST is rejected before route handling", async () => {
   const { db, server, baseUrl } = await makeServer({ publicBaseUrl: "http://127.0.0.1" });
   const teacherJar = {};
@@ -204,6 +214,7 @@ test("teacher imports students, student submits progress, teacher exports csv", 
     }, studentJar);
     assert.equal(result.response.status, 200);
     assert.equal(result.body.user.role, "student");
+    await completeFirstLogin(baseUrl, studentJar, "Student123!");
 
     result = await request(baseUrl, "/api/student/attempts", {
       method: "POST",
@@ -445,6 +456,7 @@ test("classroom mission full flow: teacher creates/starts, student discovers/ent
       body: JSON.stringify({ username: "cs101", password: "Student123!" }),
     }, studentJar);
     assert.equal(result.response.status, 200);
+    await completeFirstLogin(baseUrl, studentJar, "Student123!");
 
     // Student: no current session
     result = await request(baseUrl, "/api/student/classroom/current", {}, studentJar);
@@ -753,6 +765,7 @@ test("teacher can download class archive.zip with 5 files, no secrets, fast enou
       body: JSON.stringify({ username: "load001", password: "Student123!" }),
     }, studentJar);
     assert.equal(result.response.status, 200);
+    await completeFirstLogin(baseUrl, studentJar, "Student123!");
     result = await request(baseUrl, "/api/student/attempts", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -825,6 +838,7 @@ test("student mistake book aggregates failed attempts with error types after a f
       body: JSON.stringify({ username: "m001", password: "Student123!" }),
     }, studentJar);
     assert.equal(result.response.status, 200);
+    await completeFirstLogin(baseUrl, studentJar, "Student123!");
     result = await request(baseUrl, "/api/student/attempts", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -974,6 +988,7 @@ test("skip-locked toggle allows students to submit locked challenges when enable
       body: JSON.stringify({ username: "s001", password: "Student123!" }),
     }, studentJar);
     assert.equal(result.response.status, 200);
+    await completeFirstLogin(baseUrl, studentJar, "Student123!");
     const circuitEdges = [
       { from: { nodeId: "input-a", portId: "out" }, to: { nodeId: "xor-1", portId: "a" } },
       { from: { nodeId: "input-b", portId: "out" }, to: { nodeId: "xor-1", portId: "b" } },
@@ -1273,7 +1288,7 @@ test("teacher can reattach to the running classroom session after a page reload"
   }
 });
 
-test("imported account can use APIs immediately and change its password voluntarily", async () => {
+test("imported account must change its initial password before using APIs", async () => {
   const { db, server, baseUrl } = await makeServer();
   const teacherJar = {};
   const studentJar = {};
@@ -1298,13 +1313,17 @@ test("imported account can use APIs immediately and change its password voluntar
     assert.ok(credential.password, "应回传初始口令供教师发放");
     assert.notEqual(credential.password, "ChangeMe123!", "不得再使用平台统一的默认口令");
 
-    // 初始密码登录后可直接访问业务接口，即使旧的改密标记仍存在。
+    // 初始密码登录后未改密前，业务接口被服务端拦截，只放行认证相关接口。
     result = await request(baseUrl, "/api/auth/login", {
       method: "POST", headers: jsonHeaders, body: JSON.stringify({ username: "s1001", password: credential.password }),
     }, studentJar);
     assert.equal(result.response.status, 200);
+    assert.equal(result.body.user.profile.mustChangePassword, true);
+    assert.equal(result.body.user.profile.initialPasswordIsStudentNo, false, "随机初始口令不是学号");
     result = await request(baseUrl, "/api/student/progress", {}, studentJar);
-    assert.equal(result.response.status, 200);
+    assert.equal(result.response.status, 403);
+    assert.equal(result.body.code, "PASSWORD_CHANGE_REQUIRED");
+    assert.equal((await request(baseUrl, "/api/auth/me", {}, studentJar)).response.status, 200, "认证接口仍放行");
     result = await request(baseUrl, "/api/auth/login", {
       method: "POST", headers: jsonHeaders, body: JSON.stringify({ username: "teacher", password: "Teacher123!" }),
     }, studentJar);
@@ -1313,7 +1332,14 @@ test("imported account can use APIs immediately and change its password voluntar
       method: "POST", headers: jsonHeaders, body: JSON.stringify({ username: "s1001", password: credential.password }),
     }, studentJar);
 
-    // 主动改密功能仍然可用。
+    // 改密规则同样在服务端生效：不能与当前密码相同、不能使用学号。
+    result = await request(baseUrl, "/api/auth/change-password", {
+      method: "POST", headers: jsonHeaders, body: JSON.stringify({ currentPassword: credential.password, nextPassword: credential.password }),
+    }, studentJar);
+    assert.equal(result.response.status, 400);
+    assert.match(result.body.error, /不能与当前密码相同/);
+
+    // 主动改密功能仍然可用，改密后业务接口恢复访问。
     result = await request(baseUrl, "/api/auth/change-password", {
       method: "POST", headers: jsonHeaders, body: JSON.stringify({ currentPassword: credential.password, nextPassword: "NewSecret123!" }),
     }, studentJar);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { fillLoginForm } from './lib/qaLogin.mjs';
+import { fillLoginForm, completeFirstLoginPasswordChange } from './lib/qaLogin.mjs';
 import { maskStudentName } from '../server/studentNamePrivacy.js';
 
 // 任务链学情回归：任务库卡片完成度、各环节学情与「学情统计」同源联动。
@@ -33,12 +33,12 @@ try {
   const published=await api(jar,`/api/teacher/task-library/${task.id}/publish`,'POST',{classId:cls.id,revision:1,clientSubmissionId:'publish-learning-qa-001'});
   const sessionId=published.session.id;
   // 学生甲：练习满分并通过确认环节，完成整条任务链
-  const alice={};await api(alice,'/api/auth/login','POST',{username:'learn101',password:'Student123!'});
+  const alicePass=await completeFirstLoginPasswordChange(apiUrl,'learn101','Student123!');const alice={};await api(alice,'/api/auth/login','POST',{username:'learn101',password:alicePass});
   await api(alice,`/api/student/classroom/${sessionId}/enter`,'POST');
   await api(alice,`/api/student/classroom/${sessionId}/complete-stage`,'POST',{stageId:'quiz',evidence:{answers:{'ch2-q02':'-128 ~ 127','ch2-q04':'-1','ch2-q07':'11111011'}},clientSubmissionId:'alice-quiz-001'});
   await api(alice,`/api/student/classroom/${sessionId}/complete-stage`,'POST',{stageId:'wrap',evidence:{completed:true},clientSubmissionId:'alice-wrap-001'});
   // 学生乙：练习全错得 0 分未通过，停留在第一环节
-  const bob={};await api(bob,'/api/auth/login','POST',{username:'learn102',password:'Student123!'});
+  const bobPass=await completeFirstLoginPasswordChange(apiUrl,'learn102','Student123!');const bob={};await api(bob,'/api/auth/login','POST',{username:'learn102',password:bobPass});
   await api(bob,`/api/student/classroom/${sessionId}/enter`,'POST');
   const wrong=Object.fromEntries(['ch2-q02','ch2-q04','ch2-q07'].map(id=>[id,'错误答案']));
   await api(bob,`/api/student/classroom/${sessionId}/complete-stage`,'POST',{stageId:'quiz',evidence:{answers:wrong},clientSubmissionId:'bob-quiz-001'});

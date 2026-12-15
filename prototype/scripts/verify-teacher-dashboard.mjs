@@ -64,6 +64,8 @@ await api(`/api/teacher/classes/${classId}/import-students`, {
 const emptyClassName=`空练习班 ${stamp}`;
 await api('/api/classes',{method:'POST',headers:jsonHeaders,body:JSON.stringify({name:emptyClassName})});
 await api('/api/auth/login',{method:'POST',headers:jsonHeaders,body:JSON.stringify({username:studentNo,password:'Student123!'})});
+// 首次登录强制改密：先走真实接口完成改密，再写学情夹具。
+assert.equal((await api('/api/auth/change-password',{method:'POST',headers:jsonHeaders,body:JSON.stringify({currentPassword:'Student123!',nextPassword:'FirstLogin123!'})})).status,200);
 const savedPractice=await api(`/api/student/assembly-practice/${HARDWARE_GAME_CASES[0].id}`,{method:'PUT',headers:jsonHeaders,body:JSON.stringify({
   operationId:crypto.randomUUID(),baseRevision:0,document:{version:1,active:null,history:[{id:'teacher-browser-run',mode:'guided',fault:'power',completedAt:Date.now(),seconds:45,errorCount:1,hints:1,score:92,errors:['请先打开侧板']}]}
 })});

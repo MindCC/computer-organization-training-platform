@@ -35,6 +35,7 @@ test('homework accepts canonical default and owned bank questions atomically, de
     const { body: { class: cls } } = await post('/api/classes', { name: '题库作业班' });
     await post(`/api/teacher/classes/${cls.id}/import-students`, { csv: 'bank-hw-student,题库作业学生,Student123!' });
     await post('/api/auth/login', { username: 'bank-hw-student', password: 'Student123!' }, studentJar);
+    await completeFirstLogin(baseUrl, studentJar);
     const { body: { assignment } } = await post(`/api/teacher/classes/${cls.id}/assignments`, { title: '题库混合作业' });
     const endpoint = `/api/teacher/assignments/${assignment.id}/question-bank`;
     const bank = (await post('/api/teacher/question-bank', { chapterId: 'ch6', type: 'choice', stem: '自建题：控制器负责？', options: ['译码', '存储'], answer: '译码', score: 12, analysis: '控制器进行指令译码。' })).body.question;
@@ -100,6 +101,16 @@ async function makeServer() {
   return { db, server, baseUrl: `http://127.0.0.1:${port}` };
 }
 
+async function completeFirstLogin(baseUrl, jar, currentPassword = "Student123!", nextPassword = "FirstLogin123!") {
+  const result = await request(baseUrl, "/api/auth/change-password", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ currentPassword, nextPassword }),
+  }, jar);
+  assert.equal(result.response.status, 200, `first login password change failed: ${JSON.stringify(result.body)}`);
+  return result;
+}
+
 async function request(baseUrl, path, options = {}, jar = {}) {
   const headers = { ...(options.headers ?? {}) };
   if (jar.cookie) headers.cookie = jar.cookie;
@@ -123,6 +134,7 @@ test("assignment full flow: create, add questions, publish, student submit, auto
     // Import student
     await request(baseUrl, `/api/teacher/classes/${classId}/import-students`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ csv: "hw001,张三,Student123!" }) }, tJar);
     await request(baseUrl, "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "hw001", password: "Student123!" }) }, sJar);
+    await completeFirstLogin(baseUrl, sJar);
 
     // Create assignment
     r = await request(baseUrl, `/api/teacher/classes/${classId}/assignments`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "第一章测验", description: "计算机组成基础" }) }, tJar);
@@ -261,7 +273,9 @@ test("assignment resources enforce teacher ownership and student membership", as
     assert.equal(result.response.status, 200);
 
     await login("student-a", "StudentA123!", studentAJar);
+    await completeFirstLogin(baseUrl, studentAJar, "StudentA123!");
     await login("shared", "Shared123!", sharedStudentJar);
+    await completeFirstLogin(baseUrl, sharedStudentJar, "Shared123!");
     const sharedStudentId = db.prepare("SELECT id FROM users WHERE username = ?").get("shared").id;
 
     const assignmentA = await publishAssignment(teacherAJar, classA, "Assignment A");
@@ -340,6 +354,7 @@ test("assignment routes ignore forged teacher identity and return a safe student
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ username: "dto-student", password: "Student123!" }),
     }, studentJar);
+    await completeFirstLogin(baseUrl, studentJar);
     result = await request(baseUrl, `/api/teacher/classes/${classId}/assignments`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "DTO 作业" }),
     }, ownerJar);
@@ -378,6 +393,7 @@ test("assignment submission preserves draft answers and leaves manual work pendi
     const classId = result.body.class.id;
     await request(baseUrl, `/api/teacher/classes/${classId}/import-students`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ csv: "state-student,State Student,Student123!" }) }, teacherJar);
     await request(baseUrl, "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "state-student", password: "Student123!" }) }, studentJar);
+    await completeFirstLogin(baseUrl, studentJar);
     result = await request(baseUrl, `/api/teacher/classes/${classId}/assignments`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "状态作业" }) }, teacherJar);
     const assignmentId = result.body.assignment.id;
     const choice = await request(baseUrl, `/api/teacher/assignments/${assignmentId}/questions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "choice", stem: "选择", options: ["A", "B"], answer: "A", score: 10 }) }, teacherJar);

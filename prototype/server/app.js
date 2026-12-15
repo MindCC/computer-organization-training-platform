@@ -171,6 +171,18 @@ export function createApp(options = {}) {
 
   app.use(loadSession(db, sessionSecret));
 
+  // 首次登录强制改密：未改密的导入学生在服务端也被拦截，只放行认证相关接口与健康检查。
+  app.use((req, res, next) => {
+    if (!req.user || req.user.role !== "student") return next();
+    if (!req.path.startsWith("/api/") || req.path.startsWith("/api/auth/") || req.path === "/api/health") return next();
+    let profile = {};
+    try { profile = JSON.parse(req.user.profile_json || "{}"); } catch { profile = {}; }
+    if (profile.mustChangePassword === true) {
+      return res.status(403).json({ error: "请先修改初始密码后再继续使用", code: "PASSWORD_CHANGE_REQUIRED" });
+    }
+    next();
+  });
+
   // 演示账号只读：登录、浏览、退出放行，其余写操作统一被服务器拒绝并记录审计日志。
   app.use(createDemoReadOnlyGuard({ audit }));
 
@@ -421,6 +433,9 @@ export function createApp(options = {}) {
       if (!/[0-9!@#$%^&*]/.test(pw)) return res.status(400).json({ error: "密码需包含数字或特殊字符" });
       const user = getUserById(db, req.user.id);
       if (!(await verifyPassword(currentPassword ?? "", user.password_hash))) return res.status(400).json({ error: "当前密码不正确" });
+      if (pw === String(currentPassword ?? "")) return res.status(400).json({ error: "新密码不能与当前密码相同" });
+      if (pw === String(user.username)) return res.status(400).json({ error: "新密码不能使用学号" });
+      if (req.body?.confirmPassword !== undefined && pw !== String(req.body.confirmPassword)) return res.status(400).json({ error: "两次输入的新密码不一致" });
       updateUserPassword(db, req.user.id, await hashPassword(nextPassword));
       // 口令变更后立即踢掉其他设备：否则泄露的旧会话在 7 天有效期内依然可用。
       const revokedSessions = revokeOtherSessions(db, req.user.id, req.sessionTokenHash ?? null);
@@ -434,7 +449,7 @@ export function createApp(options = {}) {
 
   app.put('/api/auth/settings', requireAuth, async (req, res, next) => {
     try {
-      const settings = validateAccountSettings(req.body, req.user.role);
+      const settings = validateAccountSettings(req.body, req.user.role, { username: req.user.username });
       if (!settings.ok) return res.status(400).json({ error: settings.error });
       const avatarCheck = await validateAvatarImage(settings.avatar);
       if (!avatarCheck.ok) return res.status(400).json({ error: avatarCheck.error });
@@ -532,7 +547,7 @@ export function createApp(options = {}) {
                 // 头像按学号确定性地从卡通池分配，保证不同学生可区分。
                 mustChangePassword: true,
                 avatar: randomDefaultAvatar(row.username),
-                initialPasswordIsStudentNo: Boolean(row.password),
+                initialPasswordIsStudentNo: Boolean(row.password) && String(row.password) === String(row.username),
                 initialPasswordSource: row.password ? "roster" : "generated",
               },
             });
@@ -662,9 +677,14 @@ export function createApp(options = {}) {
       const requested = typeof req.body?.password === "string" ? req.body.password.trim() : "";
       // 未指定时生成一次性随机口令，避免全平台共用同一个可预测的默认口令。
       const nextPassword = requested || generateInitialPassword();
+      const targetBefore = getUserById(db, studentId);
       const ok = await resetStudentPassword(db, req.user.id, studentId, await hashPassword(nextPassword));
       if (!ok) return res.status(404).json({ error: "学生不存在" });
-      updateUserProfile(db, studentId, { profile: { mustChangePassword: true } });
+      updateUserProfile(db, studentId, { profile: {
+        mustChangePassword: true,
+        initialPasswordIsStudentNo: Boolean(targetBefore) && nextPassword === String(targetBefore.username),
+        initialPasswordSource: "teacher_reset",
+      } });
       audit(req, "reset_password", { targetType: "user", targetId: studentId });
       res.json({ ok: true, password: nextPassword });
     } catch (error) { next(error); }

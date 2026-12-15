@@ -2,7 +2,7 @@ import { passwordStrength } from '../src/passwordStrength.js';
 import { validateAvatarValue } from '../src/avatarCatalog.js';
 
 export const HINT_MODES = Object.freeze(['强引导模式', '适中提示模式', '挑战模式']);
-export function validateAccountSettings(payload = {}, role = 'student') {
+export function validateAccountSettings(payload = {}, role = 'student', options = {}) {
   const displayName = String(payload.displayName ?? '').trim();
   if (!displayName) return { ok: false, error: '姓名不能为空' };
   if (displayName.length > 64) return { ok: false, error: '姓名不能超过 64 个字符' };
@@ -21,6 +21,9 @@ export function validateAccountSettings(payload = {}, role = 'student') {
   if (changePassword && !currentPassword) return { ok: false, error: '修改密码时请填写当前密码' };
   if (changePassword && !nextPassword) return { ok: false, error: '修改密码时请填写新密码' };
   if (changePassword && passwordStrength(nextPassword).score === 'weak') return { ok: false, error: '新密码至少 8 位，并包含字母和数字或特殊字符' };
+  if (changePassword && nextPassword === currentPassword) return { ok: false, error: '新密码不能与当前密码相同' };
+  if (changePassword && options.username && nextPassword === String(options.username)) return { ok: false, error: '新密码不能使用学号' };
+  if (changePassword && payload.confirmPassword !== undefined && nextPassword !== String(payload.confirmPassword)) return { ok: false, error: '两次输入的新密码不一致' };
   if (nextPassword.length > 256) return { ok: false, error: '新密码不能超过 256 个字符' };
   return { ok: true, displayName, mode: role === 'student' ? payload.mode : undefined, avatar, changePassword, currentPassword, nextPassword };
 }

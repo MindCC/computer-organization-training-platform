@@ -35,6 +35,8 @@ test("HTTP 导入：新学生得到卡通头像并要求首次改密，改密后
   const profile = JSON.parse(row.profile_json);
   assert.equal(profile.mustChangePassword, true, "新导入账号必须要求首次改密");
   assert.match(profile.avatar, /^preset:cartoon-0[1-6]$/, "新导入账号必须分配卡通头像");
+  assert.equal(profile.initialPasswordIsStudentNo, false, "随机生成的口令不是学号");
+  assert.equal(profile.initialPasswordSource, "generated");
 
   const studentLogin = await fetch(`${base}/api/auth/login`, {
     method: "POST", headers: { "content-type": "application/json" },
@@ -44,4 +46,16 @@ test("HTTP 导入：新学生得到卡通头像并要求首次改密，改密后
   const student = await studentLogin.json();
   assert.equal(student.user.profile.mustChangePassword, true, "登录响应也必须带标记，前端才能弹窗");
   assert.match(student.user.profile.avatar, /^preset:cartoon-0[1-6]$/);
+  const studentCookie = (studentLogin.headers.get("set-cookie") ?? "").split(";")[0];
+  const blocked = await fetch(`${base}/api/student/progress`, { headers: { cookie: studentCookie } });
+  assert.equal(blocked.status, 403, "未改密前业务接口被服务端拦截");
+  assert.equal((await blocked.json()).code, "PASSWORD_CHANGE_REQUIRED");
+
+  const sameAsNo = await fetch(`${base}/api/teacher/classes/${classroom.id}/import-students`, {
+    method: "POST", headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ csv: "2026998,学号口令,2026998\n2026997,自定口令,OtherPass123!" }),
+  });
+  assert.equal(sameAsNo.status, 200);
+  assert.equal(JSON.parse(getUserByUsername(db, "2026998").profile_json).initialPasswordIsStudentNo, true);
+  assert.equal(JSON.parse(getUserByUsername(db, "2026997").profile_json).initialPasswordIsStudentNo, false);
 });

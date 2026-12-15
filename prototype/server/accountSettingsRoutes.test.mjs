@@ -23,7 +23,15 @@ async function fixture(options = {}) {
     return { status: response.status, body: await response.json(), cookie: response.headers.get('set-cookie') };
   }
   const login = async (username, role) => { const jar = {}; const response = await request('/api/auth/login', { username, password, ...(role ? { role } : {}) }, jar); assert.equal(response.status, 200); return jar; };
-  return { db, teacher, student, formalClass, password, passwordHash, request, login, close: async () => { await new Promise(resolve => server.close(resolve)); db.close(); } };
+  // 首次登录账号需先完成改密才能访问业务接口；只验证后续功能的用例用这个辅助跳过首登闸门。
+  const readyStudent = async () => {
+    const jar = await login('student-formal', 'student');
+    const next = `Ready-${crypto.randomBytes(12).toString('hex')}`;
+    const changed = await request('/api/auth/settings', { displayName: '正式学生', currentPassword: password, nextPassword: next }, jar, 'PUT');
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    return jar;
+  };
+  return { db, teacher, student, formalClass, password, passwordHash, request, login, readyStudent, close: async () => { await new Promise(resolve => server.close(resolve)); db.close(); } };
 }
 
 test('selected login identity is enforced without creating a wrong-role session', async () => {
@@ -103,7 +111,7 @@ test('演示教师只读：不能布置作业；正式教师发布后演示学�
       type: 'choice', stem: 'CPU 是什么？', options: ['处理器', '硬盘'], answer: '处理器', score: 10,
     }, formalJar);
     assert.equal((await f.request(`/api/teacher/assignments/${assignmentId}/publish`, {}, formalJar)).status, 200);
-    const formalStudent = await f.login('student-formal', 'student');
+    const formalStudent = await f.readyStudent();
     assert.deepEqual((await f.request('/api/student/assignments', undefined, formalStudent, 'GET')).body.assignments.map((assignment) => assignment.id), [assignmentId]);
     assert.deepEqual((await f.request('/api/student/assignments', undefined, studentJar, 'GET')).body.assignments, [], '演示学生不属于正式班级，看不到该作业');
   } finally { await f.close(); }
@@ -317,7 +325,7 @@ test('demo teacher can publish homework; existing class homework stays visible',
     const visible = await f.request('/api/student/assignments', undefined, studentJar, 'GET');
     assert.deepEqual(visible.body.assignments.map((assignment) => assignment.id), [assignmentId]);
     assert.equal((await f.request(`/api/student/assignments/${assignmentId}`, undefined, studentJar, 'GET')).status, 200);
-    const formalStudent = await f.login('student-formal', 'student');
+    const formalStudent = await f.readyStudent();
     assert.deepEqual((await f.request('/api/student/assignments', undefined, formalStudent, 'GET')).body.assignments, []);
   } finally { await f.close(); }
 });
