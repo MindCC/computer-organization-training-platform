@@ -51,6 +51,28 @@ export async function submitLoginForm(page) {
   await page.locator("button.login-submit").click();
 }
 
+/**
+ * 新导入账号首次登录会被强制改密（由 verify-first-login.mjs 专项覆盖）。
+ * 只验证其它功能的脚本在导入学生后调用本函数，走真实接口完成首次改密并返回新密码。
+ */
+export async function completeFirstLoginPasswordChange(apiUrl, username, currentPassword, nextPassword = "ChangedPass123!") {
+  const base = apiUrl.replace(/\/$/, "");
+  const login = await fetch(base + "/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password: currentPassword }),
+  });
+  if (!login.ok) throw new Error(`首次改密登录失败 ${username}: ${login.status}`);
+  const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
+  const response = await fetch(base + "/api/auth/change-password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", cookie },
+    body: JSON.stringify({ currentPassword, nextPassword }),
+  });
+  if (!response.ok) throw new Error(`首次改密失败 ${username}: ${response.status} ${await response.text()}`);
+  return nextPassword;
+}
+
 /** 找不到登录表单时把页面状态打出来，避免只看到一个超时。 */
 async function describeLoginPage(page) {
   const buttons = await page.getByRole("button").allInnerTexts().catch(() => []);

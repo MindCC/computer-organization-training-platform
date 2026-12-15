@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium, expect } from '@playwright/test';
-import { gotoApp, fillLoginForm, submitLoginForm } from './lib/qaLogin.mjs';
+import { gotoApp, fillLoginForm, submitLoginForm, completeFirstLoginPasswordChange } from './lib/qaLogin.mjs';
 import { clickTopNavItem } from './nav-helpers.mjs';
 import { questionOf } from '../src/assignmentQuestions.js';
 import { maskStudentName } from '../server/studentNamePrivacy.js';
@@ -57,6 +57,7 @@ try {
   const { class: target } = await request(jar, '/api/classes', 'POST', { name: '作业布置 QA 班' });
   const { class: other } = await request(jar, '/api/classes', 'POST', { name: '其他 QA 班' });
   await request(jar, `/api/teacher/classes/${target.id}/import-students`, 'POST', { csv: `${student.username},作业学生,${student.password}` });
+  student.password = await completeFirstLoginPasswordChange(apiUrl, student.username, student.password);
   const custom = (await request(jar, '/api/teacher/question-bank', 'POST', { chapterId: 'ch6', type: 'choice', stem: '自建题：CPU 的主要工作是？', options: ['执行指令', '保存文件'], answer: '执行指令', analysis: 'CPU 负责取指、译码与执行。', score: 12 })).question;
   await page.reload();
   await expect(page.getByRole('heading', { name: '布置作业与批改反馈' })).toBeVisible();

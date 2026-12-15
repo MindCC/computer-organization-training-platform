@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
-import { fillLoginForm, submitLoginForm, gotoApp } from "./lib/qaLogin.mjs";
+import { fillLoginForm, submitLoginForm, gotoApp, completeFirstLoginPasswordChange } from "./lib/qaLogin.mjs";
 
 // P2-E: 活跃会话 + 密码强度提示
 const appUrl = process.env.PROTOTYPE_URL ?? process.env.PROTOTYPE_APP_URL ?? "http://127.0.0.1:8787";
@@ -64,6 +64,7 @@ await fetch(apiUrl + `/api/teacher/classes/${classId}/import-students`, {
   body: JSON.stringify({ csv: `${username},P2E学生,Student123!` }),
 });
 
+const studentLoginPass = await completeFirstLoginPasswordChange(apiUrl, username, "Student123!");
 // 退出教师，登录学生
 await page.getByRole("button", { name: "关闭" }).click();
 await page.waitForTimeout(400);
@@ -75,7 +76,7 @@ await page.getByRole("button", { name: "退出登录" }).click();
 // 拿到干净的游客首屏再登录（否则残留浮层会让登录入口点不到）。
 await page.keyboard.press("Escape").catch(() => {});
 await gotoApp(page, appUrl);
-await fillLoginForm(page, { username, password: "Student123!" });
+await fillLoginForm(page, { username, password: studentLoginPass });
 await submitLoginForm(page);
 await page.waitForTimeout(2500);
 const postLogin = await page.locator("body").innerText().catch(() => "");

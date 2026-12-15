@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright";
-import { fillLoginForm } from "./lib/qaLogin.mjs";
+import { fillLoginForm, completeFirstLoginPasswordChange } from "./lib/qaLogin.mjs";
 import { clickTopNavItem } from './nav-helpers.mjs';
 import { openTeacherWorkspace, TEACHER_WORKSPACE } from "./lib/qaTeacherWorkspace.mjs";
 
@@ -12,7 +12,7 @@ const ARTIFACT_DIR = process.env.QA_ARTIFACT_DIR ?? path.resolve("qa-artifacts")
 const TEACHER_USER = process.env.TEACHER_USERNAME ?? "teacher";
 const TEACHER_PASS = process.env.TEACHER_PASSWORD ?? "ChangeMe123!";
 const STUDENT_USER = "qa101";
-const STUDENT_PASS = "Student123!";
+let STUDENT_PASS = "Student123!";
 const TIMEOUT = 20_000;
 const UI = {
   dashboard: "\u6559\u5e08\u770b\u677f",
@@ -136,6 +136,7 @@ try {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ csv: `${STUDENT_USER},QA\u5b66\u751f,${STUDENT_PASS}` }),
   }, teacherJar, 200);
+  STUDENT_PASS = await completeFirstLoginPasswordChange(API_URL, STUDENT_USER, STUDENT_PASS);
 
   const studentJar = {};
   const studentLogin = await requireApi("/api/auth/login", {

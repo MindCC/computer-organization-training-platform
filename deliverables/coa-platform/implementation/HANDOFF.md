@@ -111,6 +111,8 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 
 `verify-learning-coach.mjs`（导航文案仍写「学习记录」）在未含本次改动的 HEAD 基线上即失败，属仓库预先存在的不一致。`verify-primary-navigation.mjs` 现已通过（`09694c7` 与本轮 A08 后 `--production --seed-demo` 实测），改动顶栏样式后应复跑防回归。`verify-learning-atlas.mjs --production --seed-demo` 已通过至手机八区选择，但末尾双指缩放断言在当前环境未放大（待确认是否基线已有）。
 
+`0a857fa` 之后，凡导入账号首次登录都会被强制改密弹窗拦截；只验证其它功能的脚本需在导入学生后调用 `scripts/lib/qaLogin.mjs` 的 `completeFirstLoginPasswordChange` 再登录（已适配：`student-home`、`sessions`、`classroom`、`teacher-homework`、`study-companion`）。`verify-study-companion.mjs` 过闸后仍停在既有 `[data-connector="psu-cpu"]` 断点，与今日改动无关。
+
 ### 5. 浏览器脚本的常见失效模式（本轮实测归纳）
 
 按出现频率排序，遇到失败先按这个顺序排除：

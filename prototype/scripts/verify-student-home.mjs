@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
-import { gotoApp, fillLoginForm, submitLoginForm } from "./lib/qaLogin.mjs";
+import { gotoApp, fillLoginForm, submitLoginForm, completeFirstLoginPasswordChange } from "./lib/qaLogin.mjs";
 import { clickTopNavItem } from "./nav-helpers.mjs";
 
 const app = process.env.PROTOTYPE_APP_URL ?? "http://127.0.0.1:5173";
@@ -31,6 +31,7 @@ const cookie = await apiLogin();
 const klass = (await api("/api/classes", cookie, { name: "首页优先级验证班" })).class;
 assert.ok(klass?.id);
 await api(`/api/teacher/classes/${klass.id}/import-students`, cookie, { csv: `${studentNo},首页验证学生,${studentPass}` });
+const loginPass = await completeFirstLoginPasswordChange(app, studentNo, studentPass);
 
 let browser;
 try { browser = await chromium.launch({ channel: "msedge", headless: true }); } catch { browser = await chromium.launch({ headless: true }); }
@@ -40,7 +41,7 @@ const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
 try {
   await gotoApp(page, app);
-  await fillLoginForm(page, { username: studentNo, password: studentPass });
+  await fillLoginForm(page, { username: studentNo, password: loginPass });
   await submitLoginForm(page);
   await expect(page.locator(".quest-student-home")).toBeVisible({ timeout: 30_000 });
   const map = page.getByTestId("course-adventure-map");
