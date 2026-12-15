@@ -19,6 +19,8 @@ export const TASK_TYPES = Object.freeze({
   reflection: {label:'学习反思',hint:'记录发现、证据与仍有的疑问',completion:'可填写反思或跳过说明'},
   courseware: {label:'AI讲演',hint:'观看本章 AI 讲演',completion:'本人确认完成'},
   custom: {label:'自定义任务',hint:'设置课堂讨论、观察或其他学习任务',completion:'确认完成或提交说明'},
+  // A12：EDU16 交叉章样板课，机器与指令集单独标明，不与实验四微指令模型混用
+  'cpu-sample': {label:'EDU16 样板课',hint:'预测→单步追踪→错步对照→独立迁移',completion:'提交本环节证据'},
 });
 
 export function newTaskStage(type, suffix = `${Date.now()}-${Math.random().toString(36).slice(2,8)}`) {
@@ -121,6 +123,22 @@ export function validateTaskChain(raw) {
       if(!chapter)throw new Error('课程章节不存在');
       if(stage.type==='courseware'&&!chapter.embeds?.length)throw new Error('该章节尚未配置课件');
       next.chapterId=chapter.id;
+    }
+    if(stage.type==='cpu-sample') {
+      // A12：机器与指令集固定为 EDU16，不接受客户端自定义机器定义
+      next.machine='EDU16';
+      if(stage.initialMemory!==undefined){
+        const memory=stage.initialMemory;
+        if(!memory||typeof memory!=='object')throw new Error('初值字典无效');
+        const entries=Object.entries(memory);
+        if(entries.length>8)throw new Error('初值最多 8 项');
+        next.initialMemory=Object.fromEntries(entries.map(([key,value])=>{
+          const address=Number(key);
+          if(!Number.isInteger(address)||address<0||address>255)throw new Error('地址必须是 0–255 的整数');
+          if(!Number.isInteger(value)||value<0||value>255)throw new Error('初值必须是 0–255 的整数');
+          return [String(address),value];
+        }));
+      }
     }
     if(stage.type==='practice') {
       const questions=questionsForChapter(stage.chapterId);

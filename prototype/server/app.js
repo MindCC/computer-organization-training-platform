@@ -86,6 +86,7 @@ import { createTeacherAssemblyPracticeRouter } from './teacherAssemblyPractice.j
 import { createTeacherLearningReviewRouter } from './teacherLearningReview.js';
 import { createLearningMeasurementRouter } from './learningMeasurement.js';
 import { createValueAddedEvaluationRouter } from './valueAddedEvaluationRoutes.js';
+import { createGradebookRouter } from './gradebookRoutes.js';
 import { learningActivity } from './learningActivity.js';
 import { createCoursewareUploadRouter } from "./coursewareUploadRoutes.js";
 import { createKnowledgeRouter } from "./knowledgeRoutes.js";
@@ -245,6 +246,7 @@ export function createApp(options = {}) {
   app.use('/api', createTeacherAssemblyPracticeRouter({ db, requireRole }));
   app.use('/api', createLearningMeasurementRouter({ db, requireRole }));
   app.use('/api', createValueAddedEvaluationRouter({ db, requireRole }));
+  app.use('/api', createGradebookRouter({ db, requireRole, teacherOwnsClass: (database, teacherId, classId) => teacherOwnsClass(database, teacherId, classId) }));
   app.use('/api', createTeacherLearningReviewRouter({ db, requireRole }));
   app.use('/api', createAssemblyPracticeRouter({ repository: createAssemblyPracticeRepository(db), requireRole, role: 'teacher' }));
   app.use('/api', createShopServiceRouter({ db, requireRole, role: 'teacher' }));

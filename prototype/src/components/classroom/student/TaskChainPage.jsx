@@ -6,6 +6,7 @@ import { createRandomId } from '../../../shared/randomId.js';
 import { questionOf } from '../../../assignmentQuestions.js';
 import { hostedDemoOf,taskDemoPath } from '../../../shared/demoNavigation.js';
 import { PracticeQuestion, TeacherAssignments } from '../../StudentAssignments.jsx';
+import { CpuSampleLesson } from './CpuSampleLesson.jsx';
 import { CoursewareView } from '../../CoursewareView.jsx';
 import { StudyMascot } from '../../ai/StudyMascot.jsx';
 import { useCurrentStudyContext } from '../../ai/currentStudyContext.js';
@@ -49,7 +50,7 @@ function StageActivity({stage,vm,userId,submit,onFinished,onOpenStage,onOpenMist
   },[userId,vm.sessionId,stage?.id,stage?.type,draftKey]);
   async function finish(){
     if(pending.current||vm.paused||vm.ended||(stage.type==='ai'&&(assistantBusy||!draft.conversationId)))return;
-    const evidence=stage.type==='practice'?{answers:draft.answers??{}}:requiresText?{...(draft.text?.trim()?{text:draft.text}:{skipped:true}),...(stage.type==='ai'?{conversationId:draft.conversationId}:{})}:{completed:true};
+    const evidence=stage.type==='cpu-sample'?{...(draft.sample??{}),source:draft.sample?.source??'LOAD 16\nADD 17\nSTORE 18\nHALT'}:stage.type==='practice'?{answers:draft.answers??{}}:requiresText?{...(draft.text?.trim()?{text:draft.text}:{skipped:true}),...(stage.type==='ai'?{conversationId:draft.conversationId}:{})}:{completed:true};
     const signature=JSON.stringify(evidence);
     if(request.current?.signature!==signature)request.current={signature,id:createRandomId('chain')};
     pending.current=true;setBusy(true);setError('');
@@ -60,9 +61,11 @@ function StageActivity({stage,vm,userId,submit,onFinished,onOpenStage,onOpenMist
     }catch(cause){setError(`提交失败：${cause.message}。输入已保留，可以重试。`);}finally{setBusy(false);pending.current=false;}
   }
   if(!stage)return null;
-  const label=stage.type==='practice'?'提交本环节并判分':stage.type==='assignment'?'确认作业提交并继续':requiresText?(draft.text?.trim()?'提交学习说明并继续':'跳过说明并继续'):'确认完成并继续';
+  const label=stage.type==='cpu-sample'?'提交样板课证据并继续':stage.type==='practice'?'提交本环节并判分':stage.type==='assignment'?'确认作业提交并继续':requiresText?(draft.text?.trim()?'提交学习说明并继续':'跳过说明并继续'):'确认完成并继续';
   const controls=<div className="chain-activity-controls">{error&&<p role="alert">{error}</p>}<button type="button" className="primary-button" disabled={busy||vm.paused||vm.ended||!opened||(stage.type==='ai'&&(assistantBusy||!draft.conversationId))} onClick={finish}>{busy?'正在同步…':assistantBusy?'等待小芯回答…':label}<ArrowRight size={17}/></button>{['demo','courseware'].includes(stage.type)&&<small>这是本人确认的参与记录。</small>}</div>;
   return <div className="chain-activity-content">
+    {stage.type==='cpu-sample'?<><CpuSampleLesson disabled={vm.paused||vm.ended}
+      onSubmit={payload=>{patch({sample:{...payload}});}} />{controls}</>:null}
     {stage.type==='lab'?<div className="chain-launch-card"><p>在现有实验工作台中完成检测，通过后任务链将进入下一环节。</p><button type="button" className="primary-button" disabled={vm.paused} onClick={()=>onOpenStage(stage)}><Play size={17}/>开始本步实验</button></div>:null}
     {stage.type==='demo'&&<><div className="chain-demo-toolbar"><strong>{hostedDemoOf(stage.demoId)?.title}</strong>{!requiresText&&controls}</div><iframe className="chain-demo-frame" title={`${stage.title} · 互动演示`} src={taskDemoPath(stage)} allow="fullscreen"/></>}
     {stage.type==='courseware'&&<><div className="chain-demo-toolbar">{controls}</div><CoursewareView initialChapterId={stage.chapterId}/></>}

@@ -1,0 +1,16 @@
+.cpu-sample-lesson { display: grid; gap: 12px; padding: 14px; border: 1px solid #d5e2e5; border-radius: 12px; background: #fff; color: #173b47; }
+.cpu-sample-lesson header h3 { margin: 0 0 4px; font-size: 17px; }
+.cpu-sample-lesson header p { margin: 0; color: #526b75; font-size: 12.5px; line-height: 1.6; }
+.cpu-sample-lesson section { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; padding: 10px; border: 1px solid #e4eeed; border-radius: 9px; background: #f9fbfa; }
+.cpu-sample-lesson section[aria-label="逐拍追踪"] { display: block; }
+.cpu-sample-lesson label { display: grid; gap: 4px; font-size: 12.5px; color: #3d596a; }
+.cpu-sample-lesson input { width: 120px; padding: 6px 8px; border: 1px solid #cfdbe4; border-radius: 6px; font: inherit; }
+.cpu-sample-lesson table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.cpu-sample-lesson th, .cpu-sample-lesson td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #e2ecec; }
+.cpu-sample-lesson tr.is-halted td { background: #eef8f4; font-weight: 600; }
+.cpu-sample-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.cpu-sample-choices button[aria-pressed="true"] { background: #e8f4ef; border-color: #16745c; color: #12503f; }
+@media (max-width: 720px) {
+  .cpu-sample-lesson section { display: grid; }
+  .cpu-sample-lesson table { display: block; overflow-x: auto; }
+}

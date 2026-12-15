@@ -1,0 +1,14 @@
+.teacher-gradebook { display: grid; gap: 10px; padding: 18px; border: 1px solid #d5e2e5; border-radius: 12px; background: #fff; color: #173b47; min-width: 0; }
+.teacher-gradebook header { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+.teacher-gradebook h3 { margin: 0; font-size: 18px; }
+.teacher-gradebook header p { margin: 4px 0 0; flex: 1 1 320px; color: #526b75; font-size: 12.5px; line-height: 1.6; }
+.teacher-gradebook-summary { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 8px 10px; border-radius: 8px; background: #f7faf9; font-size: 13px; }
+.teacher-gradebook label { display: grid; gap: 4px; font-size: 12px; color: #526b75; }
+.teacher-gradebook input { width: 84px; padding: 5px 7px; border: 1px solid #cfdbe4; border-radius: 6px; font: inherit; }
+.teacher-gradebook table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.teacher-gradebook th, .teacher-gradebook td { padding: 7px 8px; text-align: left; border-bottom: 1px solid #e2ecec; white-space: nowrap; }
+.teacher-gradebook-actions { display: flex; gap: 6px; }
+@media (max-width: 900px) {
+  .teacher-gradebook { padding: 12px; }
+  .teacher-gradebook table { display: block; overflow-x: auto; }
+}
