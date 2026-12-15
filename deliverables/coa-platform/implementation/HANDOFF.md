@@ -2,12 +2,12 @@
 
 - 交接时间：2026-12-15
 - 仓库：`D:\workspace\zcyl_training`（应用在 `prototype/`）
-- 基线提交：`a13842f`（A05/A06 代码；本文件随后单独提交）
+- 基线提交：`09694c7`（A07 界面版本开关；A08 起继续推进）
 - 环境：Node v24.13.1 / Vite 6.4.2
 
 ## 一、已完成
 
-按交接包 README 指定的顺序执行：先 S1 的 A01、A03，再做 A02，随后 A00，最后 A04。
+按交接包 README 指定的顺序执行：先 S1 的 A01、A03，再做 A02，随后 A00、A04–A06，现进入 S2（A07 已完成）。
 
 | 编号 | 内容 | 提交 | 验证 |
 |---|---|---|---|
@@ -18,15 +18,18 @@
 | A04 | execute 阶段四种指令都显示同一条 `MDR/ACC→ALU` → 按指令回报真实传送 | `5bdd317` | `cpuTransferTrace.test.mjs` 6/6 |
 | A05 | 讲义实验被归入画布、未知历史 ID 无归属、报告与尝试重复 → 拆出 `course-lab` 与待映射，按 `attempt_id` 对齐去重，报告列表/统计/导出共用聚合 | `a13842f` | `learningMeasurement.test.mjs` 3/3；`courseLabReportService.test.mjs` 8/8；`classArchiveService.test.mjs` 3/3 |
 | A06 | 百分比缺分母、分母 0 显示 0/— → 统一返回 `value/numerator/denominator/unit/scope/asOf/missingCount`，分列已记录完成、全课程人次、按人达标、课程目标得分，空班显示「暂无」，数字下钻名单与导出一致 | `a13842f` | `learningMeasurement.test.mjs`（A06 20 人×36 项 71 记录 57 完成）；`verify-teacher-dashboard.mjs` 浏览器回归通过 |
+| A00 | 累计 12 项脚本失效修复转绿（本轮新增 `empty-states`、`class-management`、`sessions`、`account-settings`） | `753ad2c` 等 | 见 `A00-浏览器脚本核查.md` |
+| A07 | 缺少可回退界面版本、作用域样式变量与投影/降级 → 新增 `legacy`/`coa-v1` 开关（URL `?ui=` 优先、持久化）、作用域变量、3px 焦点环、顶栏 `::before` 浅玻璃与实底降级、投影模式 | `09694c7` | `uiVersion.test.mjs` 4/4；`verify-ui-versions.mjs --production` 通过；`verify-primary-navigation.mjs --production --seed-demo` 通过；`verify-account-settings.mjs --production --seed-demo` 通过 |
 
-全仓 `npm test` **1088/1088 通过**，`vite build` 通过。
+全仓 `npm test` **1092/1092 通过**，`vite build` 通过。
 
-验收清单：`implementation/验收清单-已填.csv`，60 项中 **7 项通过、53 项待验**。
+验收清单：`implementation/验收清单-已填.csv`，60 项中 **8 项通过、52 项待验**（已修复此前误合并进 A00 行的 A01–A05 行）。
 
-### A00 的 8 项转绿（均为脚本失效，非产品缺陷）
+### A00 的 12 项转绿（均为脚本失效，非产品缺陷）
 
 `assignment-questions`、`parameter-playground`、`task-library`、`records-screen`、
-`teacher-fixes`、`teacher-dashboard`、`teacher-homework`、`task-library-learning`。
+`teacher-fixes`、`teacher-dashboard`、`teacher-homework`、`task-library-learning`、
+`empty-states`（需 `--seed-demo`）、`class-management`、`sessions`、`account-settings`（需 `--seed-demo`）。
 逐项原因见 `A00-浏览器脚本核查.md`。
 
 ## 二、未完成
@@ -62,9 +65,10 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 其中多数涉及：渲染属性（`blender-glb` / 开机属性）、旧入口、有条件渲染
 （`project-chapter-board`）与演示主题断言。处理方式应与本轮一致：**先证明是脚本失效还是产品缺陷，只改脚本，不为通过放宽断言**。
 
-### 3. S2–S5 未开始
+### 3. S2 进行中，S3–S5 未开始
 
-- **S2 全站结构**（A07–A10）：统一导航、首页、教师洞察、工作台与状态组件。
+- **S2 全站结构**（A07–A10）：A07 已完成（界面版本开关、作用域变量、投影降级）；待做 A08 学生首页当前任务优先、A09 工作台紧凑顶栏与抽屉、A10 教师概览分层。
+- 回退：A07 可用经典布局开关在线回退外观，或 `git revert 09694c7`。
 - **S3 教学活动**（A11–A17）：课次映射、样板课、演示与装机、四实验升级。
   其中 **A15 实验二双端口模式**是交接包点名的课程缺口：当前「双端口存储器」菜单
   实际只有一片单端口 6116 与 AR 的顺序读写，缺少两端同拍访问、同址冲突与读写策略证据。
@@ -88,11 +92,9 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 `*.pdf`、`*.png`、`*.woff2` 等已标 `binary`。此前 PDF 被行尾转换破坏，导致
 `previewSite.test.mjs` 的 hash 对比失败。新增二进制类型时记得补规则。
 
-### 4. 两个既有脚本在改动前就是红的
+### 4. 既有脚本基线状态
 
-`verify-learning-coach.mjs`（导航文案仍写「学习记录」）与 `verify-primary-navigation.mjs`
-在**未含任何本次改动的 HEAD 基线上**同样失败。它们属仓库预先存在的不一致，
-不要误判为本轮回归。
+`verify-learning-coach.mjs`（导航文案仍写「学习记录」）在未含本次改动的 HEAD 基线上即失败，属仓库预先存在的不一致。`verify-primary-navigation.mjs` 现已通过（2026-12-15 在 `09694c7` 上 `--production --seed-demo` 实测），改动顶栏样式后应复跑防回归。
 
 ### 5. 浏览器脚本的常见失效模式（本轮实测归纳）
 
@@ -109,7 +111,7 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 
 ```powershell
 cd prototype
-npm test                 # 期望 1086/1086
+npm test                 # 期望 1092/1092
 npx vite build           # 期望 ✓ built
 ```
 
@@ -123,9 +125,9 @@ node scripts/run-browser-qa.mjs scripts/verify-xxx.mjs --production --seed-demo
 
 | 内容 | 路径 |
 |---|---|
-| 实施记录（A01–A06） | `deliverables/coa-platform/implementation/00-实施记录.md` |
+| 实施记录（A01–A07、A00） | `deliverables/coa-platform/implementation/00-实施记录.md` |
 | A00 核查记录 | `deliverables/coa-platform/implementation/A00-浏览器脚本核查.md` |
-| 验收清单（已填 7 项） | `deliverables/coa-platform/implementation/验收清单-已填.csv` |
+| 验收清单（已填 8 项） | `deliverables/coa-platform/implementation/验收清单-已填.csv` |
 | 验收清单原件 | `deliverables/coa-platform/验收清单.csv`（未改动） |
 
 交接包原件（含 5MB 以上截图）已加入 `.gitignore`，只提交 `implementation/` 子目录。
