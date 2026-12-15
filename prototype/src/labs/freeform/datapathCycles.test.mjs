@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DATAPATH_FAULT_SAMPLES, datapathCycleColumns, locateFirstDatapathDifference,
-  registrySnapshot, evaluateDatapathFaultSamples,
+  registrySnapshot, evaluateDatapathFaultSamples, runFaultSample,
 } from "./datapathCycles.js";
 
 const cycle = (micro, patch = {}) => ({
@@ -67,4 +67,26 @@ test("三类故障样例单独标记，可对实际逐拍判定且不混入主�
   assert.match(result["no-write-gate"].note, /未写入/);
   const empty = evaluateDatapathFaultSamples([]);
   assert.equal(empty["missing-enable"].found, false);
+});
+
+
+test("三类故障样例可执行：缺使能目的保持、两源争用标冲突、写门未开不写入", () => {
+  const missing = runFaultSample("missing-enable");
+  assert.equal(missing.columns.conflict, false);
+  assert.equal(missing.cycle.dr1After, missing.cycle.dr1Before, "缺使能时 DR1 保持");
+  assert.match(missing.verdict, /目的保持/);
+
+  const clash = runFaultSample("two-drivers");
+  assert.equal(clash.columns.conflict, true);
+  assert.deepEqual(clash.columns.drivers, ["SW", "ALU"]);
+  assert.match(clash.verdict, /冲突被标出/);
+  assert.equal(clash.cycle.dr1After, clash.cycle.dr1Before, "冲突时寄存器不锁存");
+
+  const noWrite = runFaultSample("no-write-gate");
+  assert.equal(noWrite.columns.drivers.join("+"), "RAM6116");
+  assert.equal(noWrite.cycle.ramWrite, false, "~CE=0 且 WE=0 是读，不写入");
+  assert.match(noWrite.verdict, /写门未开/);
+
+  assert.equal(runFaultSample("nope"), null);
+  assert.deepEqual(runFaultSample("missing-enable").snapshot.dr1, [3, 3]);
 });

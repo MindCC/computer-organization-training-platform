@@ -209,6 +209,17 @@ async function alu() {
   assert.equal(await readLamps(), "10111110");
   await lab.getByLabel("减法灯态", { exact: true }).fill(await readLamps());
   await expect(measurement).toContainText("33/33");
+
+  // A14：三探针分别给读数，C/V 分栏同时可见
+  const probes = lab.locator(".cl-alu-probes");
+  await expect(probes).toBeVisible();
+  await expect(probes).toContainText("低四位探针");
+  await expect(probes).toContainText("高四位探针");
+  await expect(probes).toContainText("进位探针");
+  await expect(probes.locator("tbody tr")).toHaveCount(3);
+  await expect(probes).toContainText("C=");
+  await expect(probes).toContainText("V=");
+
   await expect(bus).toContainText("F7～F0");
   await expect(firstCell).toHaveValue("11100111");
   await firstCell.fill("00000000");
@@ -498,6 +509,16 @@ async function datapath() {
   await expect(measurement).toContainText("2/2");
   await expect(tutorial.locator(".cl-lesson-plan summary")).toContainText("已验证 4/4");
   await expect(lab.locator('[data-guide-table="cycles"] tbody tr').last()).toContainText("0FH");
+  // A16：故障样例可点击执行，展示保存前后寄存器与结论
+  const faultList = lab.locator(".cl-fault-samples");
+  await expect(faultList.locator("li")).toHaveCount(3);
+  await faultList.getByRole("button", { name: "缺使能", exact: true }).click();
+  await expect(lab.locator(".cl-fault-verdict")).toContainText("目的保持");
+  await faultList.getByRole("button", { name: "两源争用", exact: true }).click();
+  await expect(lab.locator(".cl-fault-verdict")).toContainText("冲突被标出");
+  await faultList.getByRole("button", { name: "写门未开", exact: true }).click();
+  await expect(lab.locator(".cl-fault-verdict")).toContainText("写门未开");
+  await expect(lab.locator(".cl-fault-verdict")).toContainText("保存前");
   const practice = await startIndependent();
   await switches("SWD", 0x2a);
   for (const [key, value] of Object.entries({ ...table42[0].micro, lddr1: 0, lddr2: 1 })) await switchTo(DATAPATH_CONTROL_SWITCHES[key], value);

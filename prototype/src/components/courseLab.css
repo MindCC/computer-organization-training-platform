@@ -495,3 +495,15 @@
 .course-lab .cl-cpu-trace th, .course-lab .cl-cpu-trace td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #e2ecec; }
 .course-lab .cl-cpu-trace tbody tr { cursor: pointer; }
 .course-lab .cl-cpu-trace tbody tr:focus-visible, .course-lab .cl-cpu-trace tbody tr:hover { background: #f2fbf8; outline: 2px solid #105eba; outline-offset: -2px; }
+
+/* A14 三探针与 C/V 分栏：逐探针读数 + 进位/溢出分开呈现 */
+.course-lab .cl-alu-probes { margin: 6px 0 10px; padding: 8px 10px; border: 1px solid #e4eeed; border-radius: 8px; background: #f9fbfa; }
+.course-lab .cl-alu-probes table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.course-lab .cl-alu-probes th, .course-lab .cl-alu-probes td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #e2ecec; }
+.course-lab .cl-alu-probes th:first-child, .course-lab .cl-alu-probes td:first-child { width: 40%; color: #526b75; }
+.course-lab .cl-alu-flags { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; font-size: 12px; font-weight: 600; color: #173b47; }
+
+/* A16 故障样例：点击执行后展示保存前后寄存器与结论 */
+.course-lab .cl-fault-samples { display: grid; gap: 6px; padding-left: 0; list-style: none; }
+.course-lab .cl-fault-samples li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.course-lab .cl-fault-verdict { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: #173b47; }

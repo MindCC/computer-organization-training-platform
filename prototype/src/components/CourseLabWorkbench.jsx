@@ -18,8 +18,8 @@ import { CourseLabWorksheet } from "./CourseLabWorksheet.jsx";
 import { COURSE_CANVAS_GUIDES } from "../labs/freeform/courseCanvasGuide.js";
 import { observePrediction } from "../labs/freeform/coursePredictions.js";
 import { ALU_REPORT_KEYS, courseWorksheet, mismatchedWorksheetCells } from "../labs/freeform/courseWorksheet.js";
-import { missingAluFields } from "../labs/freeform/aluProbes.js";
-import { datapathCycleColumns, locateFirstDatapathDifference, DATAPATH_FAULT_SAMPLES } from "../labs/freeform/datapathCycles.js";
+import { missingAluFields, aluProbeReadings, aluFlags } from "../labs/freeform/aluProbes.js";
+import { datapathCycleColumns, locateFirstDatapathDifference, DATAPATH_FAULT_SAMPLES, runFaultSample } from "../labs/freeform/datapathCycles.js";
 import { cpuTraceIndex, cpuTraceRowFocus, cpuTraceWrites } from "../labs/freeform/cpuTrace.js";
 import { coursePracticeError, courseWiringPoints, EMPTY_PRACTICE } from "../labs/freeform/courseCanvasPractice.js";
 import "./courseLab.css";
@@ -84,6 +84,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const [boardChange, setBoardChange] = useState(null);
   const [boardNotice, setBoardNotice] = useState("");
   const [dualPortOpen, setDualPortOpen] = useState(false);
+  const [faultRun, setFaultRun] = useState(null);
   const guideDetails = useRef(null);
   const canvasWorkspace = useRef(null);
   const reportSection = useRef(null);
@@ -478,8 +479,17 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
                     <td>{row.ramWrite ? "写入" : "—"}</td>
                   </tr>)}</tbody>
                 </table>
-                <details><summary>故障样例（单独标记，不计入得分）</summary>
-                  <ul>{DATAPATH_FAULT_SAMPLES.map(sample => <li key={sample.id}>{sample.label}：{sample.description}</li>)}</ul>
+                <details open><summary>故障样例（单独标记，不计入得分）</summary>
+                  <ul className="cl-fault-samples">{DATAPATH_FAULT_SAMPLES.map(sample => <li key={sample.id}>
+                    <button type="button" className="ghost-button" aria-pressed={faultRun?.sample?.id === sample.id}
+                      onClick={() => setFaultRun(runFaultSample(sample.id))}>{sample.label}</button>
+                    <small>{sample.description}</small>
+                  </li>)}</ul>
+                  {faultRun && <p role="status" className="cl-fault-verdict">
+                    {faultRun.verdict} · 保存前 DR1={faultRun.snapshot.dr1[0]} DR2={faultRun.snapshot.dr2[0]} AR={faultRun.snapshot.ar[0]}；
+                    本拍后 DR1={faultRun.snapshot.dr1[1]} DR2={faultRun.snapshot.dr2[1]} AR={faultRun.snapshot.ar[1]}；
+                    总线来源 {faultRun.columns.busFrom}；RAM 写 {faultRun.cycle.ramWrite ? "是" : "否"}。
+                  </p>}
                 </details>
               </div>;
             })()}
@@ -527,6 +537,24 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
               {practiceStarted ? "继续独立题" : "去做独立题"}
             </button>}
           </p>}
+          {alu && <div className="cl-alu-probes" aria-label="运算器三探针与 C/V 分栏">
+            <table>
+              <thead><tr><th>探针</th><th>读数</th></tr></thead>
+              <tbody>{aluProbeReadings(run.result).map(probe => <tr key={probe.id}>
+                <td>{probe.label}</td><td>{probe.text}</td>
+              </tr>)}</tbody>
+            </table>
+            {(() => {
+              const dr1 = evidence.dr1;
+              const dr2 = evidence.dr2;
+              const index = Number.parseInt(String(edits["__alu-index"] ?? ""), 10);
+              const flags = aluFlags({ dr1, dr2, m: 0, index: Number.isInteger(index) ? index : 0, carryIn: true });
+              if (!flags) return <p>先置数 DR1、DR2，再读取 C/V。</p>;
+              return <div className="cl-alu-flags">
+                <span>{flags.cText}</span><span>{flags.vText}</span><span>F7～F0 = {flags.fText}（{flags.hex}H）</span>
+              </div>;
+            })()}
+          </div>}
           {alu && missingAluFields(edits).length > 0 && <p role="status" className="cl-alu-missing">
             实验一还有 {missingAluFields(edits).length} 格未填：{missingAluFields(edits).slice(0, 3).map(field => field.label).join("、")}{missingAluFields(edits).length > 3 ? " 等" : ""}。补齐后才能提交。
           </p>}

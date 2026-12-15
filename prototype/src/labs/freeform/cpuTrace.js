@@ -4,9 +4,40 @@
  * 为每一拍建立可定位索引：选中表行时可联动到画布上的器件；CPU 原有 24 位控制字
  * 服务端比对保持不变（这里只做前端索引与展示，不参与判分）。
  */
-import { addressLabel, MICRO_OP_TEXT } from "../cpuLab.js";
+import { addressLabel, decodeControlWord, MICRO_OP_TEXT } from "../cpuLab.js";
 
 /** 由 trace 行推导控制字里各字段的含义（24 位：高 5 位微地址、Q4 判别位、低 24 位控存）。 */
+
+/** 控制字位解码：~CE=0 且 WE=1 才是写（与服务端 decodeControlWord 同一口径）。 */
+export function decodeRamWrite(word) {
+  if (word == null || !Number.isFinite(Number(word))) return false;
+  const decoded = decodeControlWord(Number(word));
+  return decoded.ramSelected && decoded.we === 1;
+}
+
+export function decodeRamRead(word) {
+  if (word == null || !Number.isFinite(Number(word))) return false;
+  const decoded = decodeControlWord(Number(word));
+  return decoded.ramSelected && decoded.we === 0;
+}
+
+/** 一次汇总本拍谁驱动总线、谁被锁存，供表行展开显示。 */
+export function summarizeControls(word) {
+  if (word == null || !Number.isFinite(Number(word))) return null;
+  const decoded = decodeControlWord(Number(word));
+  return {
+    ramSelected: decoded.ramSelected,
+    ramWrite: decoded.ramWrite,
+    ramRead: decoded.ramRead,
+    loads: decoded.loads,
+    aluDrives: decoded.aluDrives,
+    swDrives: decoded.swDrives,
+    pcLoad: decoded.pcLoad,
+    pcIncrement: decoded.pcIncrement,
+    branch: decoded.branch,
+  };
+}
+
 export function cpuTraceIndex(trace = []) {
   return trace.map((row, index) => ({
     index: index + 1,
@@ -17,8 +48,10 @@ export function cpuTraceIndex(trace = []) {
     wordBits: Number(row.word).toString(2).padStart(24, "0"),
     microOp: row.microOp ?? MICRO_OP_TEXT[row.address] ?? null,
     opcode: row.opcode ?? null,
-    // 存储写：STA 分支里 CE=0 且 WE=1 的那一拍（低有效片选 + 写使能）
-    ramWrite: Boolean(row.microOp && /存储|写/.test(row.microOp)),
+    // 存储写：直接按控制字位解码（~CE=0 且 WE=1），不再依赖文案匹配
+    ramWrite: decodeRamWrite(row.word),
+    ramRead: decodeRamRead(row.word),
+    controls: summarizeControls(row.word),
     registers: {
       pc: row.pc ?? null,
       ir: row.ir ?? null,

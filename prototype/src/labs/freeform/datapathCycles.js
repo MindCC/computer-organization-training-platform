@@ -27,10 +27,46 @@ export const DATAPATH_FAULT_SAMPLES = Object.freeze([
     id: "no-write-gate",
     label: "写门未开",
     description: "~CE=0 但 WE=0（读状态），存储器不写入，保持旧值。",
-    controls: { ce: 0, we: 0, aluBus: 0, swBus: 1 },
+    controls: { ce: 0, we: 0, aluBus: 1, swBus: 1 },
     expectation: { ramWrite: false, register: "AR", after: "保持原值" },
   },
 ]);
+
+
+/**
+ * 执行一个故障样例：用给定的微命令构造一拍，返回保存前后的寄存器值、
+ * 总线来源与冲突标记，界面可直接展示「目的保持/冲突被标出」。
+ */
+export function runFaultSample(sampleId, { dr1 = 3, dr2 = 8, ar = 2, bus = 2 } = {}) {
+  const sample = DATAPATH_FAULT_SAMPLES.find(item => item.id === sampleId);
+  if (!sample) return null;
+  const micro = { s3: 0, s2: 0, s1: 0, s0: 0, m: 0, cn: 1, lddr1: 0, lddr2: 0, ldar: 0, ...sample.controls };
+  const drivers = [];
+  if (micro.swBus === 0) drivers.push("SW");
+  if (micro.aluBus === 0) drivers.push("ALU");
+  if (micro.ce === 0 && micro.we === 0) drivers.push("RAM6116");
+  const conflict = drivers.length > 1;
+  const writes = micro.ce === 0 && micro.we === 1;
+  const cycle = {
+    index: 1, micro, busFrom: conflict ? "冲突" : (drivers[0] ?? "高阻"), bus,
+    dr1Before: dr1, dr1After: micro.lddr1 === 1 && !conflict ? bus : dr1,
+    dr2Before: dr2, dr2After: micro.lddr2 === 1 && !conflict ? bus : dr2,
+    arBefore: ar, arAfter: micro.ldar === 1 && !conflict ? bus : ar,
+    ramWrite: writes, ramAfter: writes ? bus : dr2,
+  };
+  const columns = datapathCycleColumns(cycle);
+  return {
+    sample,
+    cycle,
+    columns,
+    snapshot: registrySnapshot(cycle),
+    verdict: conflict
+      ? "冲突被标出：同拍多源驱动总线，两个寄存器都不锁存"
+      : sample.id === "missing-enable"
+        ? `目的保持：DR1 ${cycle.dr1Before}→${cycle.dr1After}（锁存未使能）`
+        : "写门未开：~CE=0 但 WE=0 属于读，存储器未写入",
+  };
+}
 
 /** 由逐拍记录推导每拍的列：控制开关 → 总线来源 → 锁存结果。 */
 export function datapathCycleColumns(cycle) {

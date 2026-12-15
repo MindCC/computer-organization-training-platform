@@ -1,21 +1,18 @@
-import { ALU_FUNCTION_ROWS, ls181Pair } from "../chips.js";
+import { ALU_FUNCTION_ROWS, bitString, hex8, ls181Pair } from "../chips.js";
 import { ALU_REPORT_KEYS } from "./courseWorksheet.js";
 
 /**
- * A14 · 实验一（运算器组成）实测绑定与提交前缺填检查。
+ * A14 · 实验一实测绑定、逐探针读数与提交前缺填检查。
  *
- * 同一组读数由三个探针共同绑定到同一次实测：
- *   - 低四位：F3～F0
- *   - 高四位：F7～F4
- *   - 进位：Cn+4（低有效进位输出）
- * 核对 33 个填写项：16 行 × 2 列（算术/逻辑）+ 减法 1 格。
- * 注意：缺填检查不返回运算结果，不在独立题阶段泄漏答案。
+ * 三个探针分别从同一次实测取数：
+ *   低四位 F3～F0、高四位 F7～F4、进位 Cn+4（低有效）。
+ * 同时给出 C（无符号进位/借位）与 V（有符号溢出）两个标志，供学生分栏核对。
  */
 
 export const ALU_PROBES = Object.freeze([
-  { id: "low", label: "低四位探针", pins: ["LED0", "LED1", "LED2", "LED3"] },
-  { id: "high", label: "高四位探针", pins: ["LED4", "LED5", "LED6", "LED7"] },
-  { id: "carry", label: "进位探针", pins: ["LEDC"] },
+  { id: "low", label: "低四位探针", pins: ["LED0", "LED1", "LED2", "LED3"], hint: "F3～F0：从 F3 到 F0 的顺序读灯。" },
+  { id: "high", label: "高四位探针", pins: ["LED4", "LED5", "LED6", "LED7"], hint: "F7～F4：从 F7 到 F4 的顺序读灯。" },
+  { id: "carry", label: "进位探针", pins: ["LEDC"], hint: "Cn+4：低有效进位输出，灯灭=有进位。" },
 ]);
 
 /** 把一次实测读数拆成三个探针值；缺位时返回 null。 */
@@ -23,15 +20,52 @@ export function aluProbeReading(result) {
   const value = result?.byteValue?.("LED", 8);
   if (value == null || !Number.isFinite(value)) return null;
   const carry = result?.pinValue?.("LEDC", 0);
+  const carryBit = carry === 0 ? 1 : carry === 1 ? 0 : null;
   return {
     low: (value & 0x0f).toString(2).padStart(4, "0"),
     high: ((value >> 4) & 0x0f).toString(2).padStart(4, "0"),
-    carry: carry === 0 ? "1" : carry === 1 ? "0" : null,
+    carry: carryBit == null ? null : String(carryBit),
     full: value.toString(2).padStart(8, "0"),
+    hex: `0x${value.toString(16).toUpperCase().padStart(2, "0")}`,
   };
 }
 
-/** 33 个填写项的清单：与 ALU_REPORT_KEYS 一一对应，标签来自同一行定义。 */
+/** 逐探针读数：每个探针独立给值，便于学生分三次核对，而不是只看整字节。 */
+export function aluProbeReadings(result) {
+  const reading = aluProbeReading(result);
+  if (!reading) return ALU_PROBES.map(probe => ({ ...probe, value: null, text: "尚未取到实测" }));
+  return ALU_PROBES.map(probe => {
+    if (probe.id === "low") return { ...probe, value: reading.low, text: `F3～F0 = ${reading.low}` };
+    if (probe.id === "high") return { ...probe, value: reading.high, text: `F7～F4 = ${reading.high}` };
+    return { ...probe, value: reading.carry, text: reading.carry == null ? "Cn+4 未取到" : `Cn+4 = ${reading.carry}（${reading.carry === "1" ? "有进位" : "无进位"}）` };
+  });
+}
+
+/** C 与 V 分栏：C 看无符号进位/借位，V 看有符号溢出，两者不能互相替代。 */
+export function aluFlags({ dr1, dr2, m = 0, index = 0, carryIn = true, carryOut = null } = {}) {
+  if (![dr1, dr2].every(value => Number.isInteger(value))) return null;
+  const result = ls181Pair({ a: dr1, b: dr2, m, index, carryIn });
+  const signA = (dr1 & 0x80) !== 0;
+  const signB = (dr2 & 0x80) !== 0;
+  const signR = (result.f & 0x80) !== 0;
+  const subtracting = m === 0 && index === 6;
+  const unsignedCarry = carryOut == null ? (dr1 + dr2 > 0xff) : carryOut;
+  // 有符号溢出：同号相加得异号；减法为被减数与结果的符号不同且减数与被减数异号
+  const overflow = subtracting
+    ? (signA !== signB) && (signR !== signA)
+    : (signA === signB) && (signR !== signA);
+  return {
+    c: unsignedCarry,
+    v: overflow,
+    cText: `C=${unsignedCarry ? 1 : 0}（${subtracting ? "无符号借位" : "无符号进位"}）`,
+    vText: `V=${overflow ? 1 : 0}（${overflow ? "有符号溢出" : "无符号溢出" }）`,
+    f: result.f,
+    fText: bitString(result.f),
+    hex: hex8(result.f),
+  };
+}
+
+/** 33 个填写项的清单：与 ALU_REPORT_KEYS 一一对应。 */
 export function aluReportFields() {
   return [
     ...ALU_FUNCTION_ROWS.flatMap((row, index) => [
@@ -47,7 +81,6 @@ export function missingAluFields(entries = {}) {
   return aluReportFields().filter(field => !/^[01]{8}$/.test(entries[field.key] ?? ""));
 }
 
-/** 缺填清单必须与 ALU_REPORT_KEYS 同长同序（防止两处各写一份 33 项清单漂移）。 */
 export function aluFieldKeys() {
   return aluReportFields().map(field => field.key);
 }
@@ -61,7 +94,7 @@ export function aluFieldsMatchProbes(entries = {}, expected = null) {
   return { ok: mismatched.length === 0, missing: [], mismatched };
 }
 
-/** 以同一台 181 级联复算一组读数，供探针/表格核对。 */
+/** 以同一台 181 级联复算一组读数。 */
 export function aluProbeExpectation(reading, machine = "logic") {
   if (!reading) return null;
   return ls181Pair({
