@@ -144,9 +144,9 @@ export function createXiaoxinHooks({ db, env = process.env, now = () => Date.now
     ).run(runId, revision, kind, signal, draftDigest, skill, skillVersion, new Date(now()).toISOString());
   }
 
-  /** 诊断创建：在外部调用前已冻结配置，此处与 run 同事务落库。 */
-  function onDiagnose({ runId, classId, challengeId, report, revision = 1, skill = 'clarify', skillVersion = 1, evidence = null }) {
-    const policy = policyFor({ classId, challengeId });
+  /** 诊断创建：配置快照在外部调用前已冻结，此处与 run 同事务落库。 */
+  function onDiagnose({ runId, classId, challengeId, report, revision = 1, skill = 'clarify', skillVersion = 1, evidence = null, policy: preset = null }) {
+    const policy = preset ?? policyFor({ classId, challengeId });
     writeRunPolicy({ runId, policy });
     writeRunStep({
       runId, revision, kind: 'diagnosed', signal: signalOf(report),
@@ -164,9 +164,9 @@ export function createXiaoxinHooks({ db, env = process.env, now = () => Date.now
   }
 
   function runPolicy(runId) {
-    if (!hasRunPolicy()) return baslinePolicy();
+    if (!hasRunPolicy()) return { ...baslinePolicy(), snapshotMissing: true };
     const row = db.prepare('SELECT policy_id,policy_version,config_digest,effective_json FROM xx_run_policy WHERE run_id=?').get(runId);
-    if (!row) return baslinePolicy();
+    if (!row) return { ...baslinePolicy(), snapshotMissing: true };
     let settings = { ...BASELINE_SETTINGS };
     try {
       settings = normalizeSettings(JSON.parse(row.effective_json));
@@ -179,6 +179,7 @@ export function createXiaoxinHooks({ db, env = process.env, now = () => Date.now
       settings,
       digest: row.config_digest,
       source: row.policy_id ? 'teacher' : 'baseline',
+      snapshotMissing: false,
     };
   }
 

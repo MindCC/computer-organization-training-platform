@@ -12,7 +12,8 @@ export const DEFAULT_NUDGE_TEXT = '连续几次都卡在进位，要对照一组
 
 /** 规则文案：只用「观察到的模式」描述，不评价学生。 */
 export const RULE_TEXT = Object.freeze({
-  wiring: '连续几次都卡在接线，要一起看看是哪条线没接上吗？',
+  wiring: '连续几次都卡在结构接线，要一起看看是哪条线没接上吗？',
+  structure: '连续几次都卡在结构接线，要一起看看是哪条线没接上吗？',
   sum: '连续几次和位结果不同，要对照一组输入吗？',
   carry: '连续几次都卡在进位，要对照一组输入吗？',
 });
@@ -95,7 +96,7 @@ export function XiaoxinNudge({
   >
     <span className="xxp-nudge-line">
       <XiaoxinAvatar state="attention" size={24} alt="" />
-      <span id={`${id}-text`}>{nudge.text || nudgeText(nudge.rule)}</span>
+      <span id={`${id}-text`}>{nudge.text || nudgeText(nudge.signal ?? nudge.rule)}</span>
     </span>
     <span className="xxp-nudge-actions">
       <button type="button" className="xxp-primary" onClick={() => decide('accepted')} disabled={Boolean(pending) || disabled}>

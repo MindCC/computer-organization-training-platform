@@ -86,7 +86,7 @@ function valuesMatch(actual, expected) {
   return actual === expected;
 }
 
-export function CircuitFlowCanvas({ model, onResult, onDraft, submitBlocked = false, submitBlockedReason = "" }) {
+export function CircuitFlowCanvas({ model, onResult, onDraft, submitBlocked = false, submitBlockedReason = "", focusCommand = null }) {
   const [lastAction,setLastAction]=useState(null);
   const actionSequence=useRef(0);
   const recordAction=(kind,result={},edge={})=>setLastAction({kind,ok:result.ok!==false,code:result.ok===false?result.type:'ok',...edge,sequence:++actionSequence.current});
@@ -120,9 +120,34 @@ export function CircuitFlowCanvas({ model, onResult, onDraft, submitBlocked = fa
   const [expanded,setExpanded]=useState(false);
   const [showLivePanel,setShowLivePanel]=useState(false);
   const [showValues,setShowValues]=useState(true),[showLabels,setShowLabels]=useState(true);
+  const [focusedNodeId,setFocusedNodeId]=useState(null);
   const flowApi=useRef(null);
   const canvasRef=useCircuitViewport(options=>flowApi.current?.fitView(options));
   const workbenchRef=useRef(null);
+  // 小芯主动提示定位：只切选中用例/高亮元件并滚动到画布，不改动连线。
+  useEffect(()=>{
+    if(!focusCommand||!focusCommand.token)return undefined;
+    const reduced=typeof window!=='undefined'&&Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    if(focusCommand.targetType==='case'){
+      const index=Number(focusCommand.targetId);
+      if(Number.isInteger(index)&&index>=0){setSelectedCaseIndex(index);}
+      setManualMode(false);
+      setShowLivePanel(true);
+      canvasRef.current?.scrollIntoView?.({block:'nearest',behavior:reduced?'auto':'smooth'});
+      return undefined;
+    }
+    const nodeId=String(focusCommand.targetId??'').split(':')[0];
+    const node=nodes.find(item=>item.id===nodeId);
+    if(!node)return undefined;
+    setShowLivePanel(true);
+    setFocusedNodeId(nodeId);
+    const position=node.position??{x:0,y:0};
+    flowApi.current?.setCenter?.(position.x+80,position.y+60,{zoom:Math.max(flowApi.current.getZoom?.()??1,1),duration:reduced?0:200});
+    canvasRef.current?.scrollIntoView?.({block:'nearest',behavior:reduced?'auto':'smooth'});
+    let timer;
+    if(!reduced)timer=setTimeout(()=>setFocusedNodeId(null),2000);
+    return ()=>clearTimeout(timer);
+  },[focusCommand?.token]);
   useEffect(()=>{
     if(!expanded)return;
     const previous=document.body.style.overflow;document.body.style.overflow='hidden';
@@ -228,6 +253,7 @@ export function CircuitFlowCanvas({ model, onResult, onDraft, submitBlocked = fa
   // 给每个节点挂当前端口值：画布上每个门/输入都实时显示信号（点输入节点可切 0/1）
   const displayNodes = useMemo(() => nodes.map((node) => ({
     ...node,
+    className: [node.className, focusedNodeId === node.id ? 'is-focus-target' : ''].filter(Boolean).join(' ') || undefined,
     data: {
       ...node.data,
       onToggle:node.data.componentType==='input'?()=>toggleInput(node.id):undefined,
@@ -236,7 +262,7 @@ export function CircuitFlowCanvas({ model, onResult, onDraft, submitBlocked = fa
         (node.data.ports ?? []).map((port) => [port.id, liveSimulation.values?.[`${node.id}.${port.id}`]]),
       ),
     },
-  })), [nodes, liveSimulation.values,toggleInput,setInputValue]);
+  })), [nodes, liveSimulation.values,toggleInput,setInputValue,focusedNodeId]);
 
   const onNodeClick = useCallback((_event, node) => {
     if (node.data?.componentType !== "input"||node.data.inputControl) return;

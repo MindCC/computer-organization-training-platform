@@ -88,9 +88,11 @@ function CitationItem({ citation, index, disabled }) {
       {state.data && <>
         <p className="xxp-citation-excerpt">{state.data.excerpt || '（原文为空）'}</p>
         <p className="xxp-citation-meta">
-          <span>{state.data.kind === 'mine' || state.data.kind === 'note' ? '个人资料' : '出处'}：{state.data.locator || '无页码信息'}</span>
+          <span>{state.data.kind === 'mine' || state.data.kind === 'note' ? '个人资料' : '出处'}：{state.data.locator || `第 ${index + 1} 段`}</span>
           <span>版本 {state.data.version ?? citation.version ?? '—'}</span>
         </p>
+        {!state.data.locator && <p className="xxp-hint" role="status">资料未标注页码，已按第 {index + 1} 段定位。</p>}
+        {citation.verifiedQuote === false && <p className="xxp-hint" role="status">模型给出的引句未能在原文中逐字定位，本依据不作为逐字引文展示。</p>}
       </>}
     </div>
   </li>;
@@ -114,7 +116,9 @@ export function CitationList({ citations = [], grounding = 'none', disabled = fa
       <span className={citable ? 'xxp-ok' : 'xxp-warn'}>{groundingLabel(grounding)}</span>
     </div>
     {!citable && <p className="xxp-hint" role="status">
-      本次未使用可核对的资料，下面只列出可回读的标识，不提供页码与引文。
+      {list.some(citation => citation.verifiedQuote === false)
+        ? '引句未能在资料原文中定位，本次不展示引文出处，只列出可回读的标识。'
+        : '本次未使用可核对的资料，下面只列出可回读的标识，不提供页码与引文。'}
     </p>}
     <ol>
       {list.map((citation, index) => <CitationItem key={citation.ref ?? index} citation={citation} index={index} disabled={disabled || !citable} />)}

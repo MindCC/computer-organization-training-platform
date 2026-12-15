@@ -14,6 +14,7 @@ import { coachExperiments } from '../learningCoach.js';
 import { readXiaoxinConfig, studentCapabilities } from './capabilities.js';
 import { createPreferenceStore } from './preferences.js';
 import { createNudgeService } from './nudges.js';
+import { createXiaoxinHooks } from './hooks.js';
 import {
   isKnownLab, readSource, searchSources, withdrawPublication,
 } from './retrieval.js';
@@ -37,6 +38,7 @@ export function createXiaoxinRouter({ db, requireRole, options = {} }) {
       get preferences() { return config().preferences; },
     },
     preferenceFor: ({ ownerId, challengeId }) => preferences.effective({ ownerId, challengeId }).nudge,
+    policyForRun: (runId) => createXiaoxinHooks({ db, env: env(), now }).runPolicy(runId),
   });
 
   const action = (fn) => async (req, res, next) => {

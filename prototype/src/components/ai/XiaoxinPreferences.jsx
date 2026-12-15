@@ -64,13 +64,16 @@ function StatusBadge({ item }) {
 }
 
 /**
- * @param {{ scope?: string, challengeLabel?: string, onCapabilityMissing?: Function }} props
+ * @param {{ scope?: string, challengeId?: string, challengeLabel?: string, onCapabilityMissing?: Function }} props
+ * scope 是偏好作用范围（course 或实验 ID）；challengeId 单独传给学习证据接口。
  */
-export function XiaoxinPreferences({ scope = COURSE_SCOPE, challengeLabel = '', onCapabilityMissing }) {
+export function XiaoxinPreferences({ scope = COURSE_SCOPE, challengeId = '', challengeLabel = '', onCapabilityMissing }) {
   const id = useId();
   const alive = useRef(true);
+  const [viewScope, setViewScope] = useState(scope);
   const [items, setItems] = useState([]);
   const [evidence, setEvidence] = useState([]);
+  const [evidenceState, setEvidenceState] = useState({ status: 'idle', error: '' });
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -82,10 +85,13 @@ export function XiaoxinPreferences({ scope = COURSE_SCOPE, challengeLabel = '', 
     return () => { alive.current = false; };
   }, []);
 
+  useEffect(() => { setViewScope(scope); }, [scope]);
+
   const load = useCallback(async () => {
     setBusy('load'); setError('');
     try {
-      const data = await apiRequest(`${PREFERENCES_PATH}?scope=${encodeURIComponent(scope)}`, { timeoutMs: 15000 });
+      // 取全部作用域，便于在实验范围查看时回落到课程默认并给出版本冲突判断。
+      const data = await apiRequest(PREFERENCES_PATH, { timeoutMs: 15000 });
       if (!alive.current) return;
       setItems(Array.isArray(data?.items) ? data.items : []);
       setLoaded(true);
@@ -96,32 +102,43 @@ export function XiaoxinPreferences({ scope = COURSE_SCOPE, challengeLabel = '', 
     } finally {
       if (alive.current) setBusy('');
     }
-  }, [scope, onCapabilityMissing]);
+  }, [onCapabilityMissing]);
 
   useEffect(() => { load(); }, [load]);
 
-  useEffect(() => {
-    let cancelled = false;
-    apiRequest(`${EVIDENCE_PATH}?challengeId=${encodeURIComponent(scope === COURSE_SCOPE ? '' : scope)}`, { timeoutMs: 15000 })
-      .then(data => { if (!cancelled) setEvidence(Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : []); })
-      .catch(() => { if (!cancelled) setEvidence([]); });
-    return () => { cancelled = true; };
-  }, [scope]);
+  const loadEvidence = useCallback(async () => {
+    if (!challengeId) { setEvidence([]); setEvidenceState({ status: 'idle', error: '' }); return; }
+    setEvidenceState({ status: 'loading', error: '' });
+    try {
+      const data = await apiRequest(`${EVIDENCE_PATH}?challengeId=${encodeURIComponent(challengeId)}`, { timeoutMs: 15000 });
+      if (!alive.current) return;
+      const list = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+      setEvidence(list);
+      setEvidenceState({ status: 'ready', error: '' });
+    } catch (err) {
+      if (!alive.current) return;
+      setEvidence([]);
+      setEvidenceState({ status: 'error', error: err?.status === 404 ? '当前服务未开启学习证据。' : `读取学习证据失败：${err?.message ?? '请稍后再试'}` });
+    }
+  }, [challengeId]);
+
+  useEffect(() => { loadEvidence(); }, [loadEvidence]);
 
   async function save(key, value) {
     if (!value) return;
-    const expectedVersion = versionOf(items, key, scope);
+    const expectedVersion = versionOf(items, key, viewScope);
     setBusy(key); setError(''); setNotice('');
     try {
       const updated = await apiRequest(`${PREFERENCES_PATH}/${encodeURIComponent(key)}`, {
         method: 'PUT',
         timeoutMs: 15000,
-        body: JSON.stringify({ scope, value, expectedVersion, confirmed: true, source: 'settings' }),
+        body: JSON.stringify({ scope: viewScope, value, expectedVersion, confirmed: true, source: 'settings' }),
       });
       if (!alive.current) return;
+      const saved = updated?.item ?? updated;
       setItems(list => {
-        const rest = list.filter(item => !(item.key === key && item.scope === scope));
-        return updated && typeof updated === 'object' && updated.key ? [...rest, updated] : rest;
+        const rest = list.filter(item => !(item.key === key && item.scope === viewScope));
+        return saved && typeof saved === 'object' && saved.key ? [...rest, saved] : rest;
       });
       setNotice(`已保存「${PREFERENCE_KEYS[key]?.label ?? key}」。`);
       await load();
@@ -134,24 +151,26 @@ export function XiaoxinPreferences({ scope = COURSE_SCOPE, challengeLabel = '', 
   }
 
   async function revoke(key) {
-    const expectedVersion = versionOf(items, key, scope);
+    const expectedVersion = versionOf(items, key, viewScope);
     setBusy(key); setError(''); setNotice('');
     try {
       const updated = await apiRequest(`${PREFERENCES_PATH}/${encodeURIComponent(key)}/revoke`, {
         method: 'POST',
         timeoutMs: 15000,
-        body: JSON.stringify({ scope, expectedVersion }),
+        body: JSON.stringify({ scope: viewScope, expectedVersion }),
       });
       if (!alive.current) return;
+      const revokedItem = updated?.item ?? updated;
       const next = Array.isArray(updated?.items) ? updated.items
-        : updated && typeof updated === 'object' && updated.key
-          ? items.filter(item => !(item.key === key && item.scope === scope)).concat([updated])
+        : revokedItem && typeof revokedItem === 'object' && revokedItem.key
+          ? items.filter(item => !(item.key === key && item.scope === viewScope)).concat([revokedItem])
           : items;
       setItems(next);
-      const revoked = next.find(item => item?.key === key && item.scope === scope);
+      const revoked = next.find(item => item?.key === key && item.scope === viewScope);
       setNotice(revoked?.revokedAt || !revoked?.value
-        ? fallbackNotice(key, next, scope)
+        ? fallbackNotice(key, next, viewScope)
         : `已撤销「${PREFERENCE_KEYS[key]?.label ?? key}」。`);
+      await load();
     } catch (err) {
       if (!alive.current) return;
       setError(err?.status === 409 ? '撤销失败：版本已变化，请刷新后再试。' : `撤销失败：${err.message ?? '请稍后再试'}`);
@@ -160,7 +179,8 @@ export function XiaoxinPreferences({ scope = COURSE_SCOPE, challengeLabel = '', 
     }
   }
 
-  const scopeLabel = scope === COURSE_SCOPE ? '本课程' : (challengeLabel || `实验 ${scope}`);
+  const scopeLabel = viewScope === COURSE_SCOPE ? '本课程' : (challengeLabel || `实验 ${viewScope}`);
+  const experimentScope = challengeId || (scope !== COURSE_SCOPE ? scope : '');
 
   return <section className="xx-shell xxp-prefs" aria-labelledby={`${id}-title`} data-testid="xiaoxin-preferences">
     <div className="xxp-prefs-head">
@@ -176,20 +196,29 @@ export function XiaoxinPreferences({ scope = COURSE_SCOPE, challengeLabel = '', 
     <div className="xxp-prefs-scope">
       <span>作用范围</span>
       <strong>{scopeLabel}</strong>
-      <StatusBadge item={items.find(item => item?.key === PREFERENCE_KEY_LIST[0] && item.scope === scope)} />
+      <StatusBadge item={items.find(item => item?.key === PREFERENCE_KEY_LIST[0] && item.scope === viewScope)} />
     </div>
+    {experimentScope ? <div className="xxp-scope-switch" role="group" aria-label="偏好作用范围">
+      <button type="button" className={viewScope === COURSE_SCOPE ? 'is-current' : undefined} aria-pressed={viewScope === COURSE_SCOPE} onClick={() => setViewScope(COURSE_SCOPE)}>本课程</button>
+      <button type="button" className={viewScope === experimentScope ? 'is-current' : undefined} aria-pressed={viewScope === experimentScope} onClick={() => setViewScope(experimentScope)}>本实验</button>
+      <span className="xxp-hint">实验设置优先于课程设置；撤销实验设置后回到课程设置。</span>
+    </div> : null}
 
     <ul className="xxp-pref-list">
       {PREFERENCE_KEY_LIST.map(key => {
         const meta = PREFERENCE_KEYS[key];
-        const item = items.find(row => row?.key === key && row.scope === scope);
+        const item = items.find(row => row?.key === key && row.scope === viewScope);
         const current = item?.value ?? '';
+        const courseFallback = viewScope !== COURSE_SCOPE && !current
+          ? items.find(row => row?.key === key && row.scope === COURSE_SCOPE && row.value != null && !row.revokedAt)
+          : null;
         const groupId = `${id}-${key}`;
         return <li key={key}>
           <div className="xxp-pref-row">
             <span id={groupId} className="xxp-pref-label">{meta.label}</span>
             <span className="xxp-pref-value">{meta.options.find(option => option.value === current)?.label ?? '未设置'}</span>
           </div>
+          {courseFallback ? <p className="xxp-hint">当前沿用课程默认：{meta.options.find(option => option.value === courseFallback.value)?.label ?? courseFallback.value}</p> : null}
           <div className="xxp-pref-options" role="group" aria-labelledby={groupId}>
             {meta.options.map(option => <button
               key={option.value}
@@ -211,14 +240,22 @@ export function XiaoxinPreferences({ scope = COURSE_SCOPE, challengeLabel = '', 
     </ul>
 
     <details className="xxp-evidence">
-      <summary>我的学习证据 · 最近 {evidence.length} 条</summary>
+      <summary>我的学习证据{challengeId ? ` · 最近 ${evidence.length} 条` : ''}</summary>
       <p className="xxp-hint">只显示观察事实，不包含能力评价、情绪或教师评语。</p>
-      {evidence.length === 0 ? <p>暂无该实验记录。</p> : <ul>{evidence.slice(0, 3).map((item, index) => <li key={index}>
-        <strong>{item?.status ?? '未知状态'}</strong>
-        <span>{item?.at ?? '时间未知'}</span>
-        <span>提示 {item?.hintLevel ?? 0} 层</span>
-        {item?.coverage ? <span>{item.coverage}</span> : null}
-      </li>)}</ul>}
+      {!challengeId
+        ? <p>进入具体实验查看该实验的学习证据。</p>
+        : evidenceState.status === 'loading'
+          ? <p role="status">正在读取学习证据…</p>
+          : evidenceState.status === 'error'
+            ? <p className="xxp-error" role="alert">{evidenceState.error}<button type="button" className="xxp-link" onClick={loadEvidence}>重试</button></p>
+            : evidence.length === 0
+              ? <p>当前暂无记录。</p>
+              : <ul>{evidence.slice(0, 3).map((item, index) => <li key={index}>
+                  <strong>{item?.status ?? '未知状态'}</strong>
+                  <span>{item?.at ?? '时间未知'}</span>
+                  <span>提示 {item?.hintLevel ?? 0} 层</span>
+                  {item?.coverage ? <span>{item.coverage}</span> : null}
+                </li>)}</ul>}
     </details>
   </section>;
 }

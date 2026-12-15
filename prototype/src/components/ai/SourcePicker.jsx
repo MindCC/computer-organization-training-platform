@@ -60,13 +60,15 @@ export function SourcePicker({
   chapterId,
   challengeId = null,
   classId = null,
+  accountKey = '',
   onSelectionChange,
   disabled = false,
   initialQuery = '',
 }) {
   const id = useId();
   const [query, setQuery] = useState(initialQuery);
-  const [scopes, setScopes] = useState(['course', 'class']);
+  const canUseClass = Boolean(chapterId && challengeId && classId);
+  const [scopes, setScopes] = useState(() => ['course', ...(canUseClass ? ['class'] : [])]);
   const [hits, setHits] = useState([]);
   const [selected, setSelected] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -80,16 +82,21 @@ export function SourcePicker({
     return () => { alive.current = false; sequence.current += 1; };
   }, []);
 
-  // 切换章节 / 班级 / 实验后清空：上一现场的命中绝不能带过来
+  // 切换账号 / 章节 / 班级 / 实验后清空：上一现场的命中与临时选择绝不能带过来
   useEffect(() => {
     sequence.current += 1;
     setHits([]); setSelected([]); setSearched(false); setError(''); setBusy(false);
-  }, [chapterId, challengeId, classId]);
+  }, [chapterId, challengeId, classId, accountKey]);
+  useEffect(() => {
+    // 没有可用的班级上下文时自动取消班级范围，回到公开课程搜索。
+    if (canUseClass) setScopes(list => (list.includes('class') ? list : [...list, 'class']));
+    else setScopes(list => list.filter(scope => scope !== 'class'));
+  }, [canUseClass]);
   useEffect(() => {
     setSelected([]);
   }, [hits]);
 
-  const effectiveScopes = scopes.filter(scope => scope !== 'class' || (chapterId && challengeId));
+  const effectiveScopes = scopes.filter(scope => scope !== 'class' || canUseClass);
 
   function toggleScope(scope) {
     setScopes(list => (list.includes(scope) ? list.filter(item => item !== scope) : [...list, scope]));
@@ -138,7 +145,7 @@ export function SourcePicker({
   }
 
   useEffect(() => {
-    onSelectionChange?.(selected.map(({ ref, version, digest }) => ({ ref, version, digest })));
+    onSelectionChange?.(selected.map(({ ref, version, digest, title, kind, locator }) => ({ ref, version, digest, title, kind, locator })));
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const limitReached = selected.length >= MAX_SELECTED_REFS;
@@ -148,7 +155,7 @@ export function SourcePicker({
       <XiaoxinAvatar state={busy ? 'searching' : hits.length ? 'idle' : 'thinking'} size={28} alt="" />
       <h3 id={`${id}-title`}>本次资料</h3>
     </div>
-    <p className="xxp-hint">默认只用公开课程内容。勾选后可以看到发送预览，再决定是否作为依据。</p>
+    <p className="xxp-hint">默认只用公开课程内容{canUseClass ? '与本班已发布资料' : ''}。勾选后可以看到发送预览，再决定是否作为依据。</p>
 
     <form className="xxp-search" onSubmit={search}>
       <label htmlFor={`${id}-query`}>检索这条解释需要的资料</label>
@@ -169,7 +176,7 @@ export function SourcePicker({
       <fieldset className="xxp-scopes" disabled={disabled || busy}>
         <legend>检索范围</legend>
         {SCOPES.map(scope => {
-          const unavailable = scope.id === 'class' && !effectiveScopes.includes('class');
+          const unavailable = scope.id === 'class' && !canUseClass;
           return <label key={scope.id} className={unavailable ? 'is-unavailable' : undefined}>
             <input
               type="checkbox"
@@ -181,6 +188,7 @@ export function SourcePicker({
           </label>;
         })}
       </fieldset>
+      {!canUseClass && <p className="xxp-hint">未加入班级或未选择班级时，直接使用公开课程搜索。</p>}
     </form>
 
     {error && <p className="xxp-error" role="alert">{error}</p>}

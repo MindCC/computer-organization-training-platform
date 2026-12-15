@@ -244,3 +244,17 @@
   .lab-studio .circuit-stage-footer { order:2; }
   .lab-studio .circuit-stage-footer .circuit-view-options { gap:8px; }
 }
+
+/* 小芯定位聚焦：仅视觉高亮，不改动节点数据与连线 */
+.lab-studio .react-flow__node.is-focus-target .circuit-node,
+.lab-studio .react-flow__node.is-focus-target > div {
+  outline:3px solid #e08a1e;
+  outline-offset:3px;
+  border-radius:12px;
+  box-shadow:0 0 0 6px #e08a1e33;
+  transition:box-shadow .2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-studio .react-flow__node.is-focus-target .circuit-node,
+  .lab-studio .react-flow__node.is-focus-target > div { transition:none; }
+}

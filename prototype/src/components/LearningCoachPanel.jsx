@@ -11,15 +11,26 @@ export function CoachReferences({ references }) {
   return <div className="coach-references">{references.map(ref => <details key={ref.id}><summary>{ref.title}<small>{ref.review === 'teacher' ? '教师已审核发布' : '平台自编 · 待教师审核'}{ref.unavailable ? ' · 原资料已不可用' : ''}</small></summary>{ref.unavailable ? <p>这份课程依据已被撤回或删除，不能再展开原文。</p> : <p>{ref.content}</p>}<small>出处：{ref.origin ?? '—'} · 版本 {ref.version ?? 1}{ref.reviewedAt ? ` · 发布 ${ref.reviewedAt}` : ''}</small></details>)}</div>;
 }
 
-export function LearningCoachPanel({ draft, challenge }) {
+function LearningCoachWithHook({ draft, challenge, challengeId }) {
+  const coach = useLearningCoach({ challengeId, draft });
+  return <LearningCoachContent draft={draft} challenge={challenge} challengeId={challengeId} coach={coach} />;
+}
+
+export function LearningCoachPanel({ draft, challenge, coach = null }) {
   const challengeId = challenge?.id ?? draft?.challengeId ?? 'full-adder';
+  // 传入共享 coach 时复用实验侧栏的同一实例（班级/任务/诊断状态与小芯面板一致）。
+  if (!coach) return <LearningCoachWithHook draft={draft} challenge={challenge} challengeId={challengeId} />;
+  return <LearningCoachContent draft={draft} challenge={challenge} challengeId={challengeId} coach={coach} />;
+}
+
+export function LearningCoachContent({ draft, challenge, challengeId, coach }) {
   // 状态、请求与序号防迟到都在 useLearningCoach 里；面板只做渲染。
   const {
     run, classes, classId, tasks, taskId, aiEnabled, consent, loading, busy, error, answers,
     evidence, changed, testing,
     setConsent, setAnswers, setClassId, setTaskId,
     reload, diagnose, runAction, currentDraft,
-  } = useLearningCoach({ challengeId, draft });
+  } = coach;
   return <section className="learning-coach" aria-label="小芯实验诊断与补练" data-testid="learning-coach">
     <header className="coach-heading"><div><span className="eyebrow">小芯 · 实验诊断与补练</span><h2>找出错因，再验证一次</h2><p>{challenge?.title??'全加器'} · 依据本实验的实际连线检测，复测记录独立保存。</p></div><button type="button" className="ghost-button" disabled={loading || busy} onClick={reload}>刷新已保存诊断</button></header>
     {loading ? <p role="status">正在读取诊断记录…</p> : <>
@@ -28,6 +39,7 @@ export function LearningCoachPanel({ draft, challenge }) {
         {tasks.some(t => !t.completedRunId) && <label>教师补练<select aria-label="选择教师补练" value={taskId} disabled={busy} onChange={e => setTaskId(e.target.value)}><option value="">自主练习</option>{tasks.filter(t => !t.completedRunId).map(t => <option key={t.id} value={t.id}>{t.title} · {t.className}</option>)}</select></label>}
         <button type="button" className="primary-button" disabled={busy || !evidence || testing} onClick={() => diagnose()}>{busy ? '处理中…' : run ? '开始新的诊断' : '帮我诊断当前电路'}</button>
       </div>
+      <p className="coach-note">小芯诊断始终依据当前电路的检测事实；资料引用只用于讲解，不改变诊断依据与评分。</p>
       <label className="coach-consent"><input type="checkbox" checked={consent} disabled={busy || !aiEnabled} onChange={e => setConsent(e.target.checked)}/>使用 DeepSeek 工具助教：发送本次检测统计、一个失败输入及课程依据，不含身份与历史记录。</label>
       {!aiEnabled && <p className="coach-note">AI 尚未配置，当前使用本地检测与课程提示。</p>}
       {consent && evidence && <details className="coach-payload"><summary>查看本次允许发送的检测内容</summary><p>服务器重新检测后，仅发送通过组数、结构问题数量、错误输出方向、第一组失败输入及实际/预期输出。原始节点标签、坐标、全部连线和其他学习记录均不发送。</p></details>}

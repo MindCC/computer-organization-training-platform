@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { teacherOwnsClass } from './db.js';
 import { createLearningCoachRepository } from './learningCoachRepository.js';
-import { COACH_SOURCES, coachExperiment,coachExperiments,inspectExperiment,makeExperimentRetest,gradeExperimentRetest,planCoachIntervention,buildCoachHints,coachError } from './learningCoach.js';
+import { COACH_SOURCES, coachExperiment,coachExperiments,inspectExperiment,makeExperimentRetest,gradeExperimentRetest,planCoachIntervention,buildCoachHints,applyPlanTeaching,coachError } from './learningCoach.js';
 import { selectSkill } from './xiaoxin/skills.js';
 import { createXiaoxinHooks } from './xiaoxin/hooks.js';
+import { createPreferenceStore } from './xiaoxin/preferences.js';
 import { syncPublications } from './xiaoxin/retrieval.js';
 
 /** 复测题型：由实际生成器标识决定，未知一律记为 unknown，不猜测。 */
@@ -22,6 +23,16 @@ function repeatedOf(retest) {
 export function createLearningCoachRouter({ db, requireRole, options = {} }) {
   const router = Router(), repo = createLearningCoachRepository(db), pending = new Set(), recent = new Map();
   const xiaoxin = createXiaoxinHooks({ db, env: options.env ?? process.env, ...(options.now ? { now: options.now } : {}) });
+  const preferenceStore = createPreferenceStore({ db, now: options.now ?? (() => Date.now()) });
+  const teachingPreference = (ownerId, challengeId) => {
+    if (!xiaoxin.config.preferences) return { style: null, hint: null };
+    try {
+      const effective = preferenceStore.effective({ ownerId, challengeId });
+      return { style: effective.style ?? null, hint: effective.hint ?? null };
+    } catch {
+      return { style: null, hint: null };
+    }
+  };
   const experimentId=req=>coachExperiment(req.query.challengeId??'full-adder').id;
   function recordFor(req) {
     const id = Number(req.params.runId);
@@ -35,7 +46,10 @@ export function createLearningCoachRouter({ db, requireRole, options = {} }) {
   for (const role of ['student', 'teacher']) {
     const base = `/${role}/learning-coach`;
     router.use(base, requireRole(role));
-    router.get(base, action((req, res) => res.json({ latest: repo.latest(req.user.id,req.query.challengeId?experimentId(req):null),experiments:coachExperiments(), tasks: role === 'student' ? repo.tasks(req.user.id) : [], classes: role === 'student' ? repo.classes(req.user.id) : [], aiEnabled: Boolean((options.env ?? process.env).DEEPSEEK_API_KEY) })));
+    router.get(base, action((req, res) => {
+      const latest = repo.latest(req.user.id,req.query.challengeId?experimentId(req):null);
+      res.json({ latest: latest ? { ...latest, policy: xiaoxin.runPolicy(latest.id) } : null,experiments:coachExperiments(), tasks: role === 'student' ? repo.tasks(req.user.id) : [], classes: role === 'student' ? repo.classes(req.user.id) : [], aiEnabled: Boolean((options.env ?? process.env).DEEPSEEK_API_KEY) });
+    }));
     router.post(base + '/diagnose', action(async (req, res) => {
       const challengeId=coachExperiment(req.body?.challengeId).id;
       const now = Date.now(), ownerId = req.user.id;
@@ -49,34 +63,42 @@ export function createLearningCoachRouter({ db, requireRole, options = {} }) {
       const classId = role === 'student' ? task?.classId ?? req.body.classId ?? null : null;
       if (classId !== null && !repo.classes(ownerId).some(c => c.id === classId)) throw coachError('当前未加入该班级', 403);
       const report = inspectExperiment(challengeId,req.body.evidence);
+      // 首次异步规划前冻结本轮策略快照与学生讲解偏好；规划与落库都使用同一份快照。
+      const policy = xiaoxin.policyFor({ classId, challengeId });
+      const preference = teachingPreference(ownerId, challengeId);
       pending.add(ownerId); recent.set(ownerId, [...times, now]);
       try {
-        const plan = await planCoachIntervention(report, repo.sources(classId,challengeId), req.body.consent, options);
+        const planned = await planCoachIntervention(report, repo.sources(classId,challengeId), req.body.consent, options);
+        const plan = applyPlanTeaching(planned, { report, style: preference.style, explanationOrder: policy.settings.explanationOrder });
         // Recheck class membership after the external wait.
         if (classId !== null && !repo.classes(ownerId).some(c => c.id === classId)) throw coachError('班级已变更，请重新诊断', 409);
-        // 策略配置在外部调用前已取定（planCoachIntervention 之前），此处与 run 同事务落库，
-        // 之后本 run 的验证、提示、复测都沿用该快照，不重新查最新版本。
+        // 策略快照在此前已取定，与 run 同事务落库；之后本 run 的验证、提示、复测都沿用该快照，不重新查最新版本。
         const created = db.transaction(() => {
           const run = repo.create({ ownerId, classId, taskId, diagnosis: report, plan });
           const skill = selectSkill({ report });
           const { config } = xiaoxin.onDiagnose({
             runId: run.id, classId, challengeId, report, revision: run.revision,
-            skill: skill.skill, skillVersion: skill.version, evidence: req.body.evidence,
+            skill: skill.skill, skillVersion: skill.version, evidence: req.body.evidence, policy,
           });
           return { ...run, policy: config };
         })();
         res.status(201).json({ run: created });
       } finally { pending.delete(ownerId); }
     }));
-    router.get(base + '/runs/:runId', action((req, res) => res.json({ run: repo.view(repo.ownedRun(req.user.id, Number(req.params.runId))) })));
+    router.get(base + '/runs/:runId', action((req, res) => { const row = repo.ownedRun(req.user.id, Number(req.params.runId)); res.json({ run: { ...repo.view(row), policy: xiaoxin.runPolicy(row.id) } }); }));
     router.post(base + '/runs/:runId/hint', action((req, res) => {
       const row = recordFor(req), level = req.body.level;
       if (row.status === 'retest_passed') throw coachError('本次复测已结束，请开始新的诊断', 409);
       if (!Number.isInteger(level) || level !== row.hint_level + 1 || level > 4) throw coachError('请按顺序展开下一层提示');
+      const policy = xiaoxin.runPolicy(row.id);
+      const studentHint = teachingPreference(req.user.id, row.challenge_id).hint;
+      const hintTone = studentHint === 'brief' || studentHint === 'standard' ? studentHint : policy.settings.hintTone;
       db.transaction(() => {
         const test = row.retest_json ? JSON.parse(row.retest_json) : null;
         if (test && !test.result) test.usedHint = true;
-        res.json({ run: repo.update(row, { hint_level: level, retest_json: test ? JSON.stringify(test) : null }, 'hint', { level, hint: buildCoachHints(JSON.parse(row.diagnosis_json))[level - 1], duringRetest: Boolean(test && !test.result) }) });
+        const hint = buildCoachHints(JSON.parse(row.diagnosis_json), { hintTone })[level - 1];
+        const updated = repo.update(row, { hint_level: level, retest_json: test ? JSON.stringify(test) : null }, 'hint', { level, hint, duringRetest: Boolean(test && !test.result) });
+        res.json({ run: { ...updated, policy } });
       })();
     }));
     router.post(base + '/runs/:runId/verify', action((req, res) => {
@@ -85,10 +107,13 @@ export function createLearningCoachRouter({ db, requireRole, options = {} }) {
       const report=inspectExperiment(row.challenge_id,req.body.evidence);
       if (row.status === 'retest_passed') throw coachError('本次复测已结束，请开始新的诊断', 409);
       if (row.retest_json && !JSON.parse(row.retest_json).result) throw coachError('请先完成当前复测', 409);
-      const plan = JSON.parse(row.plan_json);
+      const policy = xiaoxin.runPolicy(row.id);
+      const preference = teachingPreference(req.user.id, row.challenge_id);
+      let plan = JSON.parse(row.plan_json);
       plan.explanation = report.hypothesis; plan.source = 'local'; plan.reason = 'RECHECKED';
       plan.references = repo.sources(row.class_id,row.challenge_id).filter(source => report.sourceIds.includes(source.id));
       plan.trace.push({ tool: 'inspect_circuit', status: 'ok', summary: '修正验证：' + report.summary });
+      plan = applyPlanTeaching(plan, { report, style: preference.style, explanationOrder: policy.settings.explanationOrder });
       db.transaction(() => {
         db.prepare('UPDATE learning_coach_runs SET plan_json=? WHERE id=?').run(JSON.stringify(plan), row.id);
         const updated = repo.update(row, { diagnosis_json: JSON.stringify(report), repaired: Number(report.passed), status: report.passed ? 'repaired' : 'diagnosed' }, 'verified', { passed: report.passed, focus: report.focus });
@@ -111,7 +136,7 @@ export function createLearningCoachRouter({ db, requireRole, options = {} }) {
           runId: row.id, attempt: retest.attempt, priorHint: row.hint_level > 0,
           coverage: coverageOf(retest), repeated: repeatedOf(retest),
         });
-        return run;
+        return { ...run, policy: xiaoxin.runPolicy(row.id) };
       })() });
     }));
     router.post(base + '/runs/:runId/retest/submit', action((req, res) => {
@@ -127,7 +152,7 @@ export function createLearningCoachRouter({ db, requireRole, options = {} }) {
           coverage: coverageOf(retest), repeated: repeatedOf(retest),
         });
         if (result.passed) repo.completeTask(row);
-        return run;
+        return { ...run, policy: xiaoxin.runPolicy(row.id) };
       })() });
     }));
   }

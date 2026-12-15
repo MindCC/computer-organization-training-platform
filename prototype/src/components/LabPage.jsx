@@ -33,6 +33,9 @@ import { COURSE_LAB_CHALLENGES } from "../courseLabChallenges.js";
 import { freeformSpecOf } from "../circuit/freeformGrading.js";
 import { describeCircuitDraft } from '../circuit/circuitDraftDiagnostics.js';
 import { useCurrentStudyContext } from './ai/currentStudyContext.js';
+import { evidenceOf, fingerprintOf, useLearningCoach } from './useLearningCoach.js';
+import { firstFailingCase, nudgeFocusCommand, resolveFocus } from './ai/labFocus.js';
+import { nudgeClosePlan } from './ai/nudgePreference.js';
 import { circuitActionEvidence, safeCircuitAction } from '../circuit/circuitActionEvidence.js';
 import { apiRequest } from '../apiClient.js';
 import './labWorkbench.css';
@@ -43,9 +46,9 @@ const LearningCoachPanel = lazy(() => import('./LearningCoachPanel.jsx').then(m 
 const XiaoxinPanel = lazy(() => import('./ai/XiaoxinPanel.jsx').then(m => ({default:m.XiaoxinPanel})));
 const XiaoxinTrigger = lazy(() => import('./ai/XiaoxinPanel.jsx').then(m => ({default:m.XiaoxinTrigger})));
 const SourcePicker = lazy(() => import('./ai/SourcePicker.jsx').then(m => ({default:m.SourcePicker})));
+const LabReferenceChat = lazy(() => import('./ai/LabReferenceChat.jsx').then(m => ({default:m.LabReferenceChat})));
 const XiaoxinPreferences = lazy(() => import('./ai/XiaoxinPreferences.jsx').then(m => ({default:m.XiaoxinPreferences})));
 const XiaoxinNudge = lazy(() => import('./ai/XiaoxinNudge.jsx').then(m => ({default:m.XiaoxinNudge})));
-const CitationList = lazy(() => import('./ai/CitationList.jsx').then(m => ({default:m.CitationList})));
 
 /** 小芯 V2 开关：关闭时实验页保持第一阶段布局（画布下方的原诊断区块）。 */
 const XIAOXIN_V2 = import.meta.env.VITE_XIAOXIN_V2 === 'true';
@@ -63,10 +66,15 @@ export function LabPage({
   const cur = l.currentChallenge;
   const cl = classroomLabViewModel;
   const [overviewParameterMode, setOverviewParameterMode] = useState(false);
+  const [canvasFocus, setCanvasFocus] = useState(null);
   const courseWorkbench = useRef(null);
   const [courseFullscreen, setCourseFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
   useExplorationShortcuts(overviewParameterMode && cur.id === "computer-components");
+
+  useEffect(() => {
+    setCanvasFocus(null);
+  }, [cur.id]);
 
   useEffect(() => {
     const fullscreenChanged = () => setCourseFullscreen(document.fullscreenElement === courseWorkbench.current && Boolean(courseWorkbench.current));
@@ -172,7 +180,7 @@ export function LabPage({
       </div>,
     );
   }
-  return <ReactFlowLab l={l} cur={cur} isMobile={isMobile} memoryAddress={memoryAddress} memoryOperation={memoryOperation} memoryWriteValue={memoryWriteValue} setMemoryAddress={setMemoryAddress} setMemoryOperation={setMemoryOperation} setMemoryWriteValue={setMemoryWriteValue} memoryAccessState={memoryAccessState} statusMessage={statusMessage} changeView={changeView} wrapClassroom={wrapClassroom}/>;
+  return <ReactFlowLab l={l} cur={cur} isMobile={isMobile} studentKey={student?.id ?? student?.username ?? ""} canvasFocus={canvasFocus} setCanvasFocus={setCanvasFocus} memoryAddress={memoryAddress} memoryOperation={memoryOperation} memoryWriteValue={memoryWriteValue} setMemoryAddress={setMemoryAddress} setMemoryOperation={setMemoryOperation} setMemoryWriteValue={setMemoryWriteValue} memoryAccessState={memoryAccessState} statusMessage={statusMessage} changeView={changeView} wrapClassroom={wrapClassroom}/>;
 
   function ComputerOverviewLab() {
     return wrapClassroom(
@@ -196,7 +204,7 @@ export function LabPage({
 
 }
 
-function ReactFlowLab({l,cur,isMobile,memoryAddress,memoryOperation,memoryWriteValue,setMemoryAddress,setMemoryOperation,setMemoryWriteValue,memoryAccessState,statusMessage,changeView,wrapClassroom}) {
+function ReactFlowLab({l,cur,isMobile,studentKey,canvasFocus,setCanvasFocus,memoryAddress,memoryOperation,memoryWriteValue,setMemoryAddress,setMemoryOperation,setMemoryWriteValue,memoryAccessState,statusMessage,changeView,wrapClassroom}) {
     const meta = challengeRouteMeta[cur.id] ?? {};
     const reqEdges = l.currentCircuitModel?.requiredEdges.length ?? cur.requiredConnections.length;
     const tc = l.currentCircuitModel?.testCases.length ?? 0;
@@ -306,7 +314,7 @@ function ReactFlowLab({l,cur,isMobile,memoryAddress,memoryOperation,memoryWriteV
             ) : assemblyMode && freeformSpec ? (
               <div className="lab-studio-canvas-shell sandbox-shell"><GateAssemblyChallenge key={cur.id} challenge={cur} circuitModel={l.currentCircuitModel} onResult={l.handleCircuitFlowResult} onDraft={freeDraft} submitBlocked={l.submitBlocked} submitBlockedReason={l.submitBlockedReason} /></div>
             ) : (<>
-            <div className="lab-studio-canvas-shell">{isMobile ? <MobileLabFallback challengeTitle={cur.title} /> : (<Suspense fallback={<div className="flow-loading">正在加载 React Flow 工作台...</div>}><CircuitFlowCanvas key={l.currentCircuitModel.id} model={l.currentCircuitModel} onResult={l.handleCircuitFlowResult} onDraft={fixedDraft} submitBlocked={l.submitBlocked} submitBlockedReason={l.submitBlockedReason} /></Suspense>)}</div>
+            <div className="lab-studio-canvas-shell">{isMobile ? <MobileLabFallback challengeTitle={cur.title} /> : (<Suspense fallback={<div className="flow-loading">正在加载 React Flow 工作台...</div>}><CircuitFlowCanvas key={l.currentCircuitModel.id} model={l.currentCircuitModel} onResult={l.handleCircuitFlowResult} onDraft={fixedDraft} submitBlocked={l.submitBlocked} submitBlockedReason={l.submitBlockedReason} focusCommand={canvasFocus} /></Suspense>)}</div>
             {cur.id === "instruction-data" ? <CpuExecutionPanel /> : null}
             {js.length > 0 ? <DataJourneyPanel steps={js} activeStep={l.activeStep} /> : null}
             {cur.id === "memory-address" ? <MemorySystemPanel address={memoryAddress} operation={memoryOperation} state={memoryAccessState} writeValue={memoryWriteValue} onAddressChange={setMemoryAddress} onOperationChange={setMemoryOperation} onWriteValueChange={setMemoryWriteValue} /> : null}
@@ -319,7 +327,7 @@ function ReactFlowLab({l,cur,isMobile,memoryAddress,memoryOperation,memoryWriteV
             </div></details>
             </>)}
             {l.currentCircuitModel && !parameterMode && !mapMode && !sandboxMode && (XIAOXIN_V2
-              ? <XiaoxinLabDock key={cur.id} challenge={cur} draft={draft?.challengeId === cur.id && draft.mode === (assemblyMode ? 'freeform' : 'fixed') ? draft : null} />
+              ? <XiaoxinLabDock key={cur.id} challenge={cur} draft={draft?.challengeId === cur.id && draft.mode === (assemblyMode ? 'freeform' : 'fixed') ? draft : null} studentKey={studentKey} circuitModel={l.currentCircuitModel} onFocusTarget={setCanvasFocus} />
               : <Suspense fallback={<p role="status">正在加载小芯诊断…</p>}><LearningCoachPanel key={cur.id} challenge={cur} draft={draft?.challengeId === cur.id && draft.mode === (assemblyMode ? 'freeform' : 'fixed') ? draft : null}/></Suspense>)}
             </div>
           </section>
@@ -374,12 +382,17 @@ function useExplorationShortcuts(active) {
  * 资料与偏好只在服务端能力开启时出现标签；能力未开启时安静降级为只有诊断。
  * 面板只做布局与开合，检测、检索、偏好全部由各自组件调用真实接口。
  */
-function XiaoxinLabDock({ challenge, draft }) {
+function XiaoxinLabDock({ challenge, draft, studentKey = '', circuitModel = null, onFocusTarget }) {
   const [open, setOpen] = useState(false);
   const [caps, setCaps] = useState({ retrieval: false, preferences: false, nudges: false, labLink: false });
   const [position, setPosition] = useState(undefined);
   const triggerRef = useRef(null);
   const [selection, setSelection] = useState([]);
+  const [focusNote, setFocusNote] = useState('');
+  const [dismissError, setDismissError] = useState('');
+  const coach = useLearningCoach({ challengeId: challenge?.id ?? 'full-adder', draft });
+  const classId = coach.classId || null;
+  const taskId = coach.taskId || null;
 
   useEffect(() => {
     let alive = true;
@@ -389,8 +402,8 @@ function XiaoxinLabDock({ challenge, draft }) {
     return () => { alive = false; };
   }, []);
 
-  // 切换实验即清空本次选取，避免旧资料的授权被带到新现场。
-  useEffect(() => { setSelection([]); }, [challenge?.id]);
+  // 切换账号 / 班级 / 实验即清空本次选取，避免旧资料的授权被带到新现场。
+  useEffect(() => { setSelection([]); setFocusNote(''); setDismissError(''); }, [challenge?.id, classId, studentKey]);
 
   // 侧栏打开时给画布让位（01：固定侧栏 360–400px，电路至少保留 660px），关闭后恢复原布局。
   useEffect(() => {
@@ -405,42 +418,78 @@ function XiaoxinLabDock({ challenge, draft }) {
     };
   }, [open]);
 
-  const tabs = ['diagnosis', ...(caps.retrieval ? ['sources'] : []), ...(caps.preferences ? ['memory'] : [])];
+  const tabs = ['diagnosis', ...(caps.retrieval ? ['chat', 'sources'] : []), ...(caps.preferences ? ['memory'] : [])];
   const title = challenge?.title ?? '当前实验';
 
-  // 主动提示：只在真实诊断事实存在、学生已停下（面板打开且诊断完成）时向服务端申领一次。
-  // 服务端负责连续性、冷却、偏好与受限阶段判定；前端不作任何推断，也不自动发模型请求。
+  // 主动提示：诊断或复验返回新 revision 后才申领；服务端负责连续性、冷却、偏好与受限阶段判定。
   const [nudge, setNudge] = useState(null);
   const claimTried = useRef(new Set());
+  const runKey = coach.run ? `${coach.run.id}:${coach.run.revision}` : '';
   useEffect(() => {
     if (!open || !caps.nudges || !challenge?.id) return undefined;
+    const run = coach.run;
+    if (!run || !Number.isSafeInteger(run.revision)) return undefined;
+    const key = `${run.id}:${run.revision}`;
+    if (claimTried.current.has(key)) return undefined;
     let alive = true;
-    const tryClaim = async () => {
+    const timer = setTimeout(async () => {
+      if (claimTried.current.has(key)) return;
+      claimTried.current.add(key);
       try {
-        const latest = await apiRequest(`/api/student/learning-coach?challengeId=${encodeURIComponent(challenge.id)}`);
-        const run = latest?.latest;
-        if (!run || !Number.isSafeInteger(run.revision)) return;
-        const key = `${run.id}:${run.revision}`;
-        if (claimTried.current.has(key)) return;
-        claimTried.current.add(key);
         const result = await apiRequest('/api/student/xiaoxin/nudges/claim', {
           method: 'POST', body: JSON.stringify({ runId: run.id, revision: run.revision }),
         });
-        if (alive && result?.offered) setNudge({ runId: run.id, rule: result.rule, scope: result.scope });
+        if (alive && result?.offered) {
+          setNudge({ runId: run.id, revision: run.revision, rule: result.rule, scope: result.scope, signal: result.signal ?? 'wiring' });
+        }
       } catch { /* 服务端拒绝或功能关闭：安静降级，不打扰学生 */ }
-    };
-    const timer = setTimeout(tryClaim, 1200);
+    }, 1200);
     return () => { alive = false; clearTimeout(timer); };
-  }, [open, caps.nudges, challenge?.id, draft]);
+  }, [open, caps.nudges, challenge?.id, draft, runKey]);
 
-  const decideNudge = async (decision) => {
-    if (!nudge) return;
+  // 定位校验只用当前 run 的检测事实与画布白名单；不改线、不提交。
+  const locateNudge = (item) => {
+    const run = coach.run;
+    if (!run) return;
+    const point = { id: run.id, revision: run.revision, challengeId: run.challengeId ?? challenge?.id, diagnosis: run.diagnosis, policy: run.policy };
+    const focusMode = run.policy?.settings?.focusMode ?? 'case';
+    const command = nudgeFocusCommand({ run: point, focusMode });
+    const liveFingerprint = fingerprintOf(evidenceOf(draft));
+    const resolved = resolveFocus({ command, model: circuitModel ?? { nodes: [] }, run: point, liveFingerprint });
+    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1059px)').matches) setOpen(false);
+    if (resolved.targetType === 'node' || resolved.targetType === 'port') {
+      setFocusNote(resolved.targetType === 'node' ? '已在画布定位当前元件。' : '已在画布定位当前端口。');
+      onFocusTarget?.({ targetType: resolved.targetType, targetId: resolved.targetId, token: Date.now() });
+      return;
+    }
+    const caseIndex = Number.isInteger(resolved.targetId) ? resolved.targetId : (firstFailingCase(point) ?? 0);
+    const stale = resolved.reason === 'stale';
+    const missingTarget = ['missing-node', 'missing-port', 'missing-model', 'invalid-target-type', 'missing-command', 'missing-case'].includes(resolved.reason);
+    setFocusNote(stale ? '当前草稿已变化，改为显示首个失败行。'
+      : missingTarget ? '目标在当前画布不可用，改为显示首个失败行。'
+        : '已定位到首个失败用例行。');
+    onFocusTarget?.({ targetType: 'case', targetId: caseIndex, token: Date.now() });
+    void item;
+  };
+
+  // 关闭主动提示：先读当前有效偏好的来源范围与版本，服务端保存成功后再收起提示。
+  const dismissAllNudges = async () => {
+    setDismissError('');
     try {
-      await apiRequest('/api/student/xiaoxin/nudges/decision', {
-        method: 'POST', body: JSON.stringify({ runId: nudge.runId, rule: nudge.rule, decision }),
+      const data = await apiRequest('/api/student/xiaoxin/preferences', { timeoutMs: 15000 });
+      const plan = nudgeClosePlan(Array.isArray(data?.items) ? data.items : [], challenge?.id ?? null);
+      await apiRequest('/api/student/xiaoxin/preferences/nudge', {
+        method: 'PUT',
+        timeoutMs: 15000,
+        body: JSON.stringify({ scope: plan.scope, value: 'off', expectedVersion: plan.expectedVersion, confirmed: true, source: 'settings' }),
       });
-    } catch { /* 幂等/冲突都不影响学生继续操作 */ }
-    setNudge(null);
+      setNudge(null);
+      setDismissError('');
+    } catch (err) {
+      if (err?.status === 409) setDismissError('主动提示设置在别处被修改过，已刷新当前版本，请再点一次“关闭主动提示”。');
+      else if (err?.status === 403 || err?.status === 404) setDismissError('当前服务未开启偏好能力，暂时无法关闭主动提示。');
+      else setDismissError(`关闭失败：${err?.message ?? '请稍后再试'}`);
+    }
   };
 
   return <>
@@ -452,6 +501,7 @@ function XiaoxinLabDock({ challenge, draft }) {
       <XiaoxinPanel
         open={open}
         onOpenChange={setOpen}
+        defaultTab="diagnosis"
         tabs={tabs}
         title="小芯"
         subtitle="实验助教"
@@ -460,26 +510,37 @@ function XiaoxinLabDock({ challenge, draft }) {
         diagnosis={<>
           {nudge ? <XiaoxinNudge
             nudge={nudge}
-            onDecision={decideNudge}
-            onFocus={() => { /* 只打开已保存事实，定位由 labFocus 决定，不自动改线 */ }}
-            onDismissAll={async () => {
-              setNudge(null);
-              try {
-                await apiRequest('/api/student/xiaoxin/preferences/nudge', {
-                  method: 'PUT',
-                  body: JSON.stringify({ scope: 'course', value: 'off', expectedVersion: 0, confirmed: true, source: 'settings' }),
-                });
-              } catch { /* 已有偏好时由偏好面板处理版本冲突 */ }
-            }}
+            onDecision={() => setNudge(null)}
+            onFocus={locateNudge}
+            onDismissAll={dismissAllNudges}
             disabled={false}
           /> : null}
-          <Suspense fallback={<p role="status">正在加载小芯诊断…</p>}><LearningCoachPanel challenge={challenge} draft={draft} /></Suspense>
+          {dismissError ? <p className="xxp-error" role="alert" data-testid="xiaoxin-nudge-error">{dismissError}</p> : null}
+          {focusNote ? <p className="xxp-hint" role="status" data-testid="xiaoxin-focus-note">{focusNote}</p> : null}
+          <Suspense fallback={<p role="status">正在加载小芯诊断…</p>}><LearningCoachPanel challenge={challenge} draft={draft} coach={coach} /></Suspense>
         </>}
+        chat={caps.retrieval ? <LabReferenceChat
+          chapterId={challenge?.chapterId}
+          challengeId={challenge?.id}
+          classId={classId}
+          taskId={taskId}
+          selected={selection}
+          accountKey={studentKey}
+        /> : null}
         sources={caps.retrieval ? <div className="xx-sources-slot">
-          <SourcePicker challengeId={challenge?.id} chapterId={challenge?.chapterId} onSelectionChange={setSelection} />
-          {selection.length ? <CitationList citations={selection} grounding="grounded" note="仅用于本次讲解；不会写入历史记录正文。" /> : null}
+          <SourcePicker challengeId={challenge?.id} chapterId={challenge?.chapterId} classId={classId ? Number(classId) : null} accountKey={studentKey} onSelectionChange={setSelection} />
+          <section className="xx-shell xxp-selected-preview" data-testid="xiaoxin-selected-refs" aria-label="已选资料">
+            <p>已选资料只作为提问依据；回答引用在「提问」里单独展示。{selection.length ? `当前已选 ${selection.length} 条。` : ''}</p>
+            {selection.length ? <ol>
+              {selection.map(item => <li key={item.ref}>
+                <strong>{item.title || item.ref}</strong>
+                <span>{item.kind === 'class' ? '班级资料' : item.kind === 'mine' ? '个人资料' : '课程资料'} · 版本 {item.version ?? '—'}</span>
+                <code>{item.ref}</code>
+              </li>)}
+            </ol> : null}
+          </section>
         </div> : null}
-        memory={caps.preferences ? <XiaoxinPreferences challengeLabel={title} /> : null}
+        memory={caps.preferences ? <XiaoxinPreferences scope={challenge?.id ?? 'course'} challengeId={challenge?.id ?? ''} challengeLabel={title} /> : null}
       />
     </Suspense>, document.body) : null}
   </>;

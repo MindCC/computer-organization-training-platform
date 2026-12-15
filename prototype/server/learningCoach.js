@@ -65,17 +65,30 @@ function inspectCircuit(id,raw){
     summary:cases.length?`${cases.filter(r=>r.passed).length} / ${cases.length} 组输入通过${issues.length?`，发现 ${issues.length} 项结构问题`:''}。`:`结构检查发现 ${issues.length} 项问题，尚不能执行输入检测。`,sourceIds:[`circuit-${id}-v1`]};
 }
 
-function buildCircuitHints(report){
+function briefDetail(detail) {
+  const text = String(detail ?? '');
+  const end = text.indexOf('。');
+  return end >= 0 ? text.slice(0, end + 1) : text;
+}
+
+/** 提示详略只改文案长短：brief 保留每层关键证据，层级边界不变。 */
+export function applyHintTone(hints, tone = 'standard') {
+  if (tone !== 'brief') return hints;
+  return hints.map(hint => ({ ...hint, detail: briefDetail(hint.detail) }));
+}
+
+export function buildCircuitHints(report, options = {}) {
+  const brief = options.hintTone === 'brief';
   const model=getCircuitChallenge(report.challengeId),sourceIds=report.sourceIds,row=report.cases.find(r=>!r.passed);
   const format=values=>Object.entries(values).map(([key,value])=>`${key}=${value==='unknown'?'未知':value}`).join('，');
   const endpoint=e=>{const node=model.nodes.find(n=>n.id===e.nodeId);return `${node?.label??e.nodeId}.${e.portId}`;};
   const suggestions=report.mode==='fixed'?report.missing.slice(0,2).map(e=>`${endpoint(e.from)} → ${endpoint(e.to)}`).join('；'):'';
   const reference=report.mode==='freeform'?freeformSpecOf(model.id).summary:model.requiredEdges.map(e=>`${endpoint(e.from)} → ${endpoint(e.to)}`).join('；');
   return [
-    {level:1,title:'概念提醒',detail:`先对照“${model.title}”的学习目标，区分输入条件、部件作用和目标输出。未知信号不能当作0；一次失败不能直接说明概念错误。`,sourceIds},
-    {level:2,title:'定位提示',detail:row?`输入 ${format(row.inputs)} 时，实际 ${format(row.actual)}，预期 ${format(row.expected)}。${report.hypothesis}`:report.passed?'当前登记的输入检测通过。独立解释改变输入后输出如何变化。':`先处理结构问题：${report.issues[0]?.message??'核对输入、输出和端口数量'}，尚未执行的用例不能视为通过。`,sourceIds},
-    {level:3,title:'操作建议',detail:suggestions?`逐条核对端口并重新验证：${suggestions}。`:'沿失败输出向前检查每个输入的传播、端口方向和位宽。自由拼装的等价逻辑无需照搬参考结构。',sourceIds},
-    {level:4,title:'参考解法（主动展开）',detail:`${reference}。参考规格供核对，不能替代独立解释或正式提交。`,sourceIds},
+    {level:1,title:'概念提醒',detail:brief?`重点是“${model.title}”的输入条件、部件作用和目标输出；未知信号不当 0。`:`先对照“${model.title}”的学习目标，区分输入条件、部件作用和目标输出。未知信号不能当作0；一次失败不能直接说明概念错误。`,sourceIds},
+    {level:2,title:'定位提示',detail:row?(brief?`输入 ${format(row.inputs)} 时，实际 ${format(row.actual)}，预期 ${format(row.expected)}。`:`输入 ${format(row.inputs)} 时，实际 ${format(row.actual)}，预期 ${format(row.expected)}。${report.hypothesis}`):report.passed?(brief?'输入检测通过，试解释输入变化后的输出。':'当前登记的输入检测通过。独立解释改变输入后输出如何变化。'):(brief?`先处理结构问题：${report.issues[0]?.message??'核对输入端'}。`:`先处理结构问题：${report.issues[0]?.message??'核对输入、输出和端口数量'}，尚未执行的用例不能视为通过。`),sourceIds},
+    {level:3,title:'操作建议',detail:suggestions?(brief?`核对端口：${suggestions}。`:`逐条核对端口并重新验证：${suggestions}。`):(brief?'沿失败输出检查输入传播、端口方向和位宽。':'沿失败输出向前检查每个输入的传播、端口方向和位宽。自由拼装的等价逻辑无需照搬参考结构。'),sourceIds},
+    {level:4,title:'参考解法（主动展开）',detail:brief?`${reference}。`:`${reference}。参考规格供核对，不能替代独立解释或正式提交。`,sourceIds},
   ];
 }
 
@@ -158,19 +171,46 @@ export function inspectAdder(raw) {
     sourceIds: focus === 'transfer' ? ['adder-meaning-v1', 'adder-transfer-v1'] : ['adder-meaning-v1', 'adder-path-v1'] };
 }
 
-export function buildCoachHints(report) {
-  if(report.challengeId&&report.challengeId!=='full-adder')return adapterFor(report.challengeId).hints(report);
+export function buildCoachHints(report, options = {}) {
+  if(report.challengeId&&report.challengeId!=='full-adder')return adapterFor(report.challengeId).hints(report, options);
+  const brief = options.hintTone === 'brief';
   const row = report.cases.find(item => !item.passed);
-  const labels = { carry: '输出进位 Cout', sum: '和位 S', wiring: '输入与输出的信号传播', transfer: '多位加法中的进位传递' };
+  const labels = { carry: '输出进位 Cout', sum: '和位 S', wiring: '输入与输出的信号传播', structure: '输入与输出的信号传播', transfer: '多位加法中的进位传递' };
   const format = object => Object.entries(object).map(([key, value]) => `${key}=${value === 'unknown' ? '未知' : value}`).join('，');
   const edgeLabel = endpoint => { const node = FULL_ADDER_CIRCUIT.nodes.find(n => n.id === endpoint.nodeId); return `${node?.label ?? endpoint.nodeId}.${endpoint.portId}`; };
   const suggestions = report.mode === 'fixed' ? report.missing.slice(0, 2).map(edge => `${edgeLabel(edge.from)} → ${edgeLabel(edge.to)}`).join('；') : '';
+  const focusLabel = labels[report.focus] ?? labels.wiring;
   return [
-    { level: 1, title: '概念提醒', detail: `先区分和位与进位。把 A、B、Cin 相加，分别观察结果最低位和高位；本次重点是${labels[report.focus]}。`, sourceIds: ['adder-meaning-v1'] },
-    { level: 2, title: '定位提示', detail: row ? `输入 ${format(row.inputs)} 时，实际 ${format(row.actual)}，预期 ${format(row.expected)}。${report.hypothesis}` : report.passed ? '当前全部输入通过。试着解释低位输出进位如何影响下一位，不再照抄当前输入。' : `先处理结构问题：${report.issues[0]?.message ?? '检查输入、输出和端口连接'}。当前不能把未执行的输入枚举当作通过。`, sourceIds: report.sourceIds },
-    { level: 3, title: '操作建议', detail: suggestions ? `逐条检查这些端口，修改后重新验证：${suggestions}。` : report.mode === 'freeform' ? '沿失败输出向前追踪每个输入。检查同一输入在求和与进位路径中是否都参与计算；等价电路无需照搬参考连线。' : '逐位计算并检查输入进位；修改后点击“验证当前修改”。', sourceIds: ['adder-path-v1'] },
-    { level: 4, title: '参考解法（主动展开）', detail: 'S = A ⊕ B ⊕ Cin；Cout = (A ∧ B) ∨ (Cin ∧ (A ⊕ B))。可以使用两层异或求和，用两条与门路径和一个或门求进位；最后把进位逻辑的输出接到 Cout。参考解法不替你提交成绩。', sourceIds: ['adder-meaning-v1', 'adder-path-v1'] },
+    { level: 1, title: '概念提醒', detail: brief ? `本次重点是${focusLabel}；未知信号不当 0。` : `先区分和位与进位。把 A、B、Cin 相加，分别观察结果最低位和高位；本次重点是${focusLabel}。`, sourceIds: ['adder-meaning-v1'] },
+    { level: 2, title: '定位提示', detail: row ? (brief ? `输入 ${format(row.inputs)}：实际 ${format(row.actual)}，预期 ${format(row.expected)}。` : `输入 ${format(row.inputs)} 时，实际 ${format(row.actual)}，预期 ${format(row.expected)}。${report.hypothesis}`) : report.passed ? (brief ? '当前全部输入通过，试解释进位传播。' : '当前全部输入通过。试着解释低位输出进位如何影响下一位，不再照抄当前输入。') : (brief ? `先处理结构问题：${report.issues[0]?.message ?? '检查端口连接'}。` : `先处理结构问题：${report.issues[0]?.message ?? '检查输入、输出和端口连接'}。当前不能把未执行的输入枚举当作通过。`), sourceIds: report.sourceIds },
+    { level: 3, title: '操作建议', detail: suggestions ? (brief ? `核对端口：${suggestions}。` : `逐条检查这些端口，修改后重新验证：${suggestions}。`) : report.mode === 'freeform' ? (brief ? '沿失败输出检查输入是否都参与求和与进位。' : '沿失败输出向前追踪每个输入。检查同一输入在求和与进位路径中是否都参与计算；等价电路无需照搬参考连线。') : (brief ? '逐位检查输入进位，修改后重新验证。' : '逐位计算并检查输入进位；修改后点击“验证当前修改”。'), sourceIds: ['adder-path-v1'] },
+    { level: 4, title: '参考解法（主动展开）', detail: brief ? 'S = A ⊕ B ⊕ Cin；Cout = (A ∧ B) ∨ (Cin ∧ (A ⊕ B))。' : 'S = A ⊕ B ⊕ Cin；Cout = (A ∧ B) ∨ (Cin ∧ (A ⊕ B))。可以使用两层异或求和，用两条与门路径和一个或门求进位；最后把进位逻辑的输出接到 Cout。参考解法不替你提交成绩。', sourceIds: ['adder-meaning-v1', 'adder-path-v1'] },
   ];
+}
+
+/** 检测事实中的首个反例文案（仅用输入/实际/预期，不含界面标签）。 */
+export function counterexampleEvidence(report) {
+  const row = Array.isArray(report?.cases) ? report.cases.find(item => item && item.passed === false) : null;
+  if (!row) return '';
+  const format = object => Object.entries(object ?? {}).map(([key, value]) => `${key}=${value === 'unknown' ? '未知' : value}`).join('、');
+  return `当 ${format(row.inputs)} 时，实际 ${format(row.actual)}，预期 ${format(row.expected)}`;
+}
+
+/**
+ * 统一课内讲解顺序：结构事实优先；其余先按学生已确认的表达偏好，再按教师策略，最后系统默认。
+ * 只组织讲解文案，不改变检测事实、提示层级与判分。
+ */
+export function applyPlanTeaching(plan, { report, style = null, explanationOrder = 'concept_first' } = {}) {
+  if (!plan || !report) return plan;
+  if (Array.isArray(report.issues) && report.issues.length > 0) return plan;
+  const counter = counterexampleEvidence(report);
+  let prefix = '';
+  if (style === 'example_first') prefix = counter ? `先看一个例子：${counter}。` : '先看一个具体输入的例子：把输入逐一代入相加。';
+  else if (style === 'question_first') prefix = '先想一想：如果两个输入为 1、输入进位为 0，和位与输出进位分别是多少？';
+  else if (style === 'diagram_first') prefix = '先看信号通路：输入分别送往求和路径与进位路径。';
+  else if (explanationOrder === 'counterexample_first' && counter) prefix = `先看反例：${counter}。`;
+  if (!prefix) return plan;
+  return { ...plan, explanation: `${prefix}\n${plan.explanation}`, teachingOrder: style ?? explanationOrder };
 }
 
 export function makeTransferQuestions() {

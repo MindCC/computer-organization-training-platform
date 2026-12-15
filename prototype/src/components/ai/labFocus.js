@@ -11,6 +11,8 @@
 //   3. targetType 非 node/port/case → 退回反例行。
 
 /** 允许的命令目标类型。 */
+import { fingerprintOf } from '../useLearningCoach.js';
+
 export const FOCUS_TARGET_TYPES = Object.freeze(['node', 'port', 'case']);
 
 const TARGET_TYPES = new Set(FOCUS_TARGET_TYPES);
@@ -76,6 +78,30 @@ export function firstFailingCase(run) {
   if (!Array.isArray(rows)) return null;
   const index = rows.findIndex(row => row && row.passed === false);
   return index >= 0 ? index : null;
+}
+
+/**
+ * 由已保存的诊断事实生成定位命令（不改线、不猜目标）。
+ * focusMode='node' 时尝试用首个缺失连线的端点元件作为可核对目标；目标缺失或非 node 模式回到首个失败行。
+ */
+export function nudgeFocusCommand({ run, focusMode = 'case' } = {}) {
+  const diagnosis = run?.diagnosis;
+  if (!run || !diagnosis) return null;
+  const base = {
+    challengeId: run.challengeId ?? diagnosis.challengeId,
+    runId: run.id,
+    revision: run.revision,
+    fingerprint: fingerprintOf(diagnosis.evidence),
+  };
+  if (focusMode === 'node') {
+    const missing = Array.isArray(diagnosis.missing) ? diagnosis.missing : [];
+    for (const edge of missing) {
+      const nodeId = edge?.from?.nodeId ?? edge?.to?.nodeId;
+      if (typeof nodeId === 'string' && nodeId) return { ...base, targetType: 'node', targetId: nodeId };
+    }
+  }
+  const failed = firstFailingCase(run);
+  return { ...base, targetType: 'case', ...(failed != null ? { targetId: failed } : {}) };
 }
 
 /**

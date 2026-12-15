@@ -14,7 +14,7 @@
 import { isClassMember } from './retrieval.js';
 
 export const NUDGE_RULE = 'repeat-same-signal';
-export const NUDGE_SIGNALS = Object.freeze(['wiring', 'sum', 'carry']);
+export const NUDGE_SIGNALS = Object.freeze(['wiring', 'structure', 'sum', 'carry']);
 export const NUDGE_COOLDOWN_MS = 10 * 60 * 1000;
 export const NUDGE_TAIL = 3;
 export const NUDGE_DECISIONS = Object.freeze(['accepted', 'dismissed']);
@@ -25,12 +25,13 @@ export function nudgeError(message, status = 400, code = null) {
 const fail = nudgeError;
 
 /** 与 reference/next-phases.mjs 逐字一致的规则函数（纯函数，可单测）。 */
-export function shouldOffer({ steps = [], restricted = false, enabled = false, seen = false, now, last = null } = {}) {
+export function shouldOffer({ steps = [], restricted = false, enabled = false, seen = false, now, last = null, threshold = NUDGE_TAIL } = {}) {
   if (restricted || !enabled || seen || !Number.isFinite(now)) return false;
   if (last !== null && (!Number.isFinite(last) || now - last < NUDGE_COOLDOWN_MS)) return false;
-  const tail = steps.slice(-NUDGE_TAIL);
+  const need = Number.isInteger(threshold) && threshold >= 1 ? threshold : NUDGE_TAIL;
+  const tail = steps.slice(-need);
   const first = tail[0];
-  return tail.length === NUDGE_TAIL && new Set(tail.map((step) => step.draft)).size === NUDGE_TAIL
+  return tail.length === need && new Set(tail.map((step) => step.draft)).size === need
     && tail.every((step) => step.draft && step.signal === first.signal && NUDGE_SIGNALS.includes(step.signal));
 }
 
@@ -39,11 +40,11 @@ export function nudgeScopeOf(run) {
   return run?.task_id ? `task/${run.task_id}` : `run/${run?.id}`;
 }
 
-export function createNudgeService({ db, now = () => Date.now(), preferenceFor = () => null, config = {} } = {}) {
+export function createNudgeService({ db, now = () => Date.now(), preferenceFor = () => null, policyForRun = () => null, config = {} } = {}) {
   const selectRun = db.prepare('SELECT * FROM learning_coach_runs WHERE id=? AND owner_id=?');
   const selectTask = db.prepare('SELECT id,class_id,challenge_id,student_id FROM learning_coach_tasks WHERE id=?');
   const selectSteps = db.prepare(
-    'SELECT revision,signal,draft_digest FROM xx_run_steps WHERE run_id=? ORDER BY revision DESC LIMIT ?',
+    'SELECT revision,signal,draft_digest FROM xx_run_steps WHERE run_id=? ORDER BY revision DESC LIMIT 4',
   );
   const selectNudge = db.prepare('SELECT * FROM xx_nudges WHERE owner_id=? AND scope=? AND rule=?');
   const selectLastShown = db.prepare('SELECT max(shown_at) AS shownAt FROM xx_nudges WHERE owner_id=?');
@@ -64,7 +65,7 @@ export function createNudgeService({ db, now = () => Date.now(), preferenceFor =
   }
 
   function tailSteps(runId) {
-    return selectSteps.all(runId, NUDGE_TAIL).reverse().map((row) => ({ draft: row.draft_digest, signal: row.signal }));
+    return selectSteps.all(runId).reverse().map((row) => ({ draft: row.draft_digest, signal: row.signal }));
   }
 
   function lastShownAt(ownerId) {
@@ -131,7 +132,10 @@ export function createNudgeService({ db, now = () => Date.now(), preferenceFor =
     const last = lastShownAt(ownerId);
     const steps = tailSteps(run.id);
     const at = now();
-    if (!shouldOffer({ steps, restricted: false, enabled, seen, now: at, last })) {
+    // 教师发布策略的 nudgeAfter 决定连续几次同类信号才签发；未发布/旧 run 沿用基线 3。
+    const policy = policyForRun(run.id) ?? null;
+    const threshold = Number(policy?.settings?.nudgeAfter) === 4 ? 4 : NUDGE_TAIL;
+    if (!shouldOffer({ steps, restricted: false, enabled, seen, now: at, last, threshold })) {
       if (seen) return { offered: false, reason: 'seen' };
       if (last !== null && at - last < NUDGE_COOLDOWN_MS) return { offered: false, reason: 'cooldown' };
       return { offered: false, reason: 'steps' };
@@ -141,7 +145,7 @@ export function createNudgeService({ db, now = () => Date.now(), preferenceFor =
     // 事务 + 唯一键：多标签并发时只有一个请求拿到 changes===1。
     const changes = db.transaction(() => insertNudge.run(ownerId, scope, NUDGE_RULE, shownAt, shownAt).changes)();
     if (changes !== 1) return { offered: false, reason: 'seen' };
-    return { offered: true, rule: NUDGE_RULE, scope, shownAt };
+    return { offered: true, rule: NUDGE_RULE, scope, shownAt, signal: steps.at(-1)?.signal ?? 'wiring' };
   }
 
   /**
