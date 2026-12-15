@@ -1,0 +1,129 @@
+/* A07 全站结构开关：作用域限定在 html[data-ui-version="coa-v1"]，关闭后立即回到原布局。 */
+html[data-ui-version="coa-v1"] {
+  --coa-bg: #f3f6fa;
+  --coa-surface: #ffffff;
+  --coa-text: #132b43;
+  --coa-text-muted: #465d72;
+  --coa-primary: #105eba;
+  --coa-success: #087457;
+  --coa-warning: #915300;
+  --coa-danger: #af3038;
+  --coa-line: #d9e2eb;
+  --coa-space-1: 8px;
+  --coa-space-2: 16px;
+  --coa-space-3: 24px;
+  --coa-panel-radius: 12px;
+  --coa-control-radius: 8px;
+  --coa-touch-target: 44px;
+  --coa-focus-ring: 3px solid var(--coa-primary);
+  --coa-focus-offset: 2px;
+  --coa-transition: 140ms ease;
+}
+
+/* 焦点环：3px + 2px 偏移，键盘与悬停等价；输入框保持原有边框并叠加外环。 */
+html[data-ui-version="coa-v1"] :where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: var(--coa-focus-ring);
+  outline-offset: var(--coa-focus-offset);
+}
+
+html[data-ui-version="coa-v1"] button,
+html[data-ui-version="coa-v1"] a,
+html[data-ui-version="coa-v1"] summary {
+  transition: background-color var(--coa-transition), color var(--coa-transition), border-color var(--coa-transition);
+}
+
+/* 轻玻璃只用于顶栏、浮动工具条和短菜单；其余内容保持实底。
+   顶栏的模糊放在伪元素上：backdrop-filter 会成为 fixed 后代的包含块，直接加在 .topbar
+   上会把固定定位的二级菜单坐标系改成相对顶栏。 */
+html[data-ui-version="coa-v1"] .topbar {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+
+html[data-ui-version="coa-v1"] .topbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+html[data-ui-version="coa-v1"] :is(.profile-menu, .topbar-nav-secondary) {
+  background: rgba(255, 255, 255, 0.88);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-ui-version="coa-v1"] :is(.profile-menu, .topbar-nav-secondary),
+  html[data-ui-version="coa-v1"] .topbar::before {
+    background: #ffffff;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), print {
+  html[data-ui-version="coa-v1"] :is(.profile-menu, .topbar-nav-secondary),
+  html[data-ui-version="coa-v1"] .topbar::before {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* 投影模式：全部退回实色、去掉模糊，并保留匿名统计所需的清晰边界。 */
+html[data-projection="true"] :is(.profile-menu, .topbar-nav-secondary, .study-companion, .settings-panel, .detail-overlay) {
+  background: #ffffff !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-projection="true"] .topbar::before {
+  background: #ffffff !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-projection="true"] {
+  --coa-focus-ring: 3px solid #0b3d7a;
+}
+
+/* 粗指针设备（触控）保证顶栏与短菜单至少 44px 触控高度。 */
+@media (pointer: coarse) {
+  html[data-ui-version="coa-v1"] :is(.topbar button, .topbar a, .profile-menu button, .settings-overlay button, .settings-overlay [role="tab"]) {
+    min-height: var(--coa-touch-target);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-version="coa-v1"] :where(button, a, summary, .topbar-nav-secondary, .profile-menu) {
+    transition: none;
+  }
+}
+
+/* A07 设置弹窗里的布局版本切换（仅在 coa-v1 作用域下使用新变量）。 */
+html[data-ui-version="coa-v1"] .ui-version-settings .ui-version-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--coa-space-1);
+}
+
+html[data-ui-version="coa-v1"] .ui-version-settings .ui-version-options button {
+  min-height: var(--coa-touch-target);
+  padding: 0 var(--coa-space-2);
+  border: 1px solid var(--coa-line);
+  border-radius: var(--coa-control-radius);
+  background: var(--coa-surface);
+  color: var(--coa-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+html[data-ui-version="coa-v1"] .ui-version-settings .ui-version-options button[aria-pressed="true"] {
+  border-color: var(--coa-primary);
+  background: var(--coa-primary);
+  color: #ffffff;
+}

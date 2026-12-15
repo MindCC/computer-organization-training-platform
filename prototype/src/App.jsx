@@ -86,6 +86,7 @@ import { useViewHistory } from './hooks/useViewHistory.js';
 import { getActiveGuideForChallenge } from "./courseWorkbenchState.js";
 import avatarImage from "./assets/alex-chen-avatar.webp";
 import { resolveAvatarSrc } from "./avatarCatalog.js";
+import { applyProjectionMode, applyUiVersion, persistProjectionMode, persistUiVersion, readProjectionMode, readStoredUiVersion, resolveUiVersion } from "./uiVersion.js";
 import labIllustration from "./assets/lab-circuit-illustration.webp";
 
 const NotesPage = lazy(() => import("./components/NotesPage.jsx")
@@ -554,6 +555,12 @@ export function App() {
   }, [showUserPanel]);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsSection, setSettingsSection] = useState('account');
+  const [uiVersion, setUiVersion] = useState(() => resolveUiVersion(window.location.search, readStoredUiVersion(window.localStorage)));
+  const [projectionMode, setProjectionMode] = useState(() => readProjectionMode(window.localStorage));
+  useEffect(() => { applyUiVersion(uiVersion, document.documentElement); }, [uiVersion]);
+  useEffect(() => { applyProjectionMode(projectionMode, document.documentElement); }, [projectionMode]);
+  function changeUiVersion(next) { const applied = persistUiVersion(window.localStorage, next); if (applied) setUiVersion(applied); }
+  function changeProjectionMode(next) { setProjectionMode(persistProjectionMode(window.localStorage, next)); }
   const [supportPanel,setSupportPanel]=useState(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [roleDataError,setRoleDataError]=useState('');
@@ -1063,7 +1070,7 @@ export function App() {
   }
 
   if (auth.status === "loading" || auth.status==='error') {
-    return <main className="platform-connection"><img src="/home/wordmark-small.webp" alt="芯游记"/><section className="section-panel"><Cpu size={32}/><h1>{auth.status==='error'?'暂时无法连接课堂服务':'正在连接课堂服务'}</h1><p>{auth.status==='error'?roleDataError:'正在确认账号与学习记录，请稍候。'}</p>{auth.status==='error'&&<button className="primary-button" type="button" onClick={()=>{setAuth({status:'loading',user:null});setRoleDataError('');setBootstrapVersion(version=>version+1);}}>重新连接</button>}</section></main>;
+    return <main className="platform-connection" data-ui-version={uiVersion}><img src="/home/wordmark-small.webp" alt="芯游记"/><section className="section-panel"><Cpu size={32}/><h1>{auth.status==='error'?'暂时无法连接课堂服务':'正在连接课堂服务'}</h1><p>{auth.status==='error'?roleDataError:'正在确认账号与学习记录，请稍候。'}</p>{auth.status==='error'&&<button className="primary-button" type="button" onClick={()=>{setAuth({status:'loading',user:null});setRoleDataError('');setBootstrapVersion(version=>version+1);}}>重新连接</button>}</section></main>;
   }
 
   if (showLogin) {
@@ -1124,7 +1131,7 @@ export function App() {
 
   if (activeView === "lab") {
     return (
-      <div className={'app-shell lab-mode-shell'+(lab.currentChallenge?.id==='computer-components'?' lab-overview-shell':'')}>
+      <div className={'app-shell lab-mode-shell'+(lab.currentChallenge?.id==='computer-components'?' lab-overview-shell':'')} data-ui-version={uiVersion}>
         {renderPlatformTopbar()}
         {renderPlatformState()}
         {renderCompanion()}
@@ -1157,7 +1164,7 @@ export function App() {
 
   return (
     <ErrorBoundary>
-    <div className={activeView === "teacher" ? "app-shell teacher-reference-shell" : activeView === "home" ? "app-shell home-shell" : activeView === "demo" ? "app-shell demo-mode-shell" : "app-shell"}>
+    <div className={activeView === "teacher" ? "app-shell teacher-reference-shell" : activeView === "home" ? "app-shell home-shell" : activeView === "demo" ? "app-shell demo-mode-shell" : "app-shell"} data-ui-version={uiVersion}>
       {renderPlatformTopbar()}
       {renderPlatformState()}
       {renderCompanion()}
@@ -1266,7 +1273,7 @@ export function App() {
     return (
       <ErrorBoundary key="settings-modal">
         <Suspense fallback={<FeatureLoading label="正在加载设置..." />}>
-          <SettingsModal setShowSettings={setShowSettings} initialSection={settingsSection} auth={auth} teacherClasses={teacherClasses} selectedTeacherClassId={selectedTeacherClassId} onClassesChanged={refreshTeacherClasses} student={student} saveStudentSettings={saveStudentSettings} />
+          <SettingsModal setShowSettings={setShowSettings} initialSection={settingsSection} auth={auth} teacherClasses={teacherClasses} selectedTeacherClassId={selectedTeacherClassId} onClassesChanged={refreshTeacherClasses} student={student} saveStudentSettings={saveStudentSettings} uiVersion={uiVersion} projectionMode={projectionMode} onUiVersionChange={changeUiVersion} onProjectionModeChange={changeProjectionMode} />
         </Suspense>
       </ErrorBoundary>
     );

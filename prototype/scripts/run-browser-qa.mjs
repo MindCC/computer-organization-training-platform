@@ -77,6 +77,8 @@ const allowedVerifiers = new Set([
   "scripts/verify-lab-probe.mjs",
   // 小芯 V2 三阶段验收：角色/面板、资料与偏好、主动提示、教师策略审核
   "scripts/verify-xiaoxin-v2.mjs",
+  // A07 界面版本开关、投影/重连与键盘触控导航
+  "scripts/verify-ui-versions.mjs",
 ]);
 const verifier = String(process.argv[2] ?? "").replaceAll("\\", "/");
 const production = process.argv.includes('--production');

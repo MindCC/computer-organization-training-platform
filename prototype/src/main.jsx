@@ -9,6 +9,7 @@ import "cn-fontsource-smiley-sans-oblique-regular/font.css";
 import { App } from "./App.jsx";
 import "./styles.css";
 import "./classroom.css";
+import "./coaUiV1.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

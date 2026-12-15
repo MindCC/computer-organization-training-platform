@@ -41,6 +41,10 @@ export function SettingsModal({
   student,
   saveStudentSettings,
   initialSection = 'account',
+  uiVersion = 'coa-v1',
+  projectionMode = false,
+  onUiVersionChange,
+  onProjectionModeChange,
 }) {
   const selectedClass = teacherClasses.find((item) => item.id === selectedTeacherClassId);
   const isTeacher = auth.user?.role === "teacher";
@@ -148,6 +152,7 @@ export function SettingsModal({
         </div>
 
         {isTeacher ? <div className="account-settings-tabs" role="tablist" aria-label="设置内容"><button type="button" role="tab" aria-selected={section === 'account'} onClick={() => setSection('account')}>个人设置</button><button type="button" role="tab" aria-selected={section === 'classroom'} onClick={() => setSection('classroom')}>课堂管理</button></div> : null}
+        {(!isTeacher || section === 'account') ? <UiPreferenceSettings uiVersion={uiVersion} projectionMode={projectionMode} onUiVersionChange={onUiVersionChange} onProjectionModeChange={onProjectionModeChange} /> : null}
         {isTeacher && section === 'classroom' ? (
           <>
             <section className="settings-block first-use-guide">
@@ -375,6 +380,23 @@ function describeUserAgent(userAgent) {
   if (/Safari/.test(userAgent)) return "Safari 浏览器";
   if (/node/i.test(userAgent)) return "API 客户端";
   return String(userAgent).slice(0, 40);
+}
+
+function UiPreferenceSettings({ uiVersion, projectionMode, onUiVersionChange, onProjectionModeChange }) {
+  return (
+    <section className="settings-block ui-version-settings" aria-label="界面与显示">
+      <div>
+        <span className="eyebrow">界面布局</span>
+        <h3>界面版本与投影显示</h3>
+        <p>新版布局可随时切回经典布局，立即生效，不需要重新登录。投影模式会关闭毛玻璃并使用实色背景。</p>
+      </div>
+      <div className="ui-version-options" role="group" aria-label="界面版本">
+        <button type="button" aria-pressed={uiVersion === 'coa-v1'} onClick={() => onUiVersionChange?.('coa-v1')}>新版布局</button>
+        <button type="button" aria-pressed={uiVersion === 'legacy'} onClick={() => onUiVersionChange?.('legacy')}>经典布局</button>
+        <button type="button" aria-pressed={Boolean(projectionMode)} onClick={() => onProjectionModeChange?.(!projectionMode)}>投影模式</button>
+      </div>
+    </section>
+  );
 }
 
 function PersonalAccountForm({ user, student, onSave }) {
