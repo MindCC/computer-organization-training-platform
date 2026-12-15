@@ -83,6 +83,8 @@ const allowedVerifiers = new Set([
   "scripts/verify-student-home.mjs",
   // A09 实验台共享紧凑标题栏与抽屉
   "scripts/verify-lab-chrome.mjs",
+  // 新用户首次登录强制改密与卡通默认头像
+  "scripts/verify-first-login.mjs",
   // A13 资源与装机逐项核验（16 演示 / 26 讲演 / 6 装机）
   "scripts/verify-resource-audit.mjs",
   // A15 实验二双端口教学模式：同拍两端访问、同址冲突不写入

@@ -105,6 +105,7 @@ import { createStudyWorkspaceRouter } from './studyWorkspaceRoutes.js';
 import { createLoginFailureTracker, isTrustedRequestOrigin } from "./security.js";
 import { createTaskLibraryRouter } from './taskLibraryRoutes.js';
 import { buildClassArchive, archiveFileName, renderScoresCsv } from "./classArchiveService.js";
+import { randomDefaultAvatar } from '../src/avatarCatalog.js';
 import { buildCourseLabExportData } from "./learningMeasurement.js";
 import { buildUnifiedMistakeBook, createLearningPracticeRouter } from "./learningPractice.js";
 import { createPhotoMistakeRouter } from "./photoMistakeRoutes.js";
@@ -523,7 +524,17 @@ export function createApp(options = {}) {
               displayName: nameCheck.value,
               role: "student",
               passwordHash: passwordHashCache.get(row.username),
-              profile: { goal: "完成计算机概述到运算器关卡", mode: "强引导模式", mustChangePassword: !row.password },
+              profile: {
+                goal: "完成计算机概述到运算器关卡",
+                mode: "强引导模式",
+                // 导入账号一律要求首次登录改密：即使名册给了初始密码（通常是学号），
+                // 也属于他人可知的公开信息，必须先改成学生自己的密码。
+                // 头像按学号确定性地从卡通池分配，保证不同学生可区分。
+                mustChangePassword: true,
+                avatar: randomDefaultAvatar(row.username),
+                initialPasswordIsStudentNo: Boolean(row.password),
+                initialPasswordSource: row.password ? "roster" : "generated",
+              },
             });
             report.imported += 1;
             report.credentials.push({ username: row.username, displayName: nameCheck.value, password: generatedPasswords.get(row.username) });

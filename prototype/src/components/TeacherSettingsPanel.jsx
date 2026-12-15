@@ -561,7 +561,7 @@ function PersonalAccountForm({ user, student, onSave }) {
               <button className="ghost-button" type="button" onClick={() => avatarFileRef.current?.click()} disabled={busy}>上传图片</button>
               <input aria-label="上传头像图片" ref={avatarFileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={handleAvatarUpload} disabled={busy} />
               {avatar !== null || avatarProcessing ? <button className="ghost-button" type="button" onClick={() => chooseAvatar(null)} disabled={busy}>恢复默认</button> : null}
-              <small>上传图片会自动压缩为 {CUSTOM_AVATAR_SIZE}×{CUSTOM_AVATAR_SIZE}。</small>
+              <small>上传图片会自动压缩为 {CUSTOM_AVATAR_SIZE}×{CUSTOM_AVATAR_SIZE}。请使用自己的形象或卡通图，不要上传他人照片、老师或管理员的头像，冒充他人属于违规行为。</small>
             </div>
             {avatarError ? <p role="alert" className="note-error">{avatarError}</p> : null}
           </div>

@@ -46,7 +46,11 @@ test("demo classroom seed creates classes, students, and attempts", async () => 
     verifyDb.close();
     assert.ok(profiles.length >= 30);
     assert.equal(profiles.some((row) => row.profile_json.includes("initialPassword")), false);
-    assert.equal(profiles.every((row) => JSON.parse(row.profile_json).mustChangePassword === true), true);
+    // 演示/种子学生是合成数据（密码公开为 Student123!），不走首次强制改密；
+  // 但它们必须有可区分的卡通默认头像，方便演示时分辨不同学生。
+  const seeded = profiles.map(row => JSON.parse(row.profile_json));
+  assert.equal(seeded.every(profile => profile.mustChangePassword === false), true);
+  assert.equal(seeded.every(profile => /^preset:cartoon-0[1-6]$/.test(profile.avatar ?? '')), true);
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   }

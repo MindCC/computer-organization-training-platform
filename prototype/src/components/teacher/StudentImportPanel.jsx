@@ -47,7 +47,7 @@ export function StudentImportPanel({ classId, className, onImported, isDemoTeach
     </form>
     {error && <p className="note-error" role="alert">{error}</p>}
     {report && <div className="class-import-result"><p className="note-success" role="status">导入完成：新增 {report.imported}，已有账号加入或更新 {report.updated}，跳过 {report.skipped}。</p>{report.errors?.length > 0 && <div><strong>请修改以下行后重新导入</strong><ul>{report.errors.map((item,index)=><li key={index}>第{item.line}行：{item.message}</li>)}</ul></div>}
-      {credentials.length > 0 && <div className="teacher-import-credentials"><strong>本页导入的新账号初始口令</strong><p>连续导入会保留本页已有口令。关闭本页后不会再次显示，请先下载并发放给学生。</p><div className="teacher-credential-list">{credentials.map(item=><div className="teacher-credential-row" key={item.username}><span>{item.username}</span><span>{item.displayName}</span><code>{item.password}</code></div>)}</div><button className="ghost-button" type="button" onClick={()=>downloadCredentialsCsv(credentials)}>下载初始口令 CSV</button></div>}
+      {credentials.length > 0 && <div className="teacher-import-credentials"><strong>本页导入的新账号初始口令</strong><p>连续导入会保留本页已有口令。关闭本页后不会再次显示，请先下载并发放给学生。初始口令等于学号，学生首次登录会被强制要求改成自己的密码，未改密前不能使用平台功能。</p><div className="teacher-credential-list">{credentials.map(item=><div className="teacher-credential-row" key={item.username}><span>{item.username}</span><span>{item.displayName}</span><code>{item.password}</code></div>)}</div><button className="ghost-button" type="button" onClick={()=>downloadCredentialsCsv(credentials)}>下载初始口令 CSV</button></div>}
     </div>}
   </section>;
 }

@@ -7,15 +7,24 @@
  */
 
 export const AVATAR_PRESETS = Object.freeze([
-  { id: 'chip-teal', label: '小芯·青' },
-  { id: 'chip-blue', label: '小芯·蓝' },
-  { id: 'chip-violet', label: '小芯·紫' },
-  { id: 'chip-amber', label: '小芯·橙黄' },
-  { id: 'chip-rose', label: '小芯·玫红' },
-  { id: 'chip-green', label: '小芯·青绿' },
-  { id: 'chip-slate', label: '小芯·岩灰' },
-  { id: 'chip-orange', label: '小芯·亮橙' },
+  { id: 'cartoon-01', label: '卡通·蓝衬衫', kind: 'cartoon' },
+  { id: 'cartoon-02', label: '卡通·橙外套', kind: 'cartoon' },
+  { id: 'cartoon-03', label: '卡通·绿卫衣', kind: 'cartoon' },
+  { id: 'cartoon-04', label: '卡通·紫开衫', kind: 'cartoon' },
+  { id: 'cartoon-05', label: '卡通·黄背心', kind: 'cartoon' },
+  { id: 'cartoon-06', label: '卡通·青工装', kind: 'cartoon' },
+  { id: 'chip-teal', label: '小芯·青', kind: 'chip' },
+  { id: 'chip-blue', label: '小芯·蓝', kind: 'chip' },
+  { id: 'chip-violet', label: '小芯·紫', kind: 'chip' },
+  { id: 'chip-amber', label: '小芯·橙黄', kind: 'chip' },
+  { id: 'chip-rose', label: '小芯·玫红', kind: 'chip' },
+  { id: 'chip-green', label: '小芯·青绿', kind: 'chip' },
+  { id: 'chip-slate', label: '小芯·岩灰', kind: 'chip' },
+  { id: 'chip-orange', label: '小芯·亮橙', kind: 'chip' },
 ]);
+
+/** 新账号默认分配池：只用卡通头像，保证不同学生一眼区分。 */
+export const DEFAULT_ASSIGNABLE_PRESETS = Object.freeze(AVATAR_PRESETS.filter(preset => preset.kind === 'cartoon'));
 
 const PRESET_IDS = new Set(AVATAR_PRESETS.map((preset) => preset.id));
 
@@ -78,4 +87,27 @@ export function resolveAvatarSrc(profile) {
     return PRESET_IDS.has(id) ? presetAvatarSrc(id) : null;
   }
   return validateAvatarValue(value).ok ? value : null;
+}
+
+
+/**
+ * 为新建账号随机挑一个默认卡通头像（确定性输入可复现，便于测试与导入重跑）。
+ * 不覆盖已有头像：调用方只在账号没有 avatar 时使用。
+ */
+export function randomDefaultAvatar(seed, random = Math.random) {
+  const pool = DEFAULT_ASSIGNABLE_PRESETS;
+  if (!pool.length) return null;
+  let index;
+  if (seed === undefined || seed === null || seed === '') {
+    index = Math.floor(random() * pool.length);
+  } else {
+    // 用字符串散列保证同一学号每次导入得到同一头像
+    let hash = 0;
+    const text = String(seed);
+    for (let position = 0; position < text.length; position += 1) {
+      hash = (hash * 31 + text.charCodeAt(position)) % 1000003;
+    }
+    index = hash % pool.length;
+  }
+  return `preset:${pool[Math.max(0, Math.min(pool.length - 1, index))].id}`;
 }

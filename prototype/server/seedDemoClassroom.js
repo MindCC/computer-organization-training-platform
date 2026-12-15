@@ -48,6 +48,15 @@ function pickWeighted(items, rand) {
   return items[items.length - 1];
 }
 
+
+/** 种子学生也分配一个固定的卡通头像，便于演示时区分不同学生。 */
+function avatarFor(username) {
+  const pool = ['cartoon-01', 'cartoon-02', 'cartoon-03', 'cartoon-04', 'cartoon-05', 'cartoon-06'];
+  let hash = 0;
+  for (let index = 0; index < String(username).length; index += 1) hash = (hash * 31 + String(username).charCodeAt(index)) % 1000003;
+  return `preset:${pool[hash % pool.length]}`;
+}
+
 export async function seedDemoClassroom({
   databasePath,
   teacherUsername = DEFAULT_TEACHER_USERNAME,
@@ -85,7 +94,9 @@ export async function seedDemoClassroom({
         displayName: studentName,
         role: "student",
         passwordHash,
-        profile: { seeded: true, mustChangePassword: true },
+        // 演示/种子学生是合成数据，密码本身就是公开的 Student123!，
+        // 不走「首次登录强制改密」，否则所有演示与 QA 流程都会被弹窗拦住。
+        profile: { seeded: true, mustChangePassword: false, avatar: avatarFor(username) },
       });
       studentsCreated++;
     }

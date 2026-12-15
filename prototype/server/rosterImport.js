@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { addStudentToClass, createClass, createUser, getUserByUsername } from './db.js';
 import { hashPassword, verifyPassword } from './auth.js';
+import { randomDefaultAvatar } from '../src/avatarCatalog.js';
 
 function normalizeRoster(roster) {
   assert(Array.isArray(roster?.classes) && roster.classes.length, 'roster.json 需要 classes 数组');
@@ -62,7 +63,14 @@ export async function importRosterClasses(db, roster) {
         let account = group.existing.get(student.username);
         if (!account) {
           assert(prepared.has(student.username), `账号状态已变化，请重新运行: ${student.username}`);
-          account = createUser(db, { ...student, role: 'student', passwordHash: prepared.get(student.username), profile: { mode: '适中提示模式', mustChangePassword: false } });
+          account = createUser(db, { ...student, role: 'student', passwordHash: prepared.get(student.username),
+            profile: {
+              mode: '适中提示模式',
+              // 新账号必须首次登录改密；默认头像按学号确定性随机分配，便于区分学生
+              mustChangePassword: true,
+              avatar: randomDefaultAvatar(student.username),
+              initialPasswordIsStudentNo: true,
+            } });
           inserted.add(student.username); entry.created++;
         } else entry.existing++;
         addStudentToClass(db, classroom.id, account.id);
@@ -74,7 +82,12 @@ export async function importRosterClasses(db, roster) {
         if (inserted.has(student.username)) {
           assert.equal(saved.display_name, student.displayName);
           assert.equal(saved.password_hash, prepared.get(student.username));
-          assert.deepEqual(JSON.parse(saved.profile_json), { mode: '适中提示模式', mustChangePassword: false });
+          const savedProfile = JSON.parse(saved.profile_json);
+      // 写后自检：新账号必须是「首次登录改密 + 卡通默认头像」，不再回落到旧默认值
+      assert.equal(savedProfile.mustChangePassword, true, `新账号 ${student.username} 必须要求首次改密`);
+      assert.match(savedProfile.avatar ?? '', /^preset:cartoon-0[1-6]$/, `新账号 ${student.username} 必须有卡通默认头像`);
+      assert.equal(savedProfile.mode, '适中提示模式');
+      assert.equal(savedProfile.initialPasswordIsStudentNo, true);
         } else {
           const original = group.existing.get(student.username);
           for (const key of ['id', 'display_name', 'password_hash', 'profile_json', 'status']) assert.equal(saved[key], original[key], `重复导入不得改动已有账号: ${student.username}`);

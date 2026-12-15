@@ -95,6 +95,7 @@ const QuestSettlement = lazy(() => import('./components/quest/QuestSettlement.js
 const ExamPracticePage = lazy(() => import("./components/ExamPracticePage.jsx")
   .then((module) => ({ default: module.ExamPracticePage })));
 const LoginPortal=lazy(()=>import('./components/auth/LoginPortal.jsx').then(module=>({default:module.LoginPortal})));
+const FirstLoginGate=lazy(()=>import('./components/auth/FirstLoginGate.jsx').then(module=>({default:module.FirstLoginGate})));
 const PlatformSupport = lazy(() => import('./components/PlatformSupport.jsx').then(module=>({default:module.PlatformSupport})));
 const FeedbackPanel = lazy(() => import('./components/FeedbackPanel.jsx').then(module => ({ default: module.FeedbackPanel })));
 const StudyCompanion = lazy(() => import('./components/ai/StudyCompanion.jsx').then(module=>({default:module.StudyCompanion})));
@@ -1164,6 +1165,13 @@ export function App() {
 
   return (
     <ErrorBoundary>
+    <Suspense fallback={null}>
+      <FirstLoginGate
+        user={auth.user}
+        onDone={() => setAuth(current => ({ ...current, user: { ...current.user, profile: { ...current.user.profile, mustChangePassword: false } } }))}
+        onSignOut={handleLogout}
+      />
+    </Suspense>
     <div className={activeView === "teacher" ? "app-shell teacher-reference-shell" : activeView === "home" ? "app-shell home-shell" : activeView === "demo" ? "app-shell demo-mode-shell" : "app-shell"} data-ui-version={uiVersion}>
       {renderPlatformTopbar()}
       {renderPlatformState()}

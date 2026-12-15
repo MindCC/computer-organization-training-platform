@@ -28,7 +28,11 @@ test('roster CLI creates initial accounts and repeat import preserves edited nam
     const account = getUserByUsername(db, item.username);
     assert.equal(account.display_name, item.displayName);
     assert(await verifyPassword(item.username, account.password_hash));
-    assert.equal(JSON.parse(account.profile_json).mustChangePassword, false);
+    const profile = JSON.parse(account.profile_json);
+    // 新账号：首次登录必须改密，并自动获得一个卡通默认头像
+    assert.equal(profile.mustChangePassword, true);
+    assert.match(profile.avatar, /^preset:cartoon-0[1-6]$/);
+    assert.equal(profile.initialPasswordIsStudentNo, true);
   }
   assert(readdirSync(path.join(dir, 'backups')).some(name => name.endsWith('.sqlite')));
   const editedPassword = await hashPassword('Changed-Password-123');
