@@ -18,6 +18,7 @@ import { CourseLabWorksheet } from "./CourseLabWorksheet.jsx";
 import { COURSE_CANVAS_GUIDES } from "../labs/freeform/courseCanvasGuide.js";
 import { observePrediction } from "../labs/freeform/coursePredictions.js";
 import { ALU_REPORT_KEYS, courseWorksheet, mismatchedWorksheetCells } from "../labs/freeform/courseWorksheet.js";
+import { missingAluFields } from "../labs/freeform/aluProbes.js";
 import { coursePracticeError, courseWiringPoints, EMPTY_PRACTICE } from "../labs/freeform/courseCanvasPractice.js";
 import "./courseLab.css";
 import "./freeform/freeform.css";
@@ -497,6 +498,9 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
             {practiceReminder} {!practiceVisible && <button className="cl-guide-full" type="button" onClick={() => changePracticeStage(false)}>
               {practiceStarted ? "继续独立题" : "去做独立题"}
             </button>}
+          </p>}
+          {alu && missingAluFields(edits).length > 0 && <p role="status" className="cl-alu-missing">
+            实验一还有 {missingAluFields(edits).length} 格未填：{missingAluFields(edits).slice(0, 3).map(field => field.label).join("、")}{missingAluFields(edits).length > 3 ? " 等" : ""}。补齐后才能提交。
           </p>}
           {mismatches.length > 0 && <p role="status">
             {mismatches[0].label} 填的是 {edits[mismatches[0].key]}，实测是 {mismatches[0].value}。请对照标红的格子改正。

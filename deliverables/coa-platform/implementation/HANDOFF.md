@@ -2,7 +2,7 @@
 
 - 交接时间：2026-12-15
 - 仓库：`D:\workspace\zcyl_training`（应用在 `prototype/`）
-- 基线提交：A08 提交（学生首页当前任务与地图位置恢复）；A09、A10、A15 已在工作区完成，待提交
+- 基线提交：A08；A09/A10/A15 已提交（`bbe0848`）；A14 在工作区待提交
 - 环境：Node v24.13.1 / Vite 6.4.2
 
 ## 零、本轮接手动作（2026-12-15 第二次交接）
@@ -33,11 +33,12 @@
 | A08 | 首页当前任务优先级与地图位置恢复 → 新增 `studentHomeTask.js` 派生唯一首要行动（进行中课堂 > 需续做 > 待交 > 自由探索，无任务不虚构进度），首页任务卡；地图所选章节/缩放按学生存 sessionStorage 并在返回时恢复；恢复顶栏 sticky，学伴浮层避开顶栏，导航辅助滚动后先回顶 | 见本轮提交 | `studentHomeTask.test.mjs` 6/6；`adventureMapSession.test.mjs` 3/3；`npm test` 1101/1101；`verify-student-home.mjs --production` 通过；`verify-ui-versions.mjs --production`、`verify-primary-navigation.mjs --production --seed-demo` 通过 |
 | A09 | 实验台标题栏过高、面板无统一抽屉、开合重置画布 → 新增 `src/components/lab/LabChrome.jsx`（`LabCompactBar`/`DrawerToggle`/`LabDrawer`）与 `labChrome.css`，LabPage/CourseLabWorkbench/FreeformLab 共用；抽屉只切 `hidden` 不重建画布；`FreeformLab` 增 `ResizeObserver` + `layoutSignal` 同步视口尺寸；挑战路径抽屉开合前后保存并写回 viewport `transform`；补 `.route-is-collapsed` 收列规则 | 工作区待提交 | `verify-lab-chrome.mjs --production --seed-demo` 通过（标题栏 ≤92/≤72px，画布首屏 ≥260px，抽屉开合后画布实例标记保留、视口不变，展开让出列宽、收起恢复）；`verify-lab-workbench.mjs --production --seed-demo` 通过（29 个电路模型等）；`npm test` 1101/1101 |
 | A10 | 教师概览把统计口径、章节、报告列表混在一层，投影会露出个人成绩 → 概览拆 `chapters`/`lab-reports` 两区；统一测量拆「当前记录 / 全课程 / 讲义实验报告」三层，各自标题写清分母来源；`html[data-projection="true"]` 隐藏个人成绩列与姓名列并显示说明；≤700px 单列与表格横向滚动 | 工作区待提交 | `verify-teacher-dashboard.mjs --production --seed-demo` 通过（三层各 1 处、分母提示含「个实验」、课程明细→学习证据→关闭回到原章节行、390 宽无溢出、投影隐藏成绩列后再恢复）；`npm test` 1101/1101 |
+| A14 | 实验一 33 项缺填无处可查、三探针未绑定同一次实测 → 新增 `src/labs/freeform/aluProbes.js`（三探针读数拆分、33 项清单、缺填位置）；工作台提交前显示缺填提示 | 工作区待提交 | `aluProbes.test.mjs` 4/4；`verify-course-labs.mjs` 通过；`npm test` 1114/1114 |
 | A15 | 实验二「双端口存储器」只有片单端口 6116，缺两端同拍访问、同址冲突与读写策略 → 新增 `src/labs/freeform/dualPortMemory.js`（`dual-port-v1` 纯函数：同拍两端读、A 写/B 只读、同址冲突不写入、带版本快照/回放/出表）与 `DualPortPanel.jsx`（A/B 地址、写使能、逐拍表）；`labCatalog` 加 `variants`/`defaultVariant` 元数据，原实验 ID 与旧存档不动；仅实验二显示「双端口模式」入口 | 工作区待提交 | `dualPortMemory.test.mjs` 9/9；`freeform/*.test.mjs` 119/119；`verify-dual-port.mjs --production --seed-demo` 通过；`npm test` 1110/1110 |
 
 全仓 `npm test` **1101/1101 通过**，`vite build` 通过（A09/A10 后已复跑）。
 
-验收清单：`implementation/验收清单-已填.csv`，A 系列 27 项中 **12 项通过**（A01–A10 + A00 + A15）、**15 项待验**；其余为 S2 之后尚未开始的 B/U 类条目。
+验收清单：`implementation/验收清单-已填.csv`，A 系列 27 项中 **12 项通过**（A01–A10 + A00 + A15）、**1 项部分验证**（A14）、**14 项待验**；其余为 S2 之后尚未开始的 B/U 类条目。
 
 ### A00 的 12 项转绿（均为脚本失效，非产品缺陷）
 
