@@ -19,6 +19,7 @@ import { COURSE_CANVAS_GUIDES } from "../labs/freeform/courseCanvasGuide.js";
 import { observePrediction } from "../labs/freeform/coursePredictions.js";
 import { ALU_REPORT_KEYS, courseWorksheet, mismatchedWorksheetCells } from "../labs/freeform/courseWorksheet.js";
 import { missingAluFields } from "../labs/freeform/aluProbes.js";
+import { datapathCycleColumns, locateFirstDatapathDifference, DATAPATH_FAULT_SAMPLES } from "../labs/freeform/datapathCycles.js";
 import { coursePracticeError, courseWiringPoints, EMPTY_PRACTICE } from "../labs/freeform/courseCanvasPractice.js";
 import "./courseLab.css";
 import "./freeform/freeform.css";
@@ -461,6 +462,26 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
           {lab.id === "dsvlab-datapath" && <>
             <p>已从画布节拍发生器记录 {evidence.cycles.length} 个周期。</p>
             {lastCycle && <p>本拍总线采样 {lastCycle.bus === null ? "高阻" : `${hex8(lastCycle.bus)}H`}，DR1 {hex8(lastCycle.dr1Before)}H→{hex8(lastCycle.dr1After)}H。</p>}
+            {evidence.cycles.length > 0 && (() => {
+              const found = locateFirstDatapathDifference(evidence.cycles, []);
+              const rows = evidence.cycles.map(datapathCycleColumns);
+              return <div className="cl-datapath-cycles" aria-label="数据通路逐拍表">
+                <p>{found.complete ? "逐拍表：未标出冲突或异常驱动。" : `第一处差异在第 ${found.index} 拍：${found.problems.join("；")}。`}</p>
+                <table>
+                  <thead><tr><th>拍</th><th>总线来源</th><th>总线值</th><th>锁存的寄存器</th><th>RAM 写</th></tr></thead>
+                  <tbody>{rows.map(row => <tr key={row.index} className={row.conflict ? "is-conflict" : ""}>
+                    <td>{row.index}</td>
+                    <td>{row.busFrom}{row.conflict ? "（两源争用）" : ""}</td>
+                    <td>{row.bus === null ? "高阻" : `${hex8(row.bus)}H`}</td>
+                    <td>{[row.latched.DR1 != null ? `DR1=${hex8(row.latched.DR1)}H` : null, row.latched.DR2 != null ? `DR2=${hex8(row.latched.DR2)}H` : null, row.latched.AR != null ? `AR=${hex8(row.latched.AR)}H` : null].filter(Boolean).join("，") || "无（目的保持）"}</td>
+                    <td>{row.ramWrite ? "写入" : "—"}</td>
+                  </tr>)}</tbody>
+                </table>
+                <details><summary>故障样例（单独标记，不计入得分）</summary>
+                  <ul>{DATAPATH_FAULT_SAMPLES.map(sample => <li key={sample.id}>{sample.label}：{sample.description}</li>)}</ul>
+                </details>
+              </div>;
+            })()}
           </>}
           {cpu && evidence.trace.length > 0 && <table>
             <thead><tr><th>微地址</th><th>24 位实测控制字</th><th>后继</th></tr></thead>
