@@ -2,8 +2,18 @@
 
 - 交接时间：2026-12-15
 - 仓库：`D:\workspace\zcyl_training`（应用在 `prototype/`）
-- 基线提交：A08 提交（学生首页当前任务与地图位置恢复；A09 起继续推进）
+- 基线提交：A08 提交（学生首页当前任务与地图位置恢复）；A09、A10、A15 已在工作区完成，待提交
 - 环境：Node v24.13.1 / Vite 6.4.2
+
+## 零、本轮接手动作（2026-12-15 第二次交接）
+
+1. **先审核未提交的一半改动。** 工作区原有 4 改 2 新增，属 A09 半成品：`prototype/src/components/lab/LabChrome.jsx`、`lab/labChrome.css`、`scripts/verify-lab-chrome.mjs` 为新增，`LabPage.jsx`、`CourseLabWorkbench.jsx`、`FreeformLab.jsx`、`run-browser-qa.mjs` 为修改。审核结论：
+   - 「紧凑标题栏 + 抽屉外壳 + 画布实例不重建」的方向与 04 手册 A09 一致，保留；
+   - **实测缺陷 1**：`LabPage` 的 `routeCollapsed` 默认 `true` 且没有任何 CSS 让 `.route-is-collapsed` 收起网格列，展开挑战路径后画布被压成 1.3 倍缩放并盖住左侧评分栏——补 `.lab-studio-grid.route-is-collapsed{grid-template-columns:minmax(0,1fr)}` + workspace 跨列；
+   - **实测缺陷 2**：抽屉开合改变画布宽度，`useCircuitViewport` 的 `fitView` 把学生手调的 translate/scale 重置。新增 `toggleRoute`，开合前后记录并写回 `.react-flow__viewport` 的 `transform`；
+   - **实测缺陷 3**：旧脚本 `verify-lab-workbench` 直接点抽屉内的「全展开」，A09 后按钮在 `hidden` 抽屉里必然超时。改为先展开路线再点，不放宽任何断言。
+2. **继续完成 A10、A15**：教师概览分层与投影不显示个人成绩（A10），以及交接包点名的课程缺口——实验二双端口教学模式（A15，见下）。
+3. 两项都补齐了浏览器断言并复跑全量测试，结果见 `00-实施记录.md`「验证」表。
 
 ## 一、已完成
 
@@ -21,10 +31,13 @@
 | A00 | 累计 12 项脚本失效修复转绿（本轮新增 `empty-states`、`class-management`、`sessions`、`account-settings`） | `753ad2c` 等 | 见 `A00-浏览器脚本核查.md` |
 | A07 | 缺少可回退界面版本、作用域样式变量与投影/降级 → 新增 `legacy`/`coa-v1` 开关（URL `?ui=` 优先、持久化）、作用域变量、3px 焦点环、顶栏 `::before` 浅玻璃与实底降级、投影模式 | `09694c7` | `uiVersion.test.mjs` 4/4；`verify-ui-versions.mjs --production` 通过；`verify-primary-navigation.mjs --production --seed-demo` 通过；`verify-account-settings.mjs --production --seed-demo` 通过 |
 | A08 | 首页当前任务优先级与地图位置恢复 → 新增 `studentHomeTask.js` 派生唯一首要行动（进行中课堂 > 需续做 > 待交 > 自由探索，无任务不虚构进度），首页任务卡；地图所选章节/缩放按学生存 sessionStorage 并在返回时恢复；恢复顶栏 sticky，学伴浮层避开顶栏，导航辅助滚动后先回顶 | 见本轮提交 | `studentHomeTask.test.mjs` 6/6；`adventureMapSession.test.mjs` 3/3；`npm test` 1101/1101；`verify-student-home.mjs --production` 通过；`verify-ui-versions.mjs --production`、`verify-primary-navigation.mjs --production --seed-demo` 通过 |
+| A09 | 实验台标题栏过高、面板无统一抽屉、开合重置画布 → 新增 `src/components/lab/LabChrome.jsx`（`LabCompactBar`/`DrawerToggle`/`LabDrawer`）与 `labChrome.css`，LabPage/CourseLabWorkbench/FreeformLab 共用；抽屉只切 `hidden` 不重建画布；`FreeformLab` 增 `ResizeObserver` + `layoutSignal` 同步视口尺寸；挑战路径抽屉开合前后保存并写回 viewport `transform`；补 `.route-is-collapsed` 收列规则 | 工作区待提交 | `verify-lab-chrome.mjs --production --seed-demo` 通过（标题栏 ≤92/≤72px，画布首屏 ≥260px，抽屉开合后画布实例标记保留、视口不变，展开让出列宽、收起恢复）；`verify-lab-workbench.mjs --production --seed-demo` 通过（29 个电路模型等）；`npm test` 1101/1101 |
+| A10 | 教师概览把统计口径、章节、报告列表混在一层，投影会露出个人成绩 → 概览拆 `chapters`/`lab-reports` 两区；统一测量拆「当前记录 / 全课程 / 讲义实验报告」三层，各自标题写清分母来源；`html[data-projection="true"]` 隐藏个人成绩列与姓名列并显示说明；≤700px 单列与表格横向滚动 | 工作区待提交 | `verify-teacher-dashboard.mjs --production --seed-demo` 通过（三层各 1 处、分母提示含「个实验」、课程明细→学习证据→关闭回到原章节行、390 宽无溢出、投影隐藏成绩列后再恢复）；`npm test` 1101/1101 |
+| A15 | 实验二「双端口存储器」只有片单端口 6116，缺两端同拍访问、同址冲突与读写策略 → 新增 `src/labs/freeform/dualPortMemory.js`（`dual-port-v1` 纯函数：同拍两端读、A 写/B 只读、同址冲突不写入、带版本快照/回放/出表）与 `DualPortPanel.jsx`（A/B 地址、写使能、逐拍表）；`labCatalog` 加 `variants`/`defaultVariant` 元数据，原实验 ID 与旧存档不动；仅实验二显示「双端口模式」入口 | 工作区待提交 | `dualPortMemory.test.mjs` 9/9；`freeform/*.test.mjs` 119/119；`verify-dual-port.mjs --production --seed-demo` 通过；`npm test` 1110/1110 |
 
-全仓 `npm test` **1101/1101 通过**，`vite build` 通过。
+全仓 `npm test` **1101/1101 通过**，`vite build` 通过（A09/A10 后已复跑）。
 
-验收清单：`implementation/验收清单-已填.csv`，60 项中 **9 项通过、51 项待验**（已修复此前误合并进 A00 行的 A01–A05 行）。
+验收清单：`implementation/验收清单-已填.csv`，A 系列 27 项中 **12 项通过**（A01–A10 + A00 + A15）、**15 项待验**；其余为 S2 之后尚未开始的 B/U 类条目。
 
 ### A00 的 12 项转绿（均为脚本失效，非产品缺陷）
 
@@ -68,8 +81,8 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 
 ### 3. S2 进行中，S3–S5 未开始
 
-- **S2 全站结构**（A07–A10）：A07、A08 已完成；待做 A09 工作台紧凑顶栏与抽屉、A10 教师概览分层。
-- 回退：A07 可用经典布局开关在线回退外观，或 `git revert 09694c7`；A08 单独 `git revert` 对应提交。
+- **S2 全站结构**（A07–A10）：A07–A10 已完成。**S3 教学活动**（A11–A17）：A15 实验二双端口教学模式已完成；A11–A14、A16–A17 未开始。S4–S5 未开始。
+- 回退：A07 可用经典布局开关在线回退外观，或 `git revert 09694c7`；A08 单独 `git revert` 对应提交；A09 `git revert` 对应提交（删除 `src/components/lab/`，恢复三处 `<header>/<aside>`）；A10 `git revert` 对应提交（概览恢复单层，移除投影隐藏规则）。均无数据库改动。
 - **S3 教学活动**（A11–A17）：课次映射、样板课、演示与装机、四实验升级。
   其中 **A15 实验二双端口模式**是交接包点名的课程缺口：当前「双端口存储器」菜单
   实际只有一片单端口 6116 与 AR 的顺序读写，缺少两端同拍访问、同址冲突与读写策略证据。
@@ -126,15 +139,15 @@ node scripts/run-browser-qa.mjs scripts/verify-xxx.mjs --production --seed-demo
 
 | 内容 | 路径 |
 |---|---|
-| 实施记录（A01–A08、A00） | `deliverables/coa-platform/implementation/00-实施记录.md` |
+| 实施记录（A01–A10、A00） | `deliverables/coa-platform/implementation/00-实施记录.md` |
 | A00 核查记录 | `deliverables/coa-platform/implementation/A00-浏览器脚本核查.md` |
-| 验收清单（已填 9 项） | `deliverables/coa-platform/implementation/验收清单-已填.csv` |
+| 验收清单（已填 11 项：A00–A10） | `deliverables/coa-platform/implementation/验收清单-已填.csv` |
 | 验收清单原件 | `deliverables/coa-platform/验收清单.csv`（未改动） |
 
 交接包原件（含 5MB 以上截图）已加入 `.gitignore`，只提交 `implementation/` 子目录。
 
 ## 五、建议的下一步顺序
 
-1. 挑 3–5 个剩余的浏览器脚本按第五节的方法论逐个转绿，优先选与教学准确性相关的
-   （`teacher-homework`、`task-library-learning`）。
-2. 再进 S2（视觉与结构），因为 S3–S5 都建立在统一组件之上。
+1. **先提交 A09、A10、A15**（显式列文件，不要 `git add -A`）：`prototype/src/components/lab/`（新增两文件）、`prototype/src/components/LabPage.jsx`、`prototype/src/components/CourseLabWorkbench.jsx`、`prototype/src/components/freeform/FreeformLab.jsx`、`prototype/src/components/teacher/TeacherLearningMeasurement.jsx`、`prototype/src/components/teacher/teacherLearningMeasurement.css`、`prototype/src/components/TeacherDashboard.jsx`、`prototype/src/components/DualPortPanel.jsx`、`prototype/src/components/dualPortPanel.css`、`prototype/src/labs/freeform/dualPortMemory.js`、`prototype/src/components/CourseLabWorkbench.jsx`、`prototype/src/labs/labCatalog.js`、`prototype/scripts/verify-dual-port.mjs`、`prototype/scripts/verify-lab-chrome.mjs`、`prototype/scripts/verify-lab-workbench.mjs`、`prototype/scripts/verify-teacher-dashboard.mjs`、`prototype/scripts/run-browser-qa.mjs`。
+2. 剩余浏览器脚本继续按第三节第 5 点的方法论逐个转绿，优先 `teacher-homework`、`task-library-learning`；`lab-probe`、`middle-pan` 仍待判定是脚本失效还是产品回退。
+3. 再进 S3（A11–A17）：A15 已完成；剩余 A11 课次映射与证据、A12 样板课、A13 演示与装机、A14 实验一探针、A16 实验三逐拍表、A17 实验四与报告。

@@ -14,6 +14,8 @@ import { MemoryDialog } from "./MemoryDialog.jsx";
 import { MemoryWire } from "./MemoryWire.jsx";
 import { PhysicalWire } from "./PhysicalWire.jsx";
 import { DeviceTourOverlay } from "./DeviceTourOverlay.jsx";
+import { DrawerToggle, LabCompactBar, LabDrawer } from "../lab/LabChrome.jsx";
+import "../lab/labChrome.css";
 import { addressLabel } from "../../labs/cpuLab.js";
 import { hex8 } from "../../labs/chips.js";
 import { memoryLane, memorySignal, MEMORY_WIRE_GROUPS } from "../../labs/freeform/memoryWiring.js";
@@ -99,7 +101,7 @@ function levelText(level) {
 }
 
 function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircuitChange, storageKey = "freeform-lab", canvasRun, onCanvasAction, onCanvasReset, guideFocus, timerFeedback,
-  wiringHelp, onWiringHelp, wiringPair, wiringFocus, wrongWires, boardNotice, onSelectDevice }) {
+  wiringHelp, onWiringHelp, wiringPair, wiringFocus, wrongWires, boardNotice, onSelectDevice, layoutSignal, showTitleBar = true }) {
   const [practiceCircuit, setCircuit] = useState(() => initialCircuit ?? createCircuit());
   const [practiceResult, setResult] = useState(() => simulate(practiceCircuit));
   const circuit = canvasRun?.circuit ?? practiceCircuit;
@@ -121,6 +123,24 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
   const [armedWire, setArmedWire] = useState(null);
   const flow = useReactFlow();
   const wrapperRef = useRef(null);
+  useEffect(() => {
+    const node = wrapperRef.current;
+    if (!node) return undefined;
+    let frame = 0;
+    const syncSize = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const viewport = flow.getViewport();
+        flow.setViewport(viewport, { duration: 0 });
+        window.dispatchEvent(new Event("resize"));
+      });
+    };
+    syncSize();
+    if (typeof ResizeObserver === "undefined") return () => cancelAnimationFrame(frame);
+    const observer = new ResizeObserver(syncSize);
+    observer.observe(node);
+    return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+  }, [flow, layoutSignal, showInspector]);
   const selectedWire = circuit.wires.find(wire => selectedWires.has(wire.id));
   const focusedPin = hoveredPin ?? selectedWire?.a;
   const activeNet = memoryBoard && focusedPin ? result.netOf.get(`${focusedPin.comp}#${focusedPin.pin}`) : undefined;
@@ -556,6 +576,12 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
       </aside>}
 
       <div className="ff-main">
+        {!formal && showTitleBar ? (
+          <LabCompactBar className="ff-compact-bar ff-title-bar" label="自由搭建标题栏">
+            <strong>自由搭建实验台</strong>
+            <small>从左侧拖入器件，连线后查看引脚电平</small>
+          </LabCompactBar>
+        ) : null}
         <div className="ff-toolbar">
           <div className="ff-power-control" title="总电源控制整块电路的供电，画布上的开关保持各自的位置。">
             <span>总电源</span>
@@ -592,7 +618,7 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
             setArmedWire(null);
             onWiringHelp();
           }} type="button">接线向导</button>}
-          <button aria-expanded={showInspector} onClick={() => setShowInspector(value => !value)} type="button">观测面板</button>
+          <DrawerToggle open={showInspector} controls="ff-inspector" onClick={() => setShowInspector(value => !value)}>观测面板</DrawerToggle>
           {formal && <button type="button" disabled={!circuit.wires.length} onClick={() => {
             setSelectedWires(new Set());
             onCanvasAction({ type: "clear-wires" });
@@ -663,7 +689,7 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
         </div>
       </div>
 
-      <aside className="ff-inspector" aria-label="观测面板" hidden={!showInspector}>
+      <LabDrawer id="ff-inspector" className="ff-inspector" label="观测面板" open={showInspector} onClose={() => setShowInspector(false)} closeLabel="收起观测面板">
         <section>
           <h4>状态</h4>
           <div className={`ff-status ${powered ? "ok" : "off"}`}>{powered ? "电源已合，可以操作" : "电源未合，导线全为高阻"}</div>
@@ -719,7 +745,7 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
             {log.length === 0 ? <li className="ff-empty">还没有操作</li> : null}
           </ol>
         </section>
-      </aside>
+      </LabDrawer>
 
       <MemoryDialog
         circuit={circuit}

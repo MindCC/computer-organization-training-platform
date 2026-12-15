@@ -1,0 +1,20 @@
+.dual-port-panel { display: grid; gap: 12px; padding: 14px; border: 1px solid #d5e2e5; border-radius: 12px; background: #fff; color: #173b47; }
+.dual-port-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.dual-port-head strong { font-size: 15px; }
+.dual-port-head p { margin: 4px 0 0; color: #526b75; font-size: 12.5px; line-height: 1.6; }
+.dual-port-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px 14px; }
+.dual-port-controls label { display: grid; gap: 4px; font-size: 12px; color: #526b75; }
+.dual-port-controls input[type="number"],
+.dual-port-controls input[type="text"] { width: 96px; padding: 6px 8px; border: 1px solid #cfdbe4; border-radius: 6px; font: inherit; color: inherit; }
+.dual-port-controls input[type="checkbox"] { margin-right: 6px; }
+.dual-port-check { display: inline-flex !important; align-items: center; }
+.dual-port-readout { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 8px 10px; border-radius: 8px; background: #f7faf9; font-size: 13px; }
+.dual-port-readout strong { font-size: 15px; }
+.dual-port-message { flex: 1 1 100%; color: #3d596a; line-height: 1.5; }
+.dual-port-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.dual-port-table th, .dual-port-table td { padding: 7px 8px; text-align: left; border-bottom: 1px solid #e2ecec; white-space: nowrap; }
+.dual-port-table tr.is-conflict td { background: #fff1ee; color: #8d3327; }
+@media (max-width: 720px) {
+  .dual-port-head { display: grid; }
+  .dual-port-table { display: block; overflow-x: auto; }
+}

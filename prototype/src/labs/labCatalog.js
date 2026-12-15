@@ -43,6 +43,12 @@ export const COURSE_LABS = Object.freeze([
     estimatedMinutes: 90,
     purposes: ["掌握静态随机存储器 RAM 的工作特性。", "掌握静态随机存储器 RAM 的读写方法。", "熟悉 6116、74LS273、74LS245 的引脚功能与连接方式。"],
     principles: "本实验沿用讲义名称。画布用一片单端口 6116 和一片地址寄存器 AR，同一排开关先送地址再送数据。~CE=0 时芯片选中。P2 锁存地址，WE=1 时点 P1 写入数据。读出时先释放开关侧总线，再设 WE=0。",
+    // A15：带版本的双端口教学模式，与上面单端口并存；旧存档缺省按 single-port 打开。
+    variants: [
+      { id: "single-port", label: "单端口 6116（原讲义实验）", version: "single-port-v1" },
+      { id: "dual-port", label: "双端口（同拍两端访问）", version: "dual-port-v1" },
+    ],
+    defaultVariant: "single-port",
     wires: MEMORY_LAB_WIRES,
     help: MEMORY_LAB_HELP,
     createInitial: createMemoryLabState,

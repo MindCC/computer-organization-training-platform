@@ -80,7 +80,10 @@ export function TeacherLearningMeasurement({ classId }) {
     {error && <p role="alert" className="learning-measurement-error">统一统计读取失败：{error}。{data ? '下方保留上次数据。' : '请重试。'}</p>}
     {!data && !error && <p role="status">正在汇总装机、画布实验、讲义报告和互动演示…</p>}
     {data && <>
-      <div className="learning-measurement-metrics">
+      {/* 当前记录：把来源、范围与分母写清楚，与全课程、讲义实验报告分页呈现 */}
+      <section className="learning-measurement-tier" data-measurement-tier="current" aria-label="当前记录统计">
+        <div className="learning-measurement-tier-heading"><h4>当前记录</h4><span>范围：{data.scope?.classLabel ?? '当前班级'} · 全课程 {data.scope?.courseItemCount ?? 36} 项 · 讲义实验报告另列 · 口径版本 v{data.version ?? 2}</span></div>
+        <div className="learning-measurement-metrics">
         <article>
           <span>有记录学生</span>
           <strong>{summary.recordedStudents} / {summary.enrolledStudents}</strong>
@@ -121,10 +124,14 @@ export function TeacherLearningMeasurement({ classId }) {
           <strong>{duration(summary.observedMinutes)}</strong>
           <small>另有预计时长 {duration(summary.estimatedMinutes)}</small>
         </article>
-      </div>
+        </div>
+      </section>
       {summary.activityCount === 0 && <p className="learning-measurement-empty">当前班级暂无装机、画布实验、讲义报告或互动演示记录。</p>}
       {data.quality.invalidPracticeDocuments > 0 && <p role="alert" className="learning-measurement-error">已跳过 {data.quality.invalidPracticeDocuments} 份损坏的装机练习记录。</p>}
       {data.quality.missingClassAttempts > 0 && <p role="status" className="learning-measurement-note">有 {data.quality.missingClassAttempts} 次讲义实验旧记录缺少提交班级，已保留并标记“班级缺失”，不计入提交时班级核对。</p>}
+      {/* 全课程：分母固定为全课程项数 × 班级人数，与“当前记录”和“讲义报告”分开算 */}
+      <section className="learning-measurement-tier" data-measurement-tier="whole-course" aria-label="全课程分模块统计">
+      <div className="learning-measurement-tier-heading"><h4>全课程</h4><span>分母：全课程 {data.scope?.courseItemCount ?? 36} 项 × {summary.enrolledStudents} 人 = {summary.wholeCourseRequiredPersonTimes ?? 0} 人次；讲义实验报告不计入</span></div>
       <div className="learning-measurement-table-wrap learning-measurement-modules"><table>
         <caption>公共口径分模块对比（正式装机、练习、画布、讲义报告、演示分列）</caption>
         <thead><tr>{['模块', '有记录学生', '完成率', '首次通过率', '最近通过率', '最终通过率', '首次 → 最佳均分', '失败提交率', '尝试 / 修订版', '实测时长', '预计时长'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
@@ -142,7 +149,10 @@ export function TeacherLearningMeasurement({ classId }) {
           <td>{duration(module.estimatedMinutes)}</td>
         </tr>)}</tbody>
       </table></div>
-      <div className="learning-measurement-courselab">
+      </section>
+      {/* 讲义实验报告：单独一层，分母与全课程 36 项互不混算 */}
+      <section className="learning-measurement-tier learning-measurement-courselab" data-measurement-tier="course-lab" aria-label="讲义实验报告统计">
+        <div className="learning-measurement-tier-heading"><h4>讲义实验报告</h4><span>另列一层：四份报告独立成批（{data.courseLab.activityCount ?? 0} 项活动 · {data.courseLab.attemptCount ?? 0} 次尝试），不并入全课程 {data.scope?.courseItemCount ?? 36} 项分母</span></div>
         <div className="learning-measurement-subheading">
           <div>
             <h4>讲义实验报告（另列，不计入全课程 {data.scope?.courseItemCount ?? 36} 项）</h4>
@@ -165,7 +175,7 @@ export function TeacherLearningMeasurement({ classId }) {
             <td>{item.missingClassCount}</td>
           </tr>)}</tbody>
         </table></div>
-      </div>
+      </section>
       {data.pendingMapping && data.pendingMapping.activityCount > 0 && <div className="learning-measurement-pending">
         <h4>待映射历史记录（{data.pendingMapping.activityCount} 项活动，不归入画布）</h4>
         <p>未注册的活动 ID：{data.pendingMapping.activityIds.join('、')}；共 {data.pendingMapping.submissionCount} 次提交，等待映射后再纳入课程口径。</p>

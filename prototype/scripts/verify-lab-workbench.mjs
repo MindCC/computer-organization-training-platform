@@ -86,6 +86,11 @@ try {
   await page.locator('.lab-observation summary').click();
   await expect(page.locator('.lab-observation .realtime-diagnostics')).toBeVisible();
   await page.locator('.lab-observation summary').click();
+  // A09 起挑战路径默认收起成抽屉：先展开再点「全展开」，否则按钮在 hidden 抽屉里。
+  if (await page.locator('#lab-course-route').isHidden()) {
+    await page.getByRole('button', { name: '展开课程路线', exact: true }).click();
+    await expect(page.locator('#lab-course-route')).toBeVisible();
+  }
   await page.locator('.route-fold-btn').filter({hasText:'全展开'}).click();
   // Every fixed circuit still renders, including large multi-port and later-chapter models.
   for(const model of CIRCUIT_CHALLENGES.filter(model=>model.id!=='computer-components')){

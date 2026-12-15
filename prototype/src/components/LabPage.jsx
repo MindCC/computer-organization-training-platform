@@ -39,6 +39,8 @@ import { nudgeClosePlan } from './ai/nudgePreference.js';
 import { circuitActionEvidence, safeCircuitAction } from '../circuit/circuitActionEvidence.js';
 import { apiRequest } from '../apiClient.js';
 import './labWorkbench.css';
+import './lab/labChrome.css';
+import { DrawerToggle, LabCompactBar, LabDrawer } from './lab/LabChrome.jsx';
 
 const CircuitFlowCanvas = lazy(() => import("./CircuitFlowCanvas.jsx").then((m) => ({ default: m.CircuitFlowCanvas })));
 const OverviewExplodedView = lazy(() => import("./OverviewExplodedView.jsx").then((m) => ({ default: m.OverviewExplodedView })));
@@ -244,6 +246,22 @@ function ReactFlowLab({l,cur,isMobile,studentKey,canvasFocus,setCanvasFocus,memo
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     };
+    // 抽屉开合只改变画布宽度：记住走线学生的平移/缩放，期间由 useCircuitViewport 触发的自动适配完成后写回。
+    const toggleRoute = useCallback(() => {
+      const selector = ".lab-studio-canvas-shell .circuit-flow-canvas .react-flow__viewport";
+      const before = document.querySelector(selector)?.style.transform || null;
+      setRouteCollapsed(open => {
+        const opening = open;
+        if (opening && before) {
+          const restore = () => {
+            const target = document.querySelector(selector);
+            if (target && target.style.transform !== before) target.style.transform = before;
+          };
+          [40, 120, 240, 400].forEach(delay => window.setTimeout(restore, delay));
+        }
+        return !open;
+      });
+    }, []);
     const freeformSpec = freeformSpecOf(cur.id);
     // 切换关卡时退出自由拼装
     useEffect(() => { setAssemblyMode(false); }, [cur.id]);
@@ -261,13 +279,13 @@ function ReactFlowLab({l,cur,isMobile,studentKey,canvasFocus,setCanvasFocus,memo
       <div className={`lab-studio ${parameterMode ? "parameter-exploration" : ""}`}>
         <ExperimentContext challenge={cur} record={l.currentRecord} onBack={()=>changeView('home')} exploration={parameterMode}/>
         <main className={`lab-studio-grid ${routeCollapsed ? "route-is-collapsed" : ""}`} style={{ "--route-width": `${routeWidth}px` }}>
-          <aside className="lab-studio-route" hidden={routeCollapsed} id="lab-course-route" aria-label="挑战路径">
+          <LabDrawer className="lab-studio-route" id="lab-course-route" label="挑战路径" open={!routeCollapsed} onClose={() => setRouteCollapsed(true)} closeLabel="收起挑战路径" showClose={false}>
             <div className="lab-studio-route-title">
               <strong>挑战路径</strong>
               <span className="route-fold-group">
                 <button className="route-fold-btn" onClick={() => setAllChapters(false)} type="button">全展开</button>
                 <button className="route-fold-btn" onClick={() => setAllChapters(true)} type="button">全收起</button>
-                <button aria-label="收起挑战路径" className="route-fold-btn route-collapse-btn" onClick={() => setRouteCollapsed(true)} title="收起挑战路径" type="button">◀</button>
+                <button aria-label="收起挑战路径" className="route-fold-btn route-collapse-btn" onClick={() => { toggleRoute(); }} title="收起挑战路径" type="button">◀</button>
               </span>
             </div>
             <div className="lab-studio-stepper">{LAB_STEP_CHAPTERS.map((group) => {
@@ -291,13 +309,13 @@ function ReactFlowLab({l,cur,isMobile,studentKey,canvasFocus,setCanvasFocus,memo
             })}</div>
             <section className="lab-studio-hint"><Sparkle size={18} /><strong>学习提示</strong><p>{meta.detail ?? cur.objective}</p></section>
             <div aria-label="拖拽调整挑战路径宽度" aria-orientation="vertical" className="route-resize-handle" onPointerDown={startRouteResize} role="separator" title="拖拽调整宽度" />
-          </aside>
+          </LabDrawer>
           <section className="lab-studio-workspace">
             <Suspense fallback={null}><FocusTimer target={{kind:'lab',id:cur.id}} title={cur.title}/></Suspense>
             <div className="lab-studio-controls">
               <div><span className="eyebrow">主画布</span><h1>{parameterMode ? `${cur.title} · 参数探索` : mapMode ? "挑战依赖地图" : sandboxMode ? "逻辑门沙盒" : assemblyMode ? `${cur.title} · 自由拼装` : cur.title}</h1><p>{parameterMode ? "改变条件，实时观察计算结果；可随时返回当前工作台。" : mapMode ? "完成一个关卡，解锁依赖它的后续关卡（仿图灵完备）" : sandboxMode ? "拖拽逻辑门自由拼装，实时看结果（练习模式，不计分）" : assemblyMode ? "自己拖门组装电路，判分通过即算过关" : l.currentCircuitModel.goal}</p>{!parameterMode && !sandboxMode && !assemblyMode && !mapMode && l.submitBlocked ? <p className="lab-studio-locked-notice" role="status"><WarningCircle size={16} weight="fill" />{l.submitBlockedReason}</p> : null}</div>
               <div className="lab-studio-actionbar">
-                <button className="lab-route-toggle" aria-expanded={!routeCollapsed} aria-controls="lab-course-route" onClick={() => setRouteCollapsed(current => !current)} type="button">{routeCollapsed ? "展开课程路线" : "收起课程路线"}</button>
+                <DrawerToggle className="lab-route-toggle" open={!routeCollapsed} controls="lab-course-route" onClick={toggleRoute}>{routeCollapsed ? "展开课程路线" : "收起课程路线"}</DrawerToggle>
                 <button className={`sandbox-toggle parameter-toggle ${parameterMode ? "active" : ""}`} aria-pressed={parameterMode} onClick={() => setParameterMode(current => !current)} type="button">{parameterMode ? "← 返回工作台" : "参数实验"}</button>
                 <button className={`sandbox-toggle ${!parameterMode && mapMode ? "active" : ""}`} onClick={() => { setParameterMode(false); setMapMode(!mapMode); setSandboxMode(false); setAssemblyMode(false); }} type="button">{mapMode ? "← 返回挑战" : "🗺 依赖地图"}</button>
                 {freeformSpec ? <button className={`sandbox-toggle ${!parameterMode && assemblyMode ? "active" : ""}`} onClick={() => { setParameterMode(false); setAssemblyMode(!assemblyMode); setSandboxMode(false); setMapMode(false); }} type="button">{assemblyMode ? "← 固定连线" : "🔧 自由拼装"}</button> : null}
@@ -354,11 +372,11 @@ function CourseLabMenu({ progress, onSelect }) {
 }
 
 function ExperimentContext({challenge,record,onBack,overview=false,exploration=false}) {
-  return <div className="lab-experiment-context" aria-label="当前实验">
+  return <LabCompactBar className="lab-experiment-context" label="当前实验">
     <button className="lab-context-back" aria-label="返回课程首页" onClick={onBack} type="button"><ArrowLeft size={16}/>课程首页</button>
     <div className="lab-studio-current"><span>{exploration?'参数实验':overview?'计算机组成探索':'电路实验室'} · {challengeOrderOf(challenge.id)} / {CHALLENGES.length}</span><strong>{challenge.title}</strong><em className={exploration?'exploration':statusTone(record?.status??'not-started')}>{exploration||overview?'探索模式':statusText(record?.status??'not-started')}</em></div>
     <div className="lab-studio-score">{exploration?<><strong>不计分</strong><small>不修改关卡记录</small></>:isParticipationChallenge(challenge)?<><strong>参与型</strong><small>探索完成即通过</small></>:<><span>得分</span><strong>{record?.bestScore??0}</strong><small>/ 100</small></>}</div>
-  </div>;
+  </LabCompactBar>;
 }
 
 // Hidden circuit instances retain their draft. Their window-level undo handlers

@@ -184,6 +184,53 @@ try {
   const overviewTotal = await page.locator(".teacher-quest-overview").count();
 assert.equal(await page.locator(".teacher-quest-overview:visible").count(), 1, `quest overview renders (visible); total=${overviewTotal}`);
 
+  // A10 教师概览分层：当前记录 / 全课程 / 讲义实验报告三层各有分母来源，章节层再分章节与本层报告列表
+  const tiers = ['current', 'whole-course', 'course-lab'];
+  for (const tier of tiers) {
+    const block = page.locator(`.learning-measurement-tier[data-measurement-tier="${tier}"]`);
+    await expect(block).toHaveCount(1);
+    await expect(block.locator('.learning-measurement-tier-heading')).toBeVisible();
+  }
+  await expect(page.locator('.learning-measurement-tier[data-measurement-tier="whole-course"] .learning-measurement-tier-heading')).toContainText('分母');
+  await expect(page.locator('.learning-measurement-tier[data-measurement-tier="whole-course"] .learning-measurement-tier-heading')).toContainText('人次');
+  await expect(page.locator('[data-overview-tier="chapters"] .overview-tier-heading')).toContainText('个实验');
+  await expect(page.locator('[data-overview-tier="lab-reports"]')).toHaveCount(1);
+
+  // 学科洞察下钻→学习证据→关闭，必须回到原章节行、原筛选
+  const overviewRegion = page.getByRole('region', { name: '班级探索进度' });
+  const firstChapterRow = overviewRegion.locator('.teacher-quest-chapter').first();
+  const firstChapterTitle = await firstChapterRow.locator('.teacher-quest-chapter-title strong').innerText();
+  await firstChapterRow.getByRole('button', { name: /课程明细/ }).click();
+  const chapterDialog = page.getByRole('dialog', { name: /课程明细/ });
+  await expect(chapterDialog).toBeVisible();
+  await chapterDialog.getByRole('button', { name: '学习证据' }).first().click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await page.getByRole('button', { name: '关闭明细' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(overviewRegion.locator('.teacher-quest-chapter').first().locator('.teacher-quest-chapter-title strong')).toHaveText(firstChapterTitle);
+
+  // 390 宽可读且能返回
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, '教师概览 390 宽无横向溢出');
+  await page.setViewportSize({ width: 1440, height: 1040 });
+
+  // 投影模式不显示个人成绩：班级分母保留，个人成绩列与姓名列隐藏，并给出说明
+  await page.evaluate(() => document.documentElement.setAttribute('data-projection', 'true'));
+  await expect.poll(() => page.evaluate(() => document.documentElement.getAttribute('data-projection'))).toBe('true');
+  const cellDisplay = () => page.evaluate(() => getComputedStyle(document.querySelector('.learning-measurement .learning-measurement-modules tbody tr td:nth-child(7)')).display);
+  const detailDisplay = () => page.evaluate(() => {
+    const panel = document.querySelector('.teacher-studio-main .teacher-detail-panel');
+    return panel ? getComputedStyle(panel).display : 'absent';
+  });
+  await expect.poll(cellDisplay).toBe('none');
+  await expect(measurement.locator('.learning-measurement-metrics')).toBeVisible();
+  const projectionNote = await page.evaluate(() => getComputedStyle(document.querySelector('.teacher-studio-main .learning-measurement'), '::after').content);
+  assert.ok(projectionNote.includes('投影模式'), `投影模式应显示说明，实际 ${projectionNote}`);
+  await page.evaluate(() => document.documentElement.removeAttribute('data-projection'));
+  await expect.poll(cellDisplay).not.toBe('none');
+  await page.locator('.teacher-student-table .record-row').first().waitFor({ state: 'visible', timeout: 20_000 }).catch(() => {});
+  assert.ok(['none', 'absent'].includes(await detailDisplay()), '取消投影后个人成绩恢复显示，详情面板按需打开');
+
   // 学情分析助手
   await openTeacherWorkspace(page, TEACHER_WORKSPACE.statistics, TEACHER_WORKSPACE.assistant);
   assert.equal(await page.locator(".teacher-assistant-panel").count() >= 1, true, "assistant panel renders");

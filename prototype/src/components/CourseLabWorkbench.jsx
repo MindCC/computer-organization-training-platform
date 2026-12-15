@@ -21,6 +21,9 @@ import { ALU_REPORT_KEYS, courseWorksheet, mismatchedWorksheetCells } from "../l
 import { coursePracticeError, courseWiringPoints, EMPTY_PRACTICE } from "../labs/freeform/courseCanvasPractice.js";
 import "./courseLab.css";
 import "./freeform/freeform.css";
+import "./lab/labChrome.css";
+import { DrawerToggle, LabCompactBar, LabDrawer } from "./lab/LabChrome.jsx";
+import { DualPortPanel } from "./DualPortPanel.jsx";
 
 const emptyAnswers = () => ({ microWords: {}, tableEntries: {} });
 const boardConfirmations = {
@@ -77,6 +80,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const [wiringFocus, setWiringFocus] = useState(0);
   const [boardChange, setBoardChange] = useState(null);
   const [boardNotice, setBoardNotice] = useState("");
+  const [dualPortOpen, setDualPortOpen] = useState(false);
   const guideDetails = useRef(null);
   const canvasWorkspace = useRef(null);
   const reportSection = useRef(null);
@@ -379,7 +383,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
 
   return (
     <div className="course-lab course-lab-freeform" ref={observationRef}>
-      <header className="cl-hero">
+      <LabCompactBar className="cl-hero" label="实验标题与进度">
           <div><h2>{lab.title}</h2><p>{lab.goal}</p></div>
           <div className="cl-hero-stats">
             <div><span>引脚连通</span><strong>{progress.connected}/{progress.total}</strong></div>
@@ -388,15 +392,17 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
             <div><span>实测进度</span><strong>{progress.done}/{progress.totalMeasurements}</strong></div>
             <div title={run.wiringSource === "reference" ? "示例接线会直接扣掉 10 分接线分。把线一根根删光，或点「清空导线，自己接线」，再自己接满可重新拿到 10 分。" : undefined}>
               <span>接线分</span><strong>{run.wiringSource === "reference" ? "扣 10 分" : run.wiringSource === "manual" && !wiringPoints ? "待核对" : `${wiringPoints}/10`}</strong></div>
-            <button className="ghost-button" type="button" aria-expanded={reportVisible} aria-controls="cl-report-pane"
-              onClick={() => setReportVisible(current => !current)}>{reportVisible ? "收起报告" : "展开报告"}</button>
+            <DrawerToggle className="ghost-button" open={reportVisible} controls="cl-report-pane"
+              onClick={() => setReportVisible(current => !current)}>{reportVisible ? "收起报告" : "展开报告"}</DrawerToggle>
+            {memory ? <button type="button" className="ghost-button" onClick={() => setDualPortOpen(true)}>双端口模式</button> : null}
           </div>
-      </header>
+      </LabCompactBar>
       <div className="cl-workarea" data-report-open={reportVisible} style={reportWidth ? { '--cl-report-width': `${reportWidth}px` } : undefined}>
         <div id="cl-lab-canvas" className="cl-freeform-workspace" ref={canvasWorkspace}>
         {/* 画布选中器件时同步给讲义对照图 */}
+        {dualPortOpen && memory ? <DualPortPanel studentId={student.id ?? "practice"} onClose={() => setDualPortOpen(false)} /> : null}
 
-        <FreeformLab height="max(560px, calc(100dvh - 175px))" canvasRun={run} onCanvasAction={act}
+        <FreeformLab height="max(560px, calc(100dvh - 175px))" layoutSignal={reportVisible} canvasRun={run} onCanvasAction={act}
           onCanvasReset={() => { if (!inFlight.current) setBoardChange("reset"); }}
           guideFocus={guideFocus} timerFeedback={timerFeedback} boardNotice={boardNotice}
           wiringHelp={wiringHelp} onWiringHelp={toggleWiringHelp} wiringPair={wiringPair} wiringFocus={wiringFocus} wrongWires={wiringGuide?.wrong}
@@ -404,7 +410,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
         </div>
         {reportVisible && <LabPaneResize label="调整步骤与报告栏宽度" controls="cl-report-pane"
           minWidth={255} maxShare={0.66} onResize={setReportWidth} />}
-        <section ref={reportSection} id="cl-report-pane" className="cl-panel cl-report-pane" aria-label="实验记录和报告" hidden={!reportVisible}>
+        <LabDrawer as="section" ref={reportSection} id="cl-report-pane" className="cl-panel cl-report-pane" label="实验记录和报告" open={reportVisible} onClose={() => setReportVisible(false)} showClose={false}>
           <header><h3>实验步骤与报告</h3></header>
           <div className="cl-report-scroll" tabIndex={0} aria-label="实验表格与报告填写">
           {wiringGuide ? <CourseWiringGuide pair={wiringPair} sections={wiringGuide.sections} missing={wiringGuide.missing.length} wrong={wiringGuide.wrong}
@@ -504,7 +510,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
             {report && <a className="ghost-button" href={report.downloadUrl} download>{downloadLabel}</a>}
           </div>
           </footer>
-        </section>
+        </LabDrawer>
       </div>
 
       {boardChange && <dialog ref={boardDialog} className="cl-completion-dialog" aria-labelledby="cl-board-dialog-title" onClose={() => setBoardChange(null)}>

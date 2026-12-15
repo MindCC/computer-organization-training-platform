@@ -1,4 +1,4 @@
-﻿import { spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtemp, rm,cp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -81,6 +81,10 @@ const allowedVerifiers = new Set([
   "scripts/verify-ui-versions.mjs",
   // A08 学生首页当前任务优先级与地图位置恢复
   "scripts/verify-student-home.mjs",
+  // A09 实验台共享紧凑标题栏与抽屉
+  "scripts/verify-lab-chrome.mjs",
+  // A15 实验二双端口教学模式：同拍两端访问、同址冲突不写入
+  "scripts/verify-dual-port.mjs",
 ]);
 const verifier = String(process.argv[2] ?? "").replaceAll("\\", "/");
 const production = process.argv.includes('--production');

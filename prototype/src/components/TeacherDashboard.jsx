@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useState } from "react";
 import { ArrowsClockwise, ChalkboardTeacher, ChartDonut, ChartLineUp, ClipboardText, DesktopTower, Exam, Export, Robot, Student } from "@phosphor-icons/react";
 import { adaptHardwareGameSummary } from "../shared/api/teacherOverviewAdapter.js";
+import { LEARNING_ITEMS } from "../platformLogic.js";
 import { useVisibilityInterval } from "../hooks/useVisibilityInterval.js";
 import { TeacherClassSidebar } from "./teacher/TeacherClassSidebar.jsx";
 import { TeacherClassSummary } from "./teacher/TeacherClassSummary.jsx";
@@ -20,6 +21,7 @@ import { TaskLibrary } from './classroom/teacher/TaskLibrary.jsx';
 import { TaskLearningPanel } from './classroom/teacher/TaskLearningPanel.jsx';
 
 const OVERVIEW_REFRESH_MS = 45_000;
+const LEARNING_ITEM_COUNT = LEARNING_ITEMS.length;
 const ClassManagement = lazy(()=>import('./teacher/TeacherClassManagement.jsx').then(m=>({default:m.TeacherClassManagement})));
 const QuestionBankPage = lazy(()=>import('./teacher/QuestionBankPage.jsx').then(m=>({default:m.QuestionBankPage})));
 const STATISTIC_ITEMS = [
@@ -49,6 +51,7 @@ export function TeacherStudioDashboard({
   const selectedClass = teacherClasses.find((item) => item.id === selectedTeacherClassId);
   const assistant = buildTeacherAssistantInsights(classOverview, selectedClass);
   const students = classOverview?.students ?? [];
+  const summaryStudentCount = classOverview?.summary?.studentCount ?? students.length;
   const hardwareSummary = adaptHardwareGameSummary(classOverview?.hardwareGameSummary);
   const [lastRefreshAt, setLastRefreshAt] = useState(() => Date.now());
   const [statistic, setStatistic] = useState('overview');
@@ -138,8 +141,11 @@ export function TeacherStudioDashboard({
           {workspace==='statistics'&&statistic==='value-added'&&(selectedTeacherClassId?<TeacherValueAddedEvaluation key={selectedTeacherClassId} classId={selectedTeacherClassId}/>:<p>请先选择班级以查看增值评价。</p>)}
 
           <div hidden={workspace !== 'statistics' || statistic !== 'overview'}>
-
+          {/* A10 分层：① 当前记录与全课程分母（统一测量三页签）② 章节完成度 ③ 讲义实验报告待批列表。
+              每层单独标注人数/项数/人次与分母来源，学生记录与图表共用同一分母提示。 */}
           {selectedTeacherClassId ? <TeacherLearningMeasurement key={`measurement:${selectedTeacherClassId}`} classId={selectedTeacherClassId}/> : null}
+          <section className="overview-tier" data-overview-tier="chapters" aria-label="章节完成度与班级概览">
+            <div className="overview-tier-heading"><h3>章节完成度</h3><span>分母：全课程 {LEARNING_ITEM_COUNT} 个实验 × {students.length || summaryStudentCount} 名学生；完成人次按学生－实验计，参与型只记完成</span></div>
           {selectedTeacherClassId ? (
             <TeacherQuestSection
               selectedClass={selectedClass}
@@ -151,7 +157,11 @@ export function TeacherStudioDashboard({
             />
           ) : null}
           <TeacherClassSummary classOverview={classOverview} students={students} hardwareSummary={hardwareSummary} />
-          {selectedTeacherClassId ? <CourseLabReview key={`lab-review:${selectedTeacherClassId}`} classId={selectedTeacherClassId} /> : null}
+          </section>
+          {selectedTeacherClassId ? <section className="overview-tier" data-overview-tier="lab-reports" aria-label="讲义实验报告批阅">
+            <div className="overview-tier-heading"><h3>讲义实验报告</h3><span>另列一层：四份报告各自独立成批，报告与课堂尝试按 attempt_id 对齐，不并入上面的课程分母</span></div>
+            <CourseLabReview key={`lab-review:${selectedTeacherClassId}`} classId={selectedTeacherClassId} />
+          </section> : null}
           </div>
 
           <div hidden={workspace !== 'teaching'}>

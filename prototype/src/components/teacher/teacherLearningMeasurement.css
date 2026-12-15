@@ -22,11 +22,40 @@
 .learning-measurement-definitions dt {color:#173b47;font-weight:600;}
 .learning-measurement-definitions dd {margin:0;overflow-wrap:anywhere;min-width:0;}
 .learning-measurement-note {padding:10px 12px;border-radius:7px;background:#fff8e8;color:#6b4b12;line-height:1.6;}
+/* A10 分层：当前记录 / 全课程 / 讲义实验报告三层，各自标出分母来源 */
+.learning-measurement-tier {margin-top:14px;padding-top:12px;border-top:1px solid #e4eeed;}
+.learning-measurement-note + .learning-measurement-tier {margin-top:0;padding-top:0;border-top:0;}
+.learning-measurement-tier[data-measurement-tier="current"] {margin-top:0;padding-top:0;border-top:0;}
+.learning-measurement-tier-heading {display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+.learning-measurement-tier-heading h4 {margin:0;font-size:15px;color:#173b47;}
+.learning-measurement-tier-heading span {color:#526b75;font-size:12px;line-height:1.5;}
+.learning-measurement-tier .learning-measurement-metrics {margin:10px 0 4px;}
 .learning-measurement-subheading {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:18px 0 6px;}
 .learning-measurement-subheading h4,.learning-measurement-pending h4 {margin:0 0 4px;font-size:15px;}
 .learning-measurement-subheading p,.learning-measurement-pending p {margin:0;color:#526b75;font-size:13px;line-height:1.6;}
 .learning-measurement-pending {margin-top:14px;padding:12px;border:1px solid #ead7a8;border-radius:9px;background:#fffaf0;}
 .learning-measurement td small {display:block;margin-top:3px;color:#526b75;font-size:11px;}
+/* A10 教师概览分层标题：章节完成度 / 讲义实验报告各自一层，分母提示紧随标题 */
+.overview-tier {margin:0 20px 18px;padding:18px;background:#fff;border:1px solid #d5e2e5;border-radius:12px;color:#173b47;min-width:0;}
+.overview-tier-heading {display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+.overview-tier-heading h3 {margin:0;font-size:17px;}
+.overview-tier-heading span {color:#526b75;font-size:12px;line-height:1.5;max-width:64ch;}
+.overview-tier .teacher-studio-summary {padding:0;margin:0 0 10px;border:0;background:none;}
+@media(max-width:700px){.overview-tier {margin:0 8px 14px;padding:12px;}.overview-tier-heading {display:grid;}}
+/* 投影：教师概览只留匿名班级指标；个人成绩与姓名一律不投到教室屏幕上。
+   个人成绩出现在三处：统一测量的成绩/均分列、明细下钻的姓名列、学生详情面板。 */
+html[data-projection="true"] .teacher-studio-main .teacher-detail-panel,
+html[data-projection="true"] .teacher-studio-main .learning-measurement-metrics article:nth-child(5),
+html[data-projection="true"] .teacher-studio-main .learning-measurement-modules td:nth-child(7),
+html[data-projection="true"] .teacher-studio-main .teacher-student-table .record-row > :nth-child(1),
+html[data-projection="true"] .teacher-studio-main .teacher-student-table .record-row > :nth-child(2) { display: none !important; }
+html[data-projection="true"] .teacher-studio-main .learning-measurement::after {
+  content: "投影模式：已隐藏个人成绩与姓名，只显示班级聚合分母";
+  display: block;
+  margin-top: 8px;
+  color: #465d72;
+  font-size: 12px;
+}
 .learning-metric-trigger {padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:inherit;text-align:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer;}
 .learning-metric-trigger:hover,.learning-metric-trigger:focus-visible {color:#0f6b73;outline:2px solid #156d78;outline-offset:2px;border-radius:4px;}
 .learning-measurement-drilldown {display:grid;gap:10px;}
