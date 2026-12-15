@@ -1,5 +1,6 @@
 import { HARDWARE_GAME_CASES } from "../src/hardwareGame.js";
 import { LEARNING_ITEMS, summarizeLearning } from "../src/platformLogic.js";
+import { buildCourseLabExportData } from "./learningMeasurement.js";
 import { buildZip } from "./zipArchive.js";
 
 /**
@@ -15,10 +16,12 @@ import { buildZip } from "./zipArchive.js";
 
 function escapeCsv(value) {
   const text = String(value ?? "");
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const neutralized = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return /[",\n\r]/.test(neutralized) ? `"${neutralized.replace(/"/g, '""')}"` : neutralized;
 }
 
-function renderScoresCsv(students, learningItems = LEARNING_ITEMS) {
+function renderScoresCsv(students, learningItems = LEARNING_ITEMS, courseLab = null) {
+  const labs = courseLab?.labs ?? [];
   const header = [
     "学号", "姓名", "完成率", "平均分", "尝试次数",
     ...learningItems.flatMap((challenge) => [
@@ -27,7 +30,19 @@ function renderScoresCsv(students, learningItems = LEARNING_ITEMS) {
       `${challenge.shortTitle}尝试次数`,
       `${challenge.shortTitle}耗时`,
     ]),
+    ...labs.flatMap((lab) => [
+      `${lab.shortTitle}报告状态`,
+      `${lab.shortTitle}首次分`,
+      `${lab.shortTitle}最近分`,
+      `${lab.shortTitle}尝试次数`,
+      `${lab.shortTitle}修订版`,
+    ]),
   ];
+  const courseLabOf = (student, labId) => {
+    const byId = student.id != null ? courseLab.byStudent?.[String(student.id)] : null;
+    const byUsername = courseLab.byStudent?.[String(student.username)];
+    return (byId ?? byUsername)?.[labId] ?? null;
+  };
   const rows = students.map((student) => [
     student.username,
     student.displayName,
@@ -37,6 +52,16 @@ function renderScoresCsv(students, learningItems = LEARNING_ITEMS) {
     ...learningItems.flatMap((challenge) => {
       const record = student.progress[challenge.id];
       return [record?.status, record?.bestScore, record?.attempts, record?.timeSpentMinutes];
+    }),
+    ...labs.flatMap((lab) => {
+      const entry = courseLab ? courseLabOf(student, lab.id) : null;
+      return [
+        entry?.status ?? "",
+        entry?.firstScore ?? "",
+        entry?.latestScore ?? "",
+        entry?.attempts ?? "",
+        entry?.revisions ?? "",
+      ];
     }),
   ]);
   return [header, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\n");
@@ -98,6 +123,7 @@ export function buildClassArchive({ db, classId, className, students, summary })
   const attempts = collectClassAttempts(db, classId);
   const notes = collectClassNotes(db, classId);
   const hardwareAttempts = collectHardwareAttempts(db, classId);
+  const courseLab = buildCourseLabExportData(db, classId);
 
   // attempts.json：按学生聚合
   const attemptsByStudent = {};
@@ -153,11 +179,11 @@ export function buildClassArchive({ db, classId, className, students, summary })
   const safeClassName = String(className ?? `class-${classId}`).replace(/[\\/:*?"<>|]/g, "_");
 
   return buildZip([
-    { name: "scores.csv", content: renderScoresCsv(students) },
+    { name: "scores.csv", content: renderScoresCsv(students, LEARNING_ITEMS, courseLab) },
     { name: "attempts.json", content: JSON.stringify(Object.values(attemptsByStudent), null, 2) },
     { name: "notes.json", content: JSON.stringify(Object.values(notesByStudent), null, 2) },
     { name: "hardware.json", content: JSON.stringify(hardware, null, 2) },
-    { name: "summary.json", content: JSON.stringify(summary, null, 2) },
+    { name: "summary.json", content: JSON.stringify({ ...summary, courseLab: courseLab.summary }, null, 2) },
   ]);
 }
 

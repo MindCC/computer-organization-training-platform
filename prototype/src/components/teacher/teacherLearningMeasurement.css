@@ -18,7 +18,19 @@
 .learning-measurement-definitions {margin-top:12px;color:#526b75;line-height:1.65;}
 .learning-measurement-definitions summary {cursor:pointer;color:#173b47;font-weight:600;}
 .learning-measurement-definitions dl {margin-bottom:0;}
-.learning-measurement-definitions dl div {display:grid;grid-template-columns:110px 1fr;gap:12px;padding:7px 0;border-bottom:1px solid #edf2f1;}
+.learning-measurement-definitions dl div {display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;padding:7px 0;border-bottom:1px solid #edf2f1;}
 .learning-measurement-definitions dt {color:#173b47;font-weight:600;}
-.learning-measurement-definitions dd {margin:0;}
-@media(max-width:700px){.learning-measurement {padding:12px;}.learning-measurement-heading {display:grid;}.learning-measurement-heading button {justify-self:start;}.learning-measurement-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}.learning-measurement-metrics strong {font-size:18px;}.learning-measurement-definitions dl div {grid-template-columns:1fr;gap:2px;}}
+.learning-measurement-definitions dd {margin:0;overflow-wrap:anywhere;min-width:0;}
+.learning-measurement-note {padding:10px 12px;border-radius:7px;background:#fff8e8;color:#6b4b12;line-height:1.6;}
+.learning-measurement-subheading {display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:18px 0 6px;}
+.learning-measurement-subheading h4,.learning-measurement-pending h4 {margin:0 0 4px;font-size:15px;}
+.learning-measurement-subheading p,.learning-measurement-pending p {margin:0;color:#526b75;font-size:13px;line-height:1.6;}
+.learning-measurement-pending {margin-top:14px;padding:12px;border:1px solid #ead7a8;border-radius:9px;background:#fffaf0;}
+.learning-measurement td small {display:block;margin-top:3px;color:#526b75;font-size:11px;}
+.learning-metric-trigger {padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:inherit;text-align:inherit;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer;}
+.learning-metric-trigger:hover,.learning-metric-trigger:focus-visible {color:#0f6b73;outline:2px solid #156d78;outline-offset:2px;border-radius:4px;}
+.learning-measurement-drilldown {display:grid;gap:10px;}
+.learning-measurement-drilldown-actions {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.learning-measurement-drilldown table {width:100%;min-width:560px;border-collapse:collapse;font-size:13px;}
+.learning-measurement-drilldown th,.learning-measurement-drilldown td {padding:9px 8px;text-align:left;border-bottom:1px solid #e2ecec;vertical-align:top;}
+@media(max-width:700px){.learning-measurement {padding:12px;}.learning-measurement-heading {display:grid;}.learning-measurement-heading button {justify-self:start;}.learning-measurement-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}.learning-measurement-metrics strong {font-size:18px;}.learning-measurement-definitions dl div {grid-template-columns:minmax(0,1fr);gap:2px;}.learning-measurement-subheading {display:grid;}.learning-measurement-subheading button {justify-self:start;}}

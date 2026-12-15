@@ -103,7 +103,8 @@ import { createXiaoxinTeacherRouter } from './xiaoxin/teacherRoutes.js';
 import { createStudyWorkspaceRouter } from './studyWorkspaceRoutes.js';
 import { createLoginFailureTracker, isTrustedRequestOrigin } from "./security.js";
 import { createTaskLibraryRouter } from './taskLibraryRoutes.js';
-import { buildClassArchive, archiveFileName } from "./classArchiveService.js";
+import { buildClassArchive, archiveFileName, renderScoresCsv } from "./classArchiveService.js";
+import { buildCourseLabExportData } from "./learningMeasurement.js";
 import { buildUnifiedMistakeBook, createLearningPracticeRouter } from "./learningPractice.js";
 import { createPhotoMistakeRouter } from "./photoMistakeRoutes.js";
 import { hostedDemoMiddleware } from "../src/shared/demoNavigation.js";
@@ -582,7 +583,11 @@ export function createApp(options = {}) {
     audit(req, "export_csv", { targetType: "class", targetId: classId });
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename=class-${classId}-scores.csv`);
-    res.send(renderScoresCsv(overview.students.map(student => ({...student,displayName:res.locals.presentStudentName(student.displayName)}))));
+    res.send(renderScoresCsv(
+      overview.students.map(student => ({ ...student, displayName: res.locals.presentStudentName(student.displayName) })),
+      LEARNING_ITEMS,
+      buildCourseLabExportData(db, classId),
+    ));
   });
 
   app.get("/api/teacher/classes/:id/archive.zip", requireRole("teacher"), (req, res, next) => {
@@ -1072,30 +1077,6 @@ export function parseStudentCsv(text) {
     }
   }
   return rows;
-}
-
-function renderScoresCsv(students) {
-  const header = ["学号", "姓名", "完成率", "平均分", "尝试次数", ...CHALLENGES.flatMap((challenge) => [`${challenge.shortTitle}状态`, `${challenge.shortTitle}最高分`, `${challenge.shortTitle}尝试次数`, `${challenge.shortTitle}耗时`])];
-  const rows = students.map((student) => [
-    student.username,
-    student.displayName,
-    `${student.summary.completionRate}%`,
-    student.summary.averageScore,
-    student.summary.totalAttempts,
-    ...LEARNING_ITEMS.flatMap((challenge) => {
-      const record = student.progress[challenge.id];
-      return [record.status, record.bestScore, record.attempts, record.timeSpentMinutes];
-    }),
-  ]);
-  return [header, ...rows].map((row) => row.map(escapeCsv).join(",")).join("\n");
-}
-
-function escapeCsv(value) {
-  const text = String(value ?? "");
-  // Excel / LibreOffice 会把 = + - @ 开头的内容当公式执行（CSV 注入）。
-  // 先中和公式前缀，再处理引号与换行转义。
-  const neutralized = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return /[",\n\r]/.test(neutralized) ? `"${neutralized.replace(/"/g, '""')}"` : neutralized;
 }
 
 /** 校验并规范化显示名：限制长度与字符集，避免公式前缀与控制字符进入导出文件与 AI 载荷。 */

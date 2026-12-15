@@ -10,6 +10,7 @@ import { courseCanvasMeasurements, courseCanvasProgress, replayCourseCanvas } fr
 import { ALU_REPORT_KEYS, courseWorksheet, mismatchedWorksheetCells } from "../src/labs/freeform/courseWorksheet.js";
 import { COURSE_CANVAS_PRACTICE, gradeCourseCanvas } from "../src/labs/freeform/courseCanvasPractice.js";
 import { fillCourseLabTemplate } from "./courseLabTemplate.js";
+import { listCourseLabReportVersions } from "./learningMeasurement.js";
 
 const error = (status, message) => Object.assign(new Error(message), { status });
 const notFound = () => error(404, "报告不存在");
@@ -232,21 +233,7 @@ export function createCourseLabReportService({ db }) {
 
   function listReports({ classId, ownsClass }) {
     if (!ownsClass(classId)) throw notFound();
-    const rows = db.prepare(`SELECT r.id, r.lab_id AS labId, r.filename, r.size, r.score, r.passed,
-        r.attempt_id AS attemptId, r.created_at AS createdAt, r.student_id AS studentId, u.display_name AS studentName, u.username,
-        COALESCE(r.score_details, json_extract(a.result_json, '$.scoreDetails')) AS scoreDetailsJson
-      FROM course_lab_reports r JOIN users u ON u.id = r.student_id
-      LEFT JOIN challenge_attempts a ON a.id = r.attempt_id
-      WHERE r.class_id = ? OR (r.attempt_id IS NULL AND r.class_id IS NULL AND EXISTS
-        (SELECT 1 FROM class_members cm WHERE cm.student_id=r.student_id AND cm.class_id=?))
-      ORDER BY r.id DESC`).all(classId, classId);
-    const seen = new Set();
-    return rows.filter(row => {
-      const key = `${row.studentId}:${row.labId}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    }).map(reportFields);
+    return listCourseLabReportVersions(db, classId).map(reportFields);
   }
 
   function saveProgress({ studentId, labId, classId, actions, completedFields, surface }) {
