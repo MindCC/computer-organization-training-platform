@@ -1,5 +1,6 @@
 import { chromium, expect } from '@playwright/test';
 import { fillLoginForm, gotoApp, submitLoginForm } from './lib/qaLogin.mjs';
+import { maskStudentName } from '../server/studentNamePrivacy.js';
 
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -19,7 +20,7 @@ try {
   await dialog.getByRole('textbox', { name: '姓名' }).fill('设置测试学生');
   await dialog.getByRole('button', { name: '保存设置' }).click();
   await expect(dialog.getByRole('status')).toContainText('个人设置已保存');
-  await expect(page.locator('.profile-button')).toContainText('设置测试学生');
+  await expect(page.locator('.profile-button')).toContainText(maskStudentName('设置测试学生'));
 
   await dialog.getByLabel('当前密码').fill('错误密码');
   await dialog.getByLabel('新密码', { exact: true }).fill('NewPassword123!');

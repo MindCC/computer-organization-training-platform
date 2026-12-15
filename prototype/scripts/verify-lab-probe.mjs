@@ -11,6 +11,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { chromium, expect } from "@playwright/test";
 import { gotoApp, fillLoginForm, submitLoginForm } from "./lib/qaLogin.mjs";
+import { clickTopNavItem } from "./nav-helpers.mjs";
 
 const base = process.env.PROTOTYPE_APP_URL ?? "http://127.0.0.1:5173";
 const artifacts = path.resolve(process.env.QA_ARTIFACT_DIR ?? "qa-artifacts", "lab-probe");
@@ -33,7 +34,7 @@ check("学生进入讲义实验页", async () => {
   const login = page.waitForResponse(r => r.url().endsWith("/api/auth/login"));
   await submitLoginForm(page);
   assert.equal((await login).status(), 200);
-  await page.getByRole("button", { name: "实训平台", exact: true }).click();
+  await clickTopNavItem(page, "讲义实验");
   const links = page.getByRole("region", { name: "讲义实验" }).getByRole("button");
   await expect(links).toHaveCount(4);
   await links.filter({ hasText: "运算器组成" }).click();

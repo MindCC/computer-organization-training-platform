@@ -7,7 +7,7 @@ try {
   await page.goto(process.env.PROTOTYPE_URL ?? 'http://127.0.0.1:5173/', { waitUntil: 'domcontentloaded' });
   const result = await page.evaluate(async () => {
     const sceneSource = await (await fetch('/src/components/nativeComputerScene.js')).text();
-    const cameraModule = sceneSource.match(/import\s*\{\s*PerspectiveCamera\s*\}\s*from\s*["']([^"']+)["']/)[1];
+    const cameraModule = sceneSource.match(/import\s*\{[^}]*\bPerspectiveCamera\b[^}]*\}\s*from\s*["']([^"']+)["']/s)[1];
     const { PerspectiveCamera } = await import(cameraModule);
     const { createNativeComputerScene } = await import('/src/components/nativeComputerScene.js');
     const original = PerspectiveCamera.prototype.lookAt;
@@ -26,9 +26,10 @@ try {
     canvas.releasePointerCapture = () => {};
     const before = current;
     function drag(button) {
-      canvas.dispatchEvent(new PointerEvent('pointerdown', { button, clientX: 500, clientY: 300, cancelable: true }));
-      canvas.dispatchEvent(new PointerEvent('pointermove', { button, clientX: 560, clientY: 330 }));
-      canvas.dispatchEvent(new PointerEvent('pointerup', { button, clientX: 560, clientY: 330 }));
+      const init = { pointerId: 1, pointerType: 'mouse', bubbles: true, cancelable: true };
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { ...init, button, clientX: 500, clientY: 300 }));
+      canvas.dispatchEvent(new PointerEvent('pointermove', { ...init, button, clientX: 560, clientY: 330 }));
+      canvas.dispatchEvent(new PointerEvent('pointerup', { ...init, button, clientX: 560, clientY: 330 }));
       return current;
     }
     const middle = drag(1);

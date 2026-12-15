@@ -15,6 +15,7 @@ page.on("pageerror", (e) => pageErrors.push(e.message));
 // 1. 教师登录（两个会话，模拟多设备）
 await gotoApp(page, appUrl);
 await fillLoginForm(page, { username: "teacher", password: "ChangeMe123!" });
+await page.locator('[data-login-role="teacher"]').click();
 await submitLoginForm(page);
 await page.locator(".profile-button").waitFor({ state: "visible", timeout: 20_000 });
 
@@ -25,15 +26,13 @@ await fetch(apiUrl + "/api/auth/login", {
   body: JSON.stringify({ username: "teacher", password: "ChangeMe123!" }),
 });
 
-// 2. 打开设置页，查看活跃会话
-const settingsButton = page.getByRole("button", { name: "课堂设置" });
-if (!(await settingsButton.isVisible().catch(() => false))) {
-  await page.locator(".profile-button").click();
-}
-await settingsButton.click();
+// 2. 打开设置页，查看活跃会话（个人设置 → 课堂管理标签）
+await page.locator(".profile-button").click();
+await page.getByRole("button", { name: "个人设置", exact: true }).click();
 // 设置弹层是懒加载的：先等弹层出现
 const overlay = page.locator(".settings-overlay");
 await overlay.waitFor({ state: "visible", timeout: 30_000 });
+await overlay.getByRole("tab", { name: "课堂管理", exact: true }).click();
 
 await overlay.getByText("活跃会话", { exact: true }).first().waitFor({ state: "visible", timeout: 30_000 });
 console.log("活跃会话 section visible");
@@ -68,10 +67,10 @@ await fetch(apiUrl + `/api/teacher/classes/${classId}/import-students`, {
 // 退出教师，登录学生
 await page.getByRole("button", { name: "关闭" }).click();
 await page.waitForTimeout(400);
-await page.getByRole("button", { name: "退出登录" }).click().catch(async () => {
+if (!(await page.getByRole("button", { name: "退出登录" }).isVisible().catch(() => false))) {
   await page.locator(".profile-button").click();
-  await page.getByRole("button", { name: "退出登录" }).click();
-});
+}
+await page.getByRole("button", { name: "退出登录" }).click();
 // 退出教师，登录学生。退出后重新加载一次应用，确保弹层/菜单都已收起来，
 // 拿到干净的游客首屏再登录（否则残留浮层会让登录入口点不到）。
 await page.keyboard.press("Escape").catch(() => {});
@@ -82,12 +81,10 @@ await page.waitForTimeout(2500);
 const postLogin = await page.locator("body").innerText().catch(() => "");
 console.log("STUDENT POST-LOGIN:", JSON.stringify(postLogin.slice(0, 200)));
 
-// 打开设置（学生个人设置）——通过侧边栏「学习设置」
-await page.getByRole("button", { name: "学习设置" }).click().catch(async () => {
-  await page.locator(".profile-button").click();
-  await page.waitForTimeout(400);
-  await page.getByRole("button", { name: "个人设置" }).click();
-});
+// 打开设置（学生个人设置）——通过顶部头像菜单「个人设置」
+await page.locator(".profile-button").click();
+await page.waitForTimeout(400);
+await page.getByRole("button", { name: "个人设置", exact: true }).click();
 await page.waitForTimeout(800);
 const settingsText = await page.locator(".settings-panel").innerText().catch(() => "NO PANEL");
 console.log("STUDENT SETTINGS PANEL:", JSON.stringify(settingsText.slice(0, 300)));

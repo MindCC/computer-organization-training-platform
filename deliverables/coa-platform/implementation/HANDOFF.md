@@ -46,22 +46,21 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 ### 2. 浏览器脚本剩余未通过项（A00 未覆盖部分）
 
 原清单中「未通过 / 中断」共 **28 项**（含 `platform-audit`，其修订后复测已 22 项通过）。
-本轮及后续共转绿 **8 项**，仍有 **20 项**未处理。已定位但未修的：
+本轮及后续共转绿 **12 项**（新增：`empty-states`、`class-management`、`sessions`、`account-settings`），仍有 **15 项**未通过。已定位的：
 
 | 脚本 | 断点 | 已知信息 |
 |---|---|---|
-| `sessions` | 找不到 `.profile-button` | 页面加载后**没有发出登录请求**，疑与登录门户入口或会话建立方式有关；未能定位到产品缺陷证据 |
-| `class-management` | 5s 超时 | 清单记为「脚本期望明文姓名，页面显示脱敏」。保持脱敏不改，脚本应按学生标识定位 |
-| `home-design` | `.home-workshop-scene img` 未找到 | 已修掉「项目板条件断言」与「标题句号」两处（`把原理，接成电路。` → 无句号）；此处涉及首页暖阳工坊视觉结构，属设计稿对齐，需单独核对 |
-| `empty-states` | 教师数据页文本超时 | 需用当前空班入口复测 |
+| `home-design` | `.home-workshop-scene img` 未找到 | 首页已改版为 `CourseAdventureMap` 课程地图，旧暖阳工坊/项目板/`quest-primary-action` 断言均已下线，需按新版设计重写 |
+| `mobile` | 137 通过 / 10 失败 | `teacher-ai-mode` 未先切「教学活动」导致任务链未创建，后续课堂与学生页导航级联失败；窄屏点击二级菜单时被悬浮「小芯随行学伴」拦截，需再判定脚本时序或浮层遮挡 |
+| `middle-pan` | 中键拖拽朝向断言失败 | **产品回退候选**：`OrbitControls` 默认中键为缩放，`09ab49a0` 的中键平移在 `bb267aba` 被覆盖；脚本取值/事件冒泡已修 |
+| `lab-probe` | 引脚探针 / 器件手册 8 项失败 | **产品回退候选**：`60d3a9a4` 的探针与手册界面当前 `FreeformLab` 已无引用；入口导航已修，首项转绿 |
 
-完全未动的（各自断点见原 CSV）：`3d`、`shop-story`、`hardware-story`、`shop-service`、
-`demo-linkage`、`immersive-workbench`、`middle-pan`、`lab-probe`、`interactive-demos`、
-`custom-customer`、`learning-integration`、`workbench-curriculum`、`account-settings`、
-`mobile`、`courseware-redesign`。
+其余未动（各自断点见原 CSV）：`3d`、`shop-story`、`hardware-story`、`shop-service`、
+`demo-linkage`、`immersive-workbench`、`interactive-demos`、`custom-customer`、
+`learning-integration`、`workbench-curriculum`、`courseware-redesign`。
 
-其中多数涉及：渲染属性（`blender-glb` / 开机属性）、脱敏姓名、旧入口、有条件渲染
-（`project-chapter-board`）。处理方式应与本轮一致：**先证明是脚本失效还是产品缺陷，只改脚本，不为通过放宽断言**。
+其中多数涉及：渲染属性（`blender-glb` / 开机属性）、旧入口、有条件渲染
+（`project-chapter-board`）与演示主题断言。处理方式应与本轮一致：**先证明是脚本失效还是产品缺陷，只改脚本，不为通过放宽断言**。
 
 ### 3. S2–S5 未开始
 
