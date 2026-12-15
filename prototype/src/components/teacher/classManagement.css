@@ -16,3 +16,8 @@
 .teacher-class-selector .teacher-studio-sidebar { align-items:center; }.teacher-class-select { min-width:0; }.teacher-class-select select { width:100%; }
 @media(max-width:1000px) { .class-management-grid { grid-template-columns:1fr; } }
 @media(max-width:600px) { .class-management { padding:18px 14px; }.class-create-form,.class-import-panel,.class-roster { padding:14px; }.class-management-actions button,.class-import-tools a { white-space:normal; }.class-management-heading { align-items:flex-start; } }
+
+/* A23 归档状态与操作：归档后只读，可取消归档 */
+.class-archive-actions { display: flex; align-items: center; gap: 8px; margin-left: 8px; }
+.class-state { padding: 3px 8px; border-radius: 999px; background: #eef8f4; color: #12503f; font-size: 12px; font-weight: 600; }
+.class-state.is-archived { background: #f1f3f5; color: #5c6b78; }

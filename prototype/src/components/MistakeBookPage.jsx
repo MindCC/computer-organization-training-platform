@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import { api } from "../apiClient.js";
 import { StudyMascot } from './ai/StudyMascot.jsx';
 import { PhotoImportDialog } from "./photo/PhotoImportDialog.jsx";
+import { InlineCorrection } from "./mistakes/InlineCorrection.jsx";
 import { PhotoMistakeTools } from "./photo/PhotoMistakeTools.jsx";
 import { ReviewPaperDialog } from "./photo/ReviewPaperDialog.jsx";
 import { canJoinReviewPaper } from "../photoMistakes.js";
@@ -159,6 +160,7 @@ export function MistakeBookPage({ navigateToChallenge, changeView, openStudyTarg
                     <ArrowRight size={14} /> {readOnly ? item.source === 'assignment' ? '前往作业管理' : '教师试讲此内容' : item.source === "lab" ? "回到该关卡练习" : item.source === "practice" ? "重练这道题" : item.source==='demo'?'回到章节演示练习':item.source==='service'?'重做维修工单':"回看原作业"}
                   </button></div>
                   )}
+                  {!readOnly && item.source !== "photo" && item.questionId ? <InlineCorrection item={item} readOnly={readOnly} onCorrected={entry => { if (entry?.openKnowledge) changeView("notes", { focusKnowledgePointId: entry.openKnowledge }); }} /> : null}
                   {!readOnly && item.source === "assignment" && item.type !== "short_answer" ? <AssignmentReview item={item} onUpdated={async () => setBook(await api.mistakes())} /> : null}
                 </article>
               ))}

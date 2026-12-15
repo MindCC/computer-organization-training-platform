@@ -53,6 +53,17 @@ try{
   await expect(page.locator('.pomodoro-panel')).toHaveCount(0);await expect(page.getByRole('link',{name:'导出实验报告',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'关闭明细',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
   await clickTopNavItem(page,'教师看板');await expect(page.locator('.teacher-studio')).toBeVisible();
+  // A23：归档后班级从可用列表移除（只读语义），取消归档后重新可选
+  assert.equal((await page.request.post(`${app}/api/teacher/classes/${id}/archive`)).status(), 200);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await expect(page.locator('.teacher-studio')).toBeVisible();
+  const classOptions = await page.locator('.teacher-class-select select option').allTextContents();
+  assert.ok(!classOptions.some(option => option.includes(title)), '归档后班级不应出现在可用列表');
+  assert.equal((await page.request.post(`${app}/api/teacher/classes/${id}/unarchive`)).status(), 200);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await expect(page.locator('.teacher-studio')).toBeVisible();
+  const restored = await page.locator('.teacher-class-select select option').allTextContents();
+  assert.ok(restored.some(option => option.includes(title)), '取消归档后班级重新可选');
   await page.locator('.profile-button').click();await page.getByRole('button',{name:'个人设置',exact:true}).click();const settings=page.getByRole('dialog');await settings.getByRole('tab',{name:'课堂管理',exact:true}).click();await expect(settings.getByLabel('选择学生CSV文件')).toBeVisible();await expect(settings.getByLabel('学生导入 CSV')).toBeVisible();await expect(settings.getByRole('button',{name:'导入学生',exact:true})).toBeDisabled();
   assert.deepEqual(errors,[]);console.log('PASS: class creation/cancel/compact toolbar, CSV file and paste import, row errors and credentials, student login, roster refresh, mobile and reload persistence.');
 }catch(e){await page.screenshot({path:'qa-artifacts/class-management-failure.png',fullPage:true});throw e;}finally{await browser.close();}
