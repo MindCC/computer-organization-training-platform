@@ -20,6 +20,7 @@ import { observePrediction } from "../labs/freeform/coursePredictions.js";
 import { ALU_REPORT_KEYS, courseWorksheet, mismatchedWorksheetCells } from "../labs/freeform/courseWorksheet.js";
 import { missingAluFields } from "../labs/freeform/aluProbes.js";
 import { datapathCycleColumns, locateFirstDatapathDifference, DATAPATH_FAULT_SAMPLES } from "../labs/freeform/datapathCycles.js";
+import { cpuTraceIndex, cpuTraceRowFocus, cpuTraceWrites } from "../labs/freeform/cpuTrace.js";
 import { coursePracticeError, courseWiringPoints, EMPTY_PRACTICE } from "../labs/freeform/courseCanvasPractice.js";
 import "./courseLab.css";
 import "./freeform/freeform.css";
@@ -483,12 +484,18 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
               </div>;
             })()}
           </>}
-          {cpu && evidence.trace.length > 0 && <table>
-            <thead><tr><th>微地址</th><th>24 位实测控制字</th><th>后继</th></tr></thead>
-            <tbody>{evidence.trace.map((row, index) => <tr key={index}>
-              <td>{row.label}</td><td><code>{row.word.toString(2).padStart(24, "0")}</code></td><td>{row.nextLabel}</td>
-            </tr>)}</tbody>
-          </table>}
+          {cpu && evidence.trace.length > 0 && <div className="cl-cpu-trace" aria-label="微程序逐拍索引">
+            <p>逐拍索引 {evidence.trace.length} 拍 · 存储写拍 {cpuTraceWrites(evidence.trace).length} 次；点表行联动画布。</p>
+            <table>
+              <thead><tr><th>微地址</th><th>24 位实测控制字</th><th>后继</th><th>操作</th></tr></thead>
+              <tbody>{cpuTraceIndex(evidence.trace).map(row => <tr key={row.index}
+                onClick={() => locateDevice(cpuTraceRowFocus(row))} role="button" tabIndex={0}
+                onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); locateDevice(cpuTraceRowFocus(row)); } }}>
+                <td>{row.label}</td><td><code>{row.wordBits}</code></td><td>{row.nextLabel}</td>
+                <td>{row.microOp ?? "—"}{row.ramWrite ? "（写存储）" : ""}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
         </div>
         <fieldset className="cl-course-fieldset cl-answers" disabled={busy}>
           {cpu && <FetchPrediction fieldRef={predictionField} value={answers.prediction ?? ""} onLocateDevice={locateDevice}

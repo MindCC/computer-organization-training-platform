@@ -488,3 +488,10 @@
 .course-lab .cl-datapath-cycles th, .course-lab .cl-datapath-cycles td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #e2ecec; white-space: nowrap; }
 .course-lab .cl-datapath-cycles tr.is-conflict td { background: #fff1ee; color: #8d3327; }
 .course-lab .cl-datapath-cycles details { margin-top: 4px; font-size: 11.5px; color: #526b75; }
+
+/* A17 微程序逐拍索引：选中行联动画布 */
+.course-lab .cl-cpu-trace { margin: 6px 0 10px; }
+.course-lab .cl-cpu-trace table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.course-lab .cl-cpu-trace th, .course-lab .cl-cpu-trace td { padding: 4px 6px; text-align: left; border-bottom: 1px solid #e2ecec; }
+.course-lab .cl-cpu-trace tbody tr { cursor: pointer; }
+.course-lab .cl-cpu-trace tbody tr:focus-visible, .course-lab .cl-cpu-trace tbody tr:hover { background: #f2fbf8; outline: 2px solid #105eba; outline-offset: -2px; }
