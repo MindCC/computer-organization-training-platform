@@ -10,6 +10,7 @@
  */
 
 import { COURSE_CHAPTERS } from "./courseChapters.js";
+import { CONCEPT_FILL_QUESTIONS } from "./labs/freeform/conceptFillQuestions.js";
 import { KNOWLEDGE_POINTS, knowledgePointOf } from "./knowledgePoints.js";
 import { CURRICULUM_QUESTIONS } from './circuit/curriculumQuestions.js';
 
@@ -436,6 +437,8 @@ export const ASSIGNMENT_QUESTIONS = Object.freeze([
     analysis: "I/O 接口负责数据缓冲、信号转换、设备选择等；算术运算是运算器（ALU）的职责。",
   },
   ...CURRICULUM_QUESTIONS.map((question) => ({ ...question, kpId: knowledgePointOf(question.kpId)?.id ?? question.kpId })),
+  // A18：38 条无题概念的补充题（教师审核后可继续扩充）
+  ...CONCEPT_FILL_QUESTIONS,
 ]);
 
 const VALID_CHAPTER_IDS = new Set(COURSE_CHAPTERS.map((chapter) => chapter.id));
@@ -446,7 +449,11 @@ export function questionsForChapter(chapterId) {
   return ASSIGNMENT_QUESTIONS.filter((question) => question.chapterId === chapterId);
 }
 
-export function chapterQuestionLimit(chapterId){return Math.max(10,KNOWLEDGE_POINTS.filter(kp=>kp.chapterId===chapterId).length+2);}
+export function chapterQuestionLimit(chapterId){
+  const concepts=KNOWLEDGE_POINTS.filter(kp=>kp.chapterId===chapterId).length;
+  const fills=CONCEPT_FILL_QUESTIONS.filter(question=>question.chapterId===chapterId).length;
+  return Math.max(10,concepts+fills+2);
+}
 
 export function questionOf(questionId) {
   return ASSIGNMENT_QUESTIONS.find((question) => question.id === questionId) ?? null;

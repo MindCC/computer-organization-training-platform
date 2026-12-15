@@ -21,10 +21,17 @@ test('metadata rejects invented goals and unknown node roles rather than silentl
   assert.throws(()=>validateTaskChain({...chain,knowledgePointIds:['imaginary']}),/知识/);
   assert.throws(()=>validateTaskChain({...chain,stages:chain.stages.map(s=>({...s,purpose:'imaginary'}))}),/作用/);
 });
-test('a goal without questions never gets unrelated graded questions disguised as evidence',()=>{
-  const goal=knowledgePointsByChapter('ch4').find(p=>!questionsForChapter('ch4').some(q=>q.kpId===p.id));
-  assert.ok(goal);
-  const chain=validateTaskChain(buildTeachingTemplate('remediation',['ch4'],[goal.id]));
-  assert.equal(chain.stages.some(s=>s.type==='practice'),false);
-  assert.ok(chain.stages.some(s=>s.purpose==='retest'&&s.type==='custom'));
+test('a goal never gets unrelated graded questions disguised as evidence',()=>{
+  // A18 之后 ch4 的概念都有题：此处验证「目标是本章概念时，练习只取该章题目」
+  const chapter='ch4';
+  const concepts=knowledgePointsByChapter(chapter);
+  assert.ok(concepts.length>0);
+  const covered=concepts.filter(concept=>questionsForChapter(chapter).some(q=>q.kpId===concept.id));
+  assert.equal(covered.length,concepts.length,'ch4 所有概念都已有题');
+  const chapterQuestions=new Set(questionsForChapter(chapter).map(q=>q.id));
+  const chain=validateTaskChain(buildTeachingTemplate('remediation',[chapter],[concepts[0].id]));
+  for(const stage of chain.stages.filter(s=>s.type==='practice')){
+    for(const id of stage.questionIds) assert.ok(chapterQuestions.has(id),`${id} 必须属于本章题库`);
+  }
+  assert.ok(chain.stages.some(s=>s.purpose==='retest'));
 });

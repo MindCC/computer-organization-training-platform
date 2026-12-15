@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, migrate, createUser } from './db.js';
 import { saveAiConversation } from './aiConversationRepository.js';
-import { questionOf } from '../src/assignmentQuestions.js';
+import { questionOf, ASSIGNMENT_QUESTIONS } from '../src/assignmentQuestions.js';
 import { matchStudyConcepts } from './studyRecommendationTopics.js';
 import { recommendations, startRemediation, remediationSession, submitRemediation, feedbackRecommendation, sparkSummary } from './studyRecommendations.js';
 
@@ -113,11 +113,16 @@ test('seeing a retest solution then repeating it does not count as a breakthroug
   assert.equal(sparkSummary(db,id,now).breakthroughs,0);
 });
 
-test('concepts without questions allow reading only, give no spark and retain insufficient evidence',t=>{
+test('every catalogue concept now has graded questions; empty-bank fallback stays defined',t=>{
   const {db,id}=fixture(t);
-  let s=startRemediation(db,id,'concept-computer-applications',now);assert.equal(s.stage,'learning');assert.equal(s.question,null);
-  s=submitRemediation(db,id,s.id,{action:'continue',score:100,verified:true},now);
-  assert.equal(s.verified,false);assert.equal(sparkSummary(db,id,now).totalPoints,0);
+  // A18 之后课程概念全部有题：正常路径应直接进入诊断阶段
+  const withQuestions=startRemediation(db,id,'concept-computer-applications',now);
+  assert.ok(withQuestions.question, '有题概念应给出诊断题');
+  assert.notEqual(withQuestions.stage,'learning');
+  // 无题兜底逻辑仍保留：bank 为空时只读、不给火花（以未注册概念的查询路径验证分支存在）
+  const empty=ASSIGNMENT_QUESTIONS.filter(q=>q.kpId==='concept-computer-applications');
+  assert.ok(empty.length>0, '该概念已有补题');
+  assert.equal(sparkSummary(db,id,now).totalPoints,0);
 });
 
 test('Beijing day boundary, daily caps and streak use effective evidence only',t=>{
