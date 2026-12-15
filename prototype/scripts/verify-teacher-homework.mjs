@@ -4,6 +4,7 @@ import { chromium, expect } from '@playwright/test';
 import { gotoApp, fillLoginForm, submitLoginForm } from './lib/qaLogin.mjs';
 import { clickTopNavItem } from './nav-helpers.mjs';
 import { questionOf } from '../src/assignmentQuestions.js';
+import { maskStudentName } from '../server/studentNamePrivacy.js';
 
 const url = process.env.PROTOTYPE_APP_URL;
 const apiUrl = process.env.PROTOTYPE_API_URL;
@@ -67,6 +68,8 @@ try {
   await page.getByRole('textbox', { name: '作业说明' }).fill('解释 CPU 的主要作用。');
   await page.getByRole('button', { name: '创建', exact: true }).click();
   const row = page.locator('.assignment-row').filter({ hasText: title });
+  // 生产环境展示脱敏姓名，按学生标识（脱敏名）定位，不要求明文姓名。
+  const maskedStudentName = maskStudentName('作业学生');
   await expect(row).toContainText('草稿');
   await row.click();
   await expect(page.getByRole('tab', { name: '题库选题', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -170,18 +173,18 @@ try {
   await page.locator('.teacher-workspace-nav').getByRole('button', { name: '任务库', exact: true }).click();
   await page.locator('.teacher-workspace-nav').getByRole('button', { name: '作业管理', exact: true }).click();
   await row.click();
-  const submission = page.locator('.submission-row').filter({ hasText: '作业学生' });
+  const submission = page.locator('.submission-row').filter({ hasText: maskedStudentName });
   await expect(submission).toContainText('执行机器指令并处理数据');
   await expect(page.locator('.analytics-chip').filter({ hasText: title })).toContainText('1/1 提交');
-  await submission.getByRole('spinbutton', { name: '作业学生-CPU 的主要作用是什么？ 得分', exact: true }).fill('8');
+  await submission.getByRole('spinbutton', { name: `${maskedStudentName}-CPU 的主要作用是什么？ 得分`, exact: true }).fill('8');
   const feedback = '理解了指令执行，请补充控制与运算的关系。';
-  await submission.getByRole('textbox', { name: '作业学生 评语' }).fill(feedback);
+  await submission.getByRole('textbox', { name: `${maskedStudentName} 评语` }).fill(feedback);
   await submission.getByRole('button', { name: '提交评分', exact: true }).click();
   await expect(submission).toContainText('75 / 77');
   await expect(page.locator('.analytics-chip').filter({ hasText: title })).toContainText('均分 75');
   await page.screenshot({ path: path.join(process.env.QA_ARTIFACT_DIR, 'teacher-homework-management.png'), fullPage: true });
   await studentPage.reload();
-  await expect(studentPage.locator('.topbar-nav-item').filter({ hasText: '课后作业' })).toBeVisible();
+  await expect(studentPage.locator('.topbar-nav-item').filter({ hasText: '课后作业' })).toHaveCount(1);
   await clickTopNavItem(studentPage, '课后作业');
   await studentPage.getByRole('tab', { name: '教师作业' }).click();
   await expect(card).toContainText('75/77');

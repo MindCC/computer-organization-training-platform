@@ -23,10 +23,11 @@
 
 验收清单：`implementation/验收清单-已填.csv`，60 项中 **7 项通过、53 项待验**。
 
-### A00 的 6 项转绿（均为脚本失效，非产品缺陷）
+### A00 的 8 项转绿（均为脚本失效，非产品缺陷）
 
 `assignment-questions`、`parameter-playground`、`task-library`、`records-screen`、
-`teacher-fixes`、`teacher-dashboard`。逐项原因见 `A00-浏览器脚本核查.md`。
+`teacher-fixes`、`teacher-dashboard`、`teacher-homework`、`task-library-learning`。
+逐项原因见 `A00-浏览器脚本核查.md`。
 
 ## 二、未完成
 
@@ -45,7 +46,7 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 ### 2. 浏览器脚本剩余未通过项（A00 未覆盖部分）
 
 原清单中「未通过 / 中断」共 **28 项**（含 `platform-audit`，其修订后复测已 22 项通过）。
-本轮转绿 **6 项**，仍有 **22 项**未处理。已定位但未修的：
+本轮及后续共转绿 **8 项**，仍有 **20 项**未处理。已定位但未修的：
 
 | 脚本 | 断点 | 已知信息 |
 |---|---|---|
@@ -57,7 +58,7 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 完全未动的（各自断点见原 CSV）：`3d`、`shop-story`、`hardware-story`、`shop-service`、
 `demo-linkage`、`immersive-workbench`、`middle-pan`、`lab-probe`、`interactive-demos`、
 `custom-customer`、`learning-integration`、`workbench-curriculum`、`account-settings`、
-`mobile`、`courseware-redesign`、`teacher-homework`、`task-library-learning`。
+`mobile`、`courseware-redesign`。
 
 其中多数涉及：渲染属性（`blender-glb` / 开机属性）、脱敏姓名、旧入口、有条件渲染
 （`project-chapter-board`）。处理方式应与本轮一致：**先证明是脚本失效还是产品缺陷，只改脚本，不为通过放宽断言**。

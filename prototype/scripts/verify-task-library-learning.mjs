@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { fillLoginForm } from './lib/qaLogin.mjs';
+import { maskStudentName } from '../server/studentNamePrivacy.js';
 
 // 任务链学情回归：任务库卡片完成度、各环节学情与「学情统计」同源联动。
 // 造数全部走真实 API（发布课堂、学生接受并提交），不断言任何模拟数据。
@@ -75,11 +76,11 @@ try {
 
   await dialog.getByRole('button',{name:'查看本次课堂',exact:true}).click();
   await dialog.locator('.task-learning-stages ol>li').first().getByRole('button',{name:'查看学生反馈',exact:true}).click();
-  await dialog.getByRole('region',{name:'单个任务学生反馈'}).getByText('学生乙',{exact:true}).waitFor();
+  await dialog.getByRole('region',{name:'单个任务学生反馈'}).getByText(maskStudentName('学生乙'),{exact:true}).waitFor();
   await dialog.getByRole('region',{name:'单个任务学生反馈'}).getByText('0 分 · 提交 1 次',{exact:true}).waitFor();
   await dialog.locator('.task-learning-stages ol>li').first().getByRole('button',{name:'在学情统计中查看',exact:true}).click();
   await teacher.getByText('课堂完成度与报告',{exact:true}).waitFor();
-  await teacher.getByRole('region',{name:'单个任务学生反馈'}).getByText('学生乙',{exact:true}).waitFor();
+  await teacher.getByRole('region',{name:'单个任务学生反馈'}).getByText(maskStudentName('学生乙'),{exact:true}).waitFor();
   await teacher.locator('.task-learning-scope').getByText(new RegExp(`课堂 #${sessionId}`)).waitFor();
   await api(jar,`/api/teacher/sessions/${sessionId}/end`,'POST');
   // 新课堂开始后，从任务库选择旧场次仍保留旧场次及节点筛选。
