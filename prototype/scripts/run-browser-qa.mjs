@@ -79,6 +79,8 @@ const allowedVerifiers = new Set([
   "scripts/verify-xiaoxin-v2.mjs",
   // A07 界面版本开关、投影/重连与键盘触控导航
   "scripts/verify-ui-versions.mjs",
+  // A08 学生首页当前任务优先级与地图位置恢复
+  "scripts/verify-student-home.mjs",
 ]);
 const verifier = String(process.argv[2] ?? "").replaceAll("\\", "/");
 const production = process.argv.includes('--production');

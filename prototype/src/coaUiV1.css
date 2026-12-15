@@ -36,7 +36,6 @@ html[data-ui-version="coa-v1"] summary {
    顶栏的模糊放在伪元素上：backdrop-filter 会成为 fixed 后代的包含块，直接加在 .topbar
    上会把固定定位的二级菜单坐标系改成相对顶栏。 */
 html[data-ui-version="coa-v1"] .topbar {
-  position: relative;
   isolation: isolate;
   background: transparent;
 }

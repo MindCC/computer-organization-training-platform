@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ADVENTURE_MAP_SIZE, buildAdventureMap } from "../../adventureMapModel.js";
+import { mapSessionKey, readMapPosition, writeMapPosition } from "../../adventureMapSession.js";
 import { COURSEWARE } from "../../courseware.js";
 import { ExperimentThumbnail } from '../ExperimentThumbnail.jsx';
 import "./courseAdventureMap.css";
@@ -71,17 +72,30 @@ function Compass() {
   );
 }
 
+function mapStorage() {
+  try { return typeof window !== "undefined" ? window.sessionStorage : null; } catch { return null; }
+}
+
 export function CourseAdventureMap({ progress = {}, onOpenChallenge, userId = null }) {
   const model = useMemo(() => buildAdventureMap(progress), [progress]);
-  const [selectedId, setSelectedId] = useState(() => model.currentRegionId ?? "ch1");
-  const [view, setView] = useState(FULL_VIEW);
+  const sessionKey = mapSessionKey(userId);
+  const [restored] = useState(() => readMapPosition(mapStorage(), sessionKey, {
+    regionIds: model.regions.map((region) => region.chapterId),
+    mapWidth: MAP_W,
+    mapHeight: MAP_H,
+  }));
+  const [selectedId, setSelectedId] = useState(() => restored?.selectedId ?? model.currentRegionId ?? "ch1");
+  const [view, setView] = useState(() => restored?.view ?? FULL_VIEW);
   const [dragging, setDragging] = useState(false);
   const [artLoaded, setArtLoaded] = useState(false);
   const svgRef = useRef(null);
   const viewRef = useRef(view);
   const gestureRef = useRef(null);
   const regionRefs = useRef({});
-  const selectedByUserRef = useRef(false);
+  const selectedByUserRef = useRef(Boolean(restored?.selectedId));
+  useEffect(() => {
+    writeMapPosition(mapStorage(), sessionKey, { selectedId, view });
+  }, [selectedId, view, sessionKey]);
   const ids = useId().replace(/:/g, "");
   const inspectorId = `adventure-inspector-${ids}`;
   const headingId = `adventure-heading-${ids}`;

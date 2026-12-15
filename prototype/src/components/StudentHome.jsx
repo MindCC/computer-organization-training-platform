@@ -4,6 +4,7 @@ import { formatEstimatedMinutes } from "../courseRoute.js";
 import { buildFirstUseSteps } from "../questExperience.js";
 import { buildStudentHomeEmptyState } from "../emptyStates.js";
 import { buildCompletionOverview } from "../completionOverview.js";
+import { deriveStudentHomeTask } from "../studentHomeTask.js";
 import { CurrentMissionCard } from "./classroom/student/CurrentMissionCard.jsx";
 import { FirstUseGuide } from "./quest/FirstUseGuide.jsx";
 import { buildProjectChapters, buildStudentProjectSummary } from "../courseWorkbenchState.js";
@@ -13,7 +14,7 @@ import './studentHome.css';
 import { TaskChainHome } from './classroom/student/TaskChainHome.jsx';
 import { StudyRecommendations } from './learning/StudyRecommendations.jsx';
 
-export function StudentHome({ progress, routeGroups, navigateToChallenge, summary, notes, onOpenKnowledge, onOpenDemo, classroomViewModel, onClassroomEnter, projects = [], onOpenProjects, userId = "anonymous", isTeacher = false, onOpenTeaching }) {
+export function StudentHome({ progress, routeGroups, navigateToChallenge, summary, notes, onOpenKnowledge, onOpenDemo, classroomViewModel, onClassroomEnter, projects = [], assignments = [], onOpenProjects, onOpenAssignments, userId = "anonymous", isTeacher = false, onOpenTeaching }) {
   const firstUseSteps = buildFirstUseSteps(progress);
   const homeEmptyState = buildStudentHomeEmptyState(summary, routeGroups);
   const completion = buildCompletionOverview(summary);
@@ -25,6 +26,21 @@ export function StudentHome({ progress, routeGroups, navigateToChallenge, summar
   const projectSummary = buildStudentProjectSummary(projects);
   const projectChapters = buildProjectChapters(projects);
   const [expandedProjectChapters, setExpandedProjectChapters] = useState({});
+  const homeTask = deriveStudentHomeTask({ classroomViewModel, routeGroups, progress, assignments, projects });
+  const homeTaskAction = homeTask?.actionLabel && homeTask?.target && (
+    homeTask.target.type === "challenge"
+    || homeTask.target.type === "classroom"
+    || (homeTask.target.type === "projects" && onOpenProjects)
+    || (homeTask.target.type === "assignment" && onOpenAssignments)
+  );
+  function openHomeTask(task) {
+    const target = task?.target;
+    if (!target) return;
+    if (target.type === "classroom") onClassroomEnter?.(target.sessionId ?? classroomViewModel?.sessionId);
+    else if (target.type === "challenge") navigateToChallenge(target.id);
+    else if (target.type === "projects") onOpenProjects?.(target);
+    else if (target.type === "assignment") onOpenAssignments?.(target);
+  }
 
   if(classroomViewModel?.active&&!classroomViewModel.ended&&classroomViewModel.studentStatus!=='completed'&&classroomViewModel.mission?.key==='task-chain')return <TaskChainHome viewModel={classroomViewModel} onEnter={()=>onClassroomEnter?.(classroomViewModel.sessionId)}/>;
   if (classroomViewModel?.active && classroomViewModel.mission?.key!=='task-chain') {
@@ -107,6 +123,20 @@ export function StudentHome({ progress, routeGroups, navigateToChallenge, summar
         <div><span className="eyebrow">计算机组成原理 · 实践课程</span><h1>把原理，接成电路</h1><p>从认识部件到搭建系统，沿着课程路线完成每一次探索。</p></div>
         <span className="home-course-count">{routeGroups.length} 章课程 <span aria-hidden="true">/</span> {routeGroups.reduce((count, group) => count + group.items.length, 0)} 项实验</span>
       </header>
+
+      {homeTask ? (
+        <section className={`home-current-task kind-${homeTask.kind}`} data-testid="home-current-task" data-home-task-kind={homeTask.kind} aria-labelledby="home-current-task-heading">
+          <div className="home-current-task-copy">
+            <span className="eyebrow">{homeTask.label}</span>
+            <h2 id="home-current-task-heading">{homeTask.title}</h2>
+            {homeTask.description ? <p>{homeTask.description}</p> : null}
+            {homeTask.meta ? <small>{homeTask.meta}</small> : null}
+          </div>
+          {homeTaskAction ? (
+            <button type="button" className="primary-button quest-primary-action" onClick={() => openHomeTask(homeTask)}>{homeTask.actionLabel}</button>
+          ) : null}
+        </section>
+      ) : null}
 
       <CourseAdventureMap progress={progress} onOpenChallenge={navigateToChallenge} userId={userId} />
 

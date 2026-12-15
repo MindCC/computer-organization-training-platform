@@ -2,7 +2,7 @@
 
 - 交接时间：2026-12-15
 - 仓库：`D:\workspace\zcyl_training`（应用在 `prototype/`）
-- 基线提交：`09694c7`（A07 界面版本开关；A08 起继续推进）
+- 基线提交：A08 提交（学生首页当前任务与地图位置恢复；A09 起继续推进）
 - 环境：Node v24.13.1 / Vite 6.4.2
 
 ## 一、已完成
@@ -20,10 +20,11 @@
 | A06 | 百分比缺分母、分母 0 显示 0/— → 统一返回 `value/numerator/denominator/unit/scope/asOf/missingCount`，分列已记录完成、全课程人次、按人达标、课程目标得分，空班显示「暂无」，数字下钻名单与导出一致 | `a13842f` | `learningMeasurement.test.mjs`（A06 20 人×36 项 71 记录 57 完成）；`verify-teacher-dashboard.mjs` 浏览器回归通过 |
 | A00 | 累计 12 项脚本失效修复转绿（本轮新增 `empty-states`、`class-management`、`sessions`、`account-settings`） | `753ad2c` 等 | 见 `A00-浏览器脚本核查.md` |
 | A07 | 缺少可回退界面版本、作用域样式变量与投影/降级 → 新增 `legacy`/`coa-v1` 开关（URL `?ui=` 优先、持久化）、作用域变量、3px 焦点环、顶栏 `::before` 浅玻璃与实底降级、投影模式 | `09694c7` | `uiVersion.test.mjs` 4/4；`verify-ui-versions.mjs --production` 通过；`verify-primary-navigation.mjs --production --seed-demo` 通过；`verify-account-settings.mjs --production --seed-demo` 通过 |
+| A08 | 首页当前任务优先级与地图位置恢复 → 新增 `studentHomeTask.js` 派生唯一首要行动（进行中课堂 > 需续做 > 待交 > 自由探索，无任务不虚构进度），首页任务卡；地图所选章节/缩放按学生存 sessionStorage 并在返回时恢复；恢复顶栏 sticky，学伴浮层避开顶栏，导航辅助滚动后先回顶 | 见本轮提交 | `studentHomeTask.test.mjs` 6/6；`adventureMapSession.test.mjs` 3/3；`npm test` 1101/1101；`verify-student-home.mjs --production` 通过；`verify-ui-versions.mjs --production`、`verify-primary-navigation.mjs --production --seed-demo` 通过 |
 
-全仓 `npm test` **1092/1092 通过**，`vite build` 通过。
+全仓 `npm test` **1101/1101 通过**，`vite build` 通过。
 
-验收清单：`implementation/验收清单-已填.csv`，60 项中 **8 项通过、52 项待验**（已修复此前误合并进 A00 行的 A01–A05 行）。
+验收清单：`implementation/验收清单-已填.csv`，60 项中 **9 项通过、51 项待验**（已修复此前误合并进 A00 行的 A01–A05 行）。
 
 ### A00 的 12 项转绿（均为脚本失效，非产品缺陷）
 
@@ -67,8 +68,8 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 
 ### 3. S2 进行中，S3–S5 未开始
 
-- **S2 全站结构**（A07–A10）：A07 已完成（界面版本开关、作用域变量、投影降级）；待做 A08 学生首页当前任务优先、A09 工作台紧凑顶栏与抽屉、A10 教师概览分层。
-- 回退：A07 可用经典布局开关在线回退外观，或 `git revert 09694c7`。
+- **S2 全站结构**（A07–A10）：A07、A08 已完成；待做 A09 工作台紧凑顶栏与抽屉、A10 教师概览分层。
+- 回退：A07 可用经典布局开关在线回退外观，或 `git revert 09694c7`；A08 单独 `git revert` 对应提交。
 - **S3 教学活动**（A11–A17）：课次映射、样板课、演示与装机、四实验升级。
   其中 **A15 实验二双端口模式**是交接包点名的课程缺口：当前「双端口存储器」菜单
   实际只有一片单端口 6116 与 AR 的顺序读写，缺少两端同拍访问、同址冲突与读写策略证据。
@@ -94,7 +95,7 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 
 ### 4. 既有脚本基线状态
 
-`verify-learning-coach.mjs`（导航文案仍写「学习记录」）在未含本次改动的 HEAD 基线上即失败，属仓库预先存在的不一致。`verify-primary-navigation.mjs` 现已通过（2026-12-15 在 `09694c7` 上 `--production --seed-demo` 实测），改动顶栏样式后应复跑防回归。
+`verify-learning-coach.mjs`（导航文案仍写「学习记录」）在未含本次改动的 HEAD 基线上即失败，属仓库预先存在的不一致。`verify-primary-navigation.mjs` 现已通过（`09694c7` 与本轮 A08 后 `--production --seed-demo` 实测），改动顶栏样式后应复跑防回归。`verify-learning-atlas.mjs --production --seed-demo` 已通过至手机八区选择，但末尾双指缩放断言在当前环境未放大（待确认是否基线已有）。
 
 ### 5. 浏览器脚本的常见失效模式（本轮实测归纳）
 
@@ -111,7 +112,7 @@ A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-
 
 ```powershell
 cd prototype
-npm test                 # 期望 1092/1092
+npm test                 # 期望 1101/1101
 npx vite build           # 期望 ✓ built
 ```
 
@@ -125,9 +126,9 @@ node scripts/run-browser-qa.mjs scripts/verify-xxx.mjs --production --seed-demo
 
 | 内容 | 路径 |
 |---|---|
-| 实施记录（A01–A07、A00） | `deliverables/coa-platform/implementation/00-实施记录.md` |
+| 实施记录（A01–A08、A00） | `deliverables/coa-platform/implementation/00-实施记录.md` |
 | A00 核查记录 | `deliverables/coa-platform/implementation/A00-浏览器脚本核查.md` |
-| 验收清单（已填 8 项） | `deliverables/coa-platform/implementation/验收清单-已填.csv` |
+| 验收清单（已填 9 项） | `deliverables/coa-platform/implementation/验收清单-已填.csv` |
 | 验收清单原件 | `deliverables/coa-platform/验收清单.csv`（未改动） |
 
 交接包原件（含 5MB 以上截图）已加入 `.gitignore`，只提交 `implementation/` 子目录。

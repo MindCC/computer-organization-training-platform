@@ -13,6 +13,10 @@ export async function clickTopNavItem(page, label) {
     return;
   }
   if (label === '实训平台') label = '实训总览';
+  // 页面已向下滚动时，点击顶栏会先触发自动滚回顶部；滚动的异步事件会把刚展开的二级菜单收起。
+  // 先主动回到顶部并让滚动事件处理完，再展开菜单，避免菜单展开后立刻被 scroll 监听关闭。
+  await page.evaluate(() => { if (window.scrollY > 0) window.scrollTo(0, 0); });
+  await page.waitForTimeout(60);
   const item = page.locator(".topbar-nav-item").filter({ hasText: label }).first();
   await item.waitFor({ state: 'attached' });
   if (!(await item.isVisible())) {
