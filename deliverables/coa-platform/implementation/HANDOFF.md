@@ -1,8 +1,8 @@
 # coa-platform 交接：进度、未完成项与接手方式
 
-- 交接时间：2026-12-14
+- 交接时间：2026-12-15
 - 仓库：`D:\workspace\zcyl_training`（应用在 `prototype/`）
-- 基线提交：`6dc706d`，`gitee/main` 已同步（0/0）
+- 基线提交：`a13842f`（A05/A06 代码；本文件随后单独提交）
 - 环境：Node v24.13.1 / Vite 6.4.2
 
 ## 一、已完成
@@ -16,10 +16,12 @@
 | A02 | 同题两天只算 1 个练习日 → 从全部有效作答按上海日历日去重 | `a35fcfb` | `examPractice.test.mjs` |
 | A00 | 浏览器脚本失效与产品缺陷分类，6 项转绿 | `da61aeb` | 见 `A00-浏览器脚本核查.md` |
 | A04 | execute 阶段四种指令都显示同一条 `MDR/ACC→ALU` → 按指令回报真实传送 | `5bdd317` | `cpuTransferTrace.test.mjs` 6/6 |
+| A05 | 讲义实验被归入画布、未知历史 ID 无归属、报告与尝试重复 → 拆出 `course-lab` 与待映射，按 `attempt_id` 对齐去重，报告列表/统计/导出共用聚合 | `a13842f` | `learningMeasurement.test.mjs` 3/3；`courseLabReportService.test.mjs` 8/8；`classArchiveService.test.mjs` 3/3 |
+| A06 | 百分比缺分母、分母 0 显示 0/— → 统一返回 `value/numerator/denominator/unit/scope/asOf/missingCount`，分列已记录完成、全课程人次、按人达标、课程目标得分，空班显示「暂无」，数字下钻名单与导出一致 | `a13842f` | `learningMeasurement.test.mjs`（A06 20 人×36 项 71 记录 57 完成）；`verify-teacher-dashboard.mjs` 浏览器回归通过 |
 
-全仓 `npm test` **1086/1086 通过**，`vite build` 通过。
+全仓 `npm test` **1088/1088 通过**，`vite build` 通过。
 
-验收清单：`implementation/验收清单-已填.csv`，60 项中 **5 项通过、55 项待验**。
+验收清单：`implementation/验收清单-已填.csv`，60 项中 **7 项通过、53 项待验**。
 
 ### A00 的 6 项转绿（均为脚本失效，非产品缺陷）
 
@@ -28,14 +30,17 @@
 
 ## 二、未完成
 
-### 1. 教学准确性（S1 剩余）
+### 1. 教学准确性（S1 已完成）
 
-| 编号 | 内容 | 为什么还没做 |
-|---|---|---|
-| **A05** 学情分类 | 讲义实验不再归入画布活动；未知历史 ID 进「待映射」；按 `attempt_id` 去重 | 要动 `server/learningMeasurement.js` 的 `readChallengeEvents` 聚合口径，影响教师统计、报告列表与导出三处；需先定旧数据并行期与版本标签方案 |
-| **A06** 百分比分母 | 统一返回 `value/numerator/denominator/unit/scope/asOf/missingCount`，分母 0 显示「暂无」 | 依赖 A05 的分类结果；改动面覆盖教师端多个百分比展示点，需逐个核对分母语义（人 / 项 / 人次 / 尝试） |
+A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-实施记录.md`：
 
-这两项建议一起做：A06 的分母定义建立在 A05 的活动分类之上，分开做会返工。
+- 讲义实验独立为 `course-lab` 模块，未知历史 ID 进 `pendingMapping`；
+- 报告与 `challenge_attempts` 按 `attempt_id` 对齐去重，修订版与尝试次数分列；
+- 百分比统一结构，全课程分母保持 36 项、讲义报告另列；空班显示「暂无」；
+- 教师统计、报告列表与导出共用 `learningMeasurement.js` 的 `collectCourseLab` 聚合；
+- 新旧口径并行返回（`version: 2` / `legacy.version: 1`）。
+
+遗留可选：A06 原文“发布指定必做任务后可新增‘本课要求’筛选”未实现；未绑定 `attempt_id` 的旧报告只计入 `quality.unlinkedCourseLabReports`。
 
 ### 2. 浏览器脚本剩余未通过项（A00 未覆盖部分）
 
@@ -118,16 +123,15 @@ node scripts/run-browser-qa.mjs scripts/verify-xxx.mjs --production --seed-demo
 
 | 内容 | 路径 |
 |---|---|
-| 实施记录（A01–A03） | `deliverables/coa-platform/implementation/00-实施记录.md` |
+| 实施记录（A01–A06） | `deliverables/coa-platform/implementation/00-实施记录.md` |
 | A00 核查记录 | `deliverables/coa-platform/implementation/A00-浏览器脚本核查.md` |
-| 验收清单（已填 5 项） | `deliverables/coa-platform/implementation/验收清单-已填.csv` |
+| 验收清单（已填 7 项） | `deliverables/coa-platform/implementation/验收清单-已填.csv` |
 | 验收清单原件 | `deliverables/coa-platform/验收清单.csv`（未改动） |
 
 交接包原件（含 5MB 以上截图）已加入 `.gitignore`，只提交 `implementation/` 子目录。
 
 ## 五、建议的下一步顺序
 
-1. **A05 + A06 一起做**（同一份聚合口径，分开会返工）。
-2. 挑 3–5 个剩余的浏览器脚本按第五节的方法论逐个转绿，优先选与教学准确性相关的
+1. 挑 3–5 个剩余的浏览器脚本按第五节的方法论逐个转绿，优先选与教学准确性相关的
    （`teacher-homework`、`task-library-learning`）。
-3. 再进 S2（视觉与结构），因为 S3–S5 都建立在统一组件之上。
+2. 再进 S2（视觉与结构），因为 S3–S5 都建立在统一组件之上。
