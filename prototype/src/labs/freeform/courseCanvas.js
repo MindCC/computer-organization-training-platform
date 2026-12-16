@@ -76,8 +76,16 @@ export function courseCanvasWiringGuide(run) {
   // 按功能分段排好顺序：一段一段接，段内沿引脚编号扫过去，不要按位来回跳。
   const { plan, sections } = planWiringOrder(run.labId, reference.circuit.wires, pinName);
   const missing = plan.filter(({ wire: { a, b } }) => netOf.get(endpointKey(a)) !== netOf.get(endpointKey(b)));
+  // 任务化：每段带出目的与原理，界面才能按「任务」而不是「一根线」来引导学生。
   const remaining = sections
-    .map(({ title }) => ({ title, count: missing.filter(item => item.section === title).length }))
+    .map(section => ({
+      title: section.title,
+      count: missing.filter(item => item.section === section.title).length,
+      total: section.count,
+      goal: section.goal,
+      why: section.why,
+      devices: section.devices,
+    }))
     .filter(section => section.count > 0);
   return {
     missing: missing.map(({ wire: { id, a, b }, section }, index) => ({

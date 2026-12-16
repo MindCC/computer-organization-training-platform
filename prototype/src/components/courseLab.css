@@ -507,3 +507,13 @@
 .course-lab .cl-fault-samples { display: grid; gap: 6px; padding-left: 0; list-style: none; }
 .course-lab .cl-fault-samples li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .course-lab .cl-fault-verdict { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: #173b47; }
+
+/* 任务式接线向导：任务卡（做什么/为什么）与「当前这一根」分层，先看懂再动手 */
+.cl-wiring-task { margin: 6px 0 10px; padding: 10px 12px; border: 1px solid #cfe3f2; border-left: 3px solid #2f6feb; border-radius: 8px; background: #f6faff; }
+.cl-wiring-task h3 { margin: 0 0 6px; font-size: 15px; line-height: 1.5; color: #123f47; }
+.cl-wiring-why { margin: 0 0 6px; font-size: 12.5px; line-height: 1.65; color: #33505a; }
+.cl-wiring-why b { color: #1c4d55; }
+.cl-wiring-task .cl-wiring-stage { margin: 0; }
+.cl-wiring-current { margin: 8px 0; padding: 8px 10px; border: 1px dashed #c9d7e0; border-radius: 8px; }
+.cl-wiring-current > strong { display: block; margin-bottom: 2px; font-size: 13px; color: #173b47; }
+.cl-wiring-sections li span { overflow-wrap: anywhere; }

@@ -287,30 +287,52 @@ export function CourseLabGuide({ labId, steps, index, onSelect, locating, onLoca
 }
 
 export function CourseWiringGuide({ pair, sections = [], missing, connected, total, wrong, locate, next, onClose }) {
+  // 任务式向导：先给「这一步要做什么/为什么」，再给「当前这一根」的具体两个引脚。
+  // 已完成的段会被 courseCanvasWiringGuide 过滤掉，所以 sections 就是剩下的任务。
+  const currentSection = sections.find(section => section.title === pair?.section) ?? null;
+  const taskIndex = currentSection ? sections.indexOf(currentSection) + 1 : 0;
+
   return <aside className="cl-canvas-guide cl-wiring-guide" tabIndex={-1} aria-label="接线向导">
-    <div className="cl-guide-heading"><strong>接线向导</strong><span aria-live="polite">已接通 {connected}/{total}</span></div>
+    <div className="cl-guide-heading">
+      <strong>接线任务</strong>
+      <span aria-live="polite">{currentSection ? `第 ${taskIndex} / ${sections.length} 步` : `${sections.length} 步全部完成`} · 已接通 {connected}/{total}</span>
+    </div>
     {wrong.length > 0 && <p className="cl-wiring-error" role="status">有 {wrong.length} 根线接错了。选中画布上标红的粗虚线，再按 Delete 拆线。</p>}
+
     {pair ? <>
-      <h3>{pair.section || "现在接这一根"}</h3>
-      <p className="cl-wiring-stage">本段还剩 {sections.find(section => section.title === pair.section)?.count ?? missing} 根，全部还剩 {missing} 根。</p>
-      <ol className="cl-wiring-pins">
-        {[["起点", pair.a], ["终点", pair.b]].map(([title, pin]) => <li key={title}>
-          <span>{title}</span><strong>{pin.device} · {pin.pinName}</strong>
-        </li>)}
-      </ol>
-      <p>在画布上先点蓝色起点，再点橙色终点。也可以按住起点拖到终点。</p>
-      <p>蓝色虚线是示意。接通后，数量会增加，并切到下一根。</p>
+      {currentSection && <div className="cl-wiring-task" aria-label="当前任务">
+        <h3>{currentSection.goal || currentSection.title}</h3>
+        {currentSection.why && <p className="cl-wiring-why"><b>为什么这样接：</b>{currentSection.why}</p>}
+        <p className="cl-wiring-stage">
+          要接的是 <b>{currentSection.title}</b>；本步共 {currentSection.total} 根，还差 <b>{currentSection.count}</b> 根。
+          全部剩余 {missing} 根。
+        </p>
+      </div>}
+
+      <div className="cl-wiring-current">
+        <strong>现在接这一根</strong>
+        <ol className="cl-wiring-pins">
+          {[["起点", pair.a], ["终点", pair.b]].map(([title, pin]) => <li key={title}>
+            <span>{title}</span><strong>{pin.device} · {pin.pinName}</strong>
+          </li>)}
+        </ol>
+        <p>在画布上先点蓝色起点，再点橙色终点。也可以按住起点拖到终点。</p>
+      </div>
+
       <div className="cl-guide-nav">
         <button className="ghost-button" type="button" onClick={locate}>定位这两个引脚</button>
         {missing > 1 && <button className="ghost-button" type="button" onClick={next}>先看另一根</button>}
       </div>
+
       {sections.length > 1 && <details className="cl-wiring-sections">
-        <summary>这次要接的 {sections.length} 段</summary>
-        <ol>{sections.map(section => <li key={section.title} className={section.title === pair.section ? "is-current" : ""}>
-          {section.title}<em>还剩 {section.count} 根</em>
+        <summary>全部 {sections.length} 个任务</summary>
+        <ol>{sections.map((section, index) => <li key={section.title} className={section.title === pair.section ? "is-current" : ""}>
+          <span>{index + 1}. {section.goal || section.title}</span>
+          <em>还剩 {section.count} 根</em>
         </li>)}</ol>
       </details>}
     </> : <p>{wrong.length ? "所需引脚已经连通。拆掉误连后即可继续。" : "所需引脚已全部接通。现在可以合上总电源，回到实验步骤。"}</p>}
+
     <button className="ghost-button" type="button" onClick={onClose}>回到实验步骤</button>
   </aside>;
 }
