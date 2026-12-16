@@ -44,6 +44,11 @@ export function NativeComputerScene({ viewState, onPartSelect, onInstall, onConn
         });
         controllerRef.current = controller;
         controller.setViewState(latestStateRef.current);
+        // QA 钩子：把只读的相机快照按钮挂在容器上，生产构建中也能断言平移/旋转/缩放。
+        // 只暴露 getCameraState（读取位置与朝向），不暴露任何写入口。
+        if (containerRef.current) {
+          containerRef.current.__cameraState = () => controller.getCameraState?.() ?? null;
+        }
       } catch {
         controllerRef.current?.dispose();
         controllerRef.current = null;

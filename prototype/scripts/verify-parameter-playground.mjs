@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
-import { gotoApp, fillLoginForm } from "./lib/qaLogin.mjs";
+import { loginAsDemo, gotoApp, fillLoginForm } from "./lib/qaLogin.mjs";
 import { clickTopNavItem } from "./nav-helpers.mjs";
 
 const base = process.env.PROTOTYPE_APP_URL ?? "http://127.0.0.1:5173/";
@@ -16,7 +16,7 @@ page.on("pageerror", error => errors.push(error.message));
 try {
   await gotoApp(page, base);
   await fillLoginForm(page, { username: "", password: "" });
-  await page.locator('[data-demo-role="student"]').click();
+  await loginAsDemo(page, 'student');
   await clickTopNavItem(page, "互动演示");
   await expect(page.locator(".courseware-chapter-card")).toHaveCount(8);
   await expect(page.locator(".parameter-playground")).toHaveCount(0);

@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { loginAsDemo } from './lib/qaLogin.mjs';
 import { openDatabase } from "../server/db.js";
 
 // 轻量验证：教师端「讲义实验」页内的全班进度视图
@@ -29,7 +30,7 @@ await page.goto("http://127.0.0.1:8791/", { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(900);
 await page.getByRole("button", { name: "登录", exact: true }).first().click();
 await page.waitForTimeout(600);
-await page.locator('[data-demo-role="teacher"]').click();
+await loginAsDemo(page, 'teacher');
 await page.locator(".profile-button").waitFor({ state: "visible", timeout: 20000 });
 await page.waitForTimeout(1000);
 await page.getByRole("button", { name: "实训平台", exact: true }).first().click();

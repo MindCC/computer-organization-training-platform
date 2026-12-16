@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { loginAsDemo } from './lib/qaLogin.mjs';
 import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
@@ -113,7 +114,7 @@ try {
     const p = await roleContext.newPage();p.on('pageerror',error=>errors.push(error.message));
     await p.goto(base,{waitUntil:'domcontentloaded'});
     await p.getByRole('button',{name:'登录',exact:true}).click();
-    await p.locator(`[data-demo-role="${role}"]`).click();
+    await loginAsDemo(p, role);
     await expect(p.locator('.profile-button')).toBeVisible();
     await clickTopNavItem(p, '互动演示');
     await expect(p.locator('.courseware-chapter-card')).toHaveCount(8);

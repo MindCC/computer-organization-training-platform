@@ -1,55 +1,65 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { gotoApp, fillLoginForm, submitLoginForm } from './lib/qaLogin.mjs';
+
+const app = process.env.PROTOTYPE_URL ?? process.env.PROTOTYPE_APP_URL ?? 'http://127.0.0.1:5173/';
 
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-  // 本脚本直接挂载真实场景。使用同源空页面，避免 Vite 首次优化 Three 时刷新整个应用。
-  const fixture = new URL('/qa-middle-pan.html', process.env.PROTOTYPE_URL ?? 'http://127.0.0.1:5173/');
-  await page.route(fixture.href, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }));
-  await page.goto(fixture.href);
-  const result = await page.evaluate(async () => {
-    const sceneSource = await (await fetch('/src/components/nativeComputerScene.js')).text();
-    const cameraModule = sceneSource.match(/import\s*\{[^}]*\bPerspectiveCamera\b[^}]*\}\s*from\s*["']([^"']+)["']/s)[1];
-    const { PerspectiveCamera } = await import(cameraModule);
-    const { createNativeComputerScene } = await import('/src/components/nativeComputerScene.js');
-    const original = PerspectiveCamera.prototype.lookAt;
-    let current;
-    PerspectiveCamera.prototype.lookAt = function (...args) {
-      original.apply(this, args);
-      current = { position: this.position.toArray(), rotation: this.quaternion.toArray(), target: args[0].toArray() };
-    };
-    const container = document.createElement('div');
-    container.style.cssText = 'position:fixed;inset:0;width:1000px;height:650px';
-    document.body.append(container);
-    const scene = createNativeComputerScene(container, { assembly: true });
-    const canvas = container.querySelector('canvas');
-    // Synthetic pointers have no active browser capture; exercise the actual handlers.
-    canvas.setPointerCapture = () => {};
-    canvas.releasePointerCapture = () => {};
-    const before = current;
-    function drag(button) {
-      const init = { pointerId: 1, pointerType: 'mouse', bubbles: true, cancelable: true };
-      canvas.dispatchEvent(new PointerEvent('pointerdown', { ...init, button, clientX: 500, clientY: 300 }));
-      canvas.dispatchEvent(new PointerEvent('pointermove', { ...init, button, clientX: 560, clientY: 330 }));
-      canvas.dispatchEvent(new PointerEvent('pointerup', { ...init, button, clientX: 560, clientY: 330 }));
-      return current;
-    }
-    const middle = drag(1);
-    const left = drag(0);
-    canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, cancelable: true }));
-    const zoom = current;
-    scene.dispose();
-    container.remove();
-    PerspectiveCamera.prototype.lookAt = original;
-    return { before, middle, left, zoom };
-  });
+  await gotoApp(page, app);
+  await fillLoginForm(page, { username: 'demo2026001', password: 'Student123!' });
+  await submitLoginForm(page);
+  await page.locator('.quest-student-home').waitFor({ state: 'visible', timeout: 30000 });
+
+  await page.locator('button[aria-controls="nav-menu-training"]').click();
+  await page.locator('#nav-menu-training').getByRole('button', { name: '实训总览', exact: true }).click();
+  await page.getByRole('button', { name: /进入硬件互动装机/ }).first().click();
+  await page.locator('.assembly-viewport canvas').waitFor({ state: 'visible', timeout: 30000 });
+
+  const canvas = page.locator('.assembly-viewport canvas').first();
+  const container = page.locator('.computer-exploded').first();
+  const read = () => container.evaluate(node => node.__cameraState?.() ?? null);
+  const waitForCamera = async () => {
+    await page.waitForFunction(() => Boolean(document.querySelector('.computer-exploded')?.__cameraState?.()), null, { timeout: 30000 });
+    return read();
+  };
+
+  const before = await waitForCamera();
+  assert.ok(before && Array.isArray(before.position), '3D 场景应暴露相机快照（getCameraState）');
+
+  const box = await canvas.boundingBox();
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  async function drag(button, dx = 40, dy = 20) {
+    await page.mouse.move(cx, cy);
+    await page.mouse.down({ button });
+    await page.mouse.move(cx + dx, cy + dy, { steps: 8 });
+    await page.mouse.up({ button });
+    await page.waitForTimeout(80);
+    return read();
+  }
+
+  // 中键拖动：平移，朝向不变
+  const middle = await drag('middle');
+  // 左键拖动：旋转
+  const left = await drag('left');
+  // 滚轮：缩放
+  await page.mouse.move(cx, cy);
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(120);
+  const zoom = await read();
+
   const close = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-9);
-  assert.ok(!close(result.before.position, result.middle.position), 'middle drag moves camera');
-  assert.ok(close(result.before.rotation, result.middle.rotation), 'middle drag preserves orientation');
-  assert.ok(close(result.before.position.map((x, i) => result.middle.position[i] - x), result.before.target.map((x, i) => result.middle.target[i] - x)), 'camera and target translate equally');
-  assert.ok(!close(result.middle.rotation, result.left.rotation), 'left drag still rotates');
-  assert.ok(!close(result.left.position, result.zoom.position), 'wheel still zooms');
+  const closeVec = (a, b) => close(a, b);
+  assert.ok(!closeVec(before.position, middle.position), 'middle drag moves camera');
+  assert.ok(closeVec(before.rotation, middle.rotation), 'middle drag preserves orientation');
+  assert.ok(
+    closeVec(before.position.map((x, i) => middle.position[i] - x), before.target.map((x, i) => middle.target[i] - x)),
+    'camera and target translate equally',
+  );
+  assert.ok(!closeVec(middle.rotation, left.rotation), 'left drag still rotates');
+  assert.ok(!closeVec(left.position, zoom.position), 'wheel still zooms');
   console.log('PASS: middle pans without rotation; left rotates; wheel zooms');
 } finally {
   await browser.close();

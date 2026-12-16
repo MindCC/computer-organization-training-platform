@@ -30,7 +30,7 @@ const teacherSteps = [
   { id: 'records', icon: ChartLine, label: '查看班级学情' },
 ];
 
-export function LoginPortal({ loginForm, setLoginForm, loginError, onSubmit, onBack, onDemoLogin }) {
+export function LoginPortal({ loginForm, setLoginForm, loginError, onSubmit, onBack }) {
   const [role, setRole] = useState("student");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(null);
@@ -80,14 +80,6 @@ export function LoginPortal({ loginForm, setLoginForm, loginError, onSubmit, onB
     finally { pendingRef.current = false; setBusy(null); }
   }
 
-  async function demoLogin(demoRole) {
-    if (pendingRef.current) return;
-    pendingRef.current = true;
-    setRole(demoRole);
-    setBusy(`demo-${demoRole}`);
-    try { await onDemoLogin(demoRole); }
-    finally { pendingRef.current = false; setBusy(null); }
-  }
 
   return (
     <main className={`login-portal login-portal-${role}`} ref={rootRef}>
@@ -219,19 +211,6 @@ export function LoginPortal({ loginForm, setLoginForm, loginError, onSubmit, onB
             <span>{busy === "account" ? "正在登录…" : copy.submitLabel}</span>
             {busy === "account" ? <SpinnerGap className="login-spinner" aria-hidden="true" size={20}/> : <ArrowRight aria-hidden="true" size={20} />}
           </button>
-          {onDemoLogin ? (
-            <>
-            <div className="login-divider"><span>也可以先体验一下</span></div>
-            {/* 2026-10-14 用户要求：恢复「演示教师」一键入口；演示教师为只读账号，直接查看正式教师的班级与教学过程（取代 2026-10-07 只保留学生演示的决定）。 */}
-            <div className="login-demo-entries" aria-label="选择演示身份">
-              {[{ id: 'student', title: '学生演示', copy: '课程探索、装机与练习', Icon: GraduationCap }, { id: 'teacher', title: '教师演示', copy: '正式教师的班级与教学过程（只读）', Icon: ChalkboardTeacher }].map(({ id, title, copy: demoCopy, Icon }) => <button key={id} className={`login-demo-entry ${id === 'student' ? 'demo-login-button' : 'teacher-demo-login-button'}`} data-demo-role={id} onClick={() => demoLogin(id)} disabled={Boolean(busy)} type="button">
-                <Icon aria-hidden="true" size={20} />
-                <span><strong>{busy === `demo-${id}` ? '正在进入…' : `${title} · 一键进入`}</strong><small>{demoCopy}</small></span>
-                {busy === `demo-${id}` ? <SpinnerGap className="login-spinner" aria-hidden="true" size={18}/> : <ArrowRight size={18} aria-hidden="true"/>}
-              </button>)}
-            </div>
-            </>
-          ) : null}
           <small id="login-account-help">{copy.help}。{role === "student" ? "登录遇到问题请联系任课教师。" : "请使用学校分配的教师账号登录。"}</small>
         </div>
       </form>

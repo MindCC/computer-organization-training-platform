@@ -82,3 +82,49 @@ async function describeLoginPage(page) {
   console.error("LOGIN DEBUG body:", bodyText);
   await page.screenshot({ path: "qa-artifacts/login-debug.png", fullPage: true }).catch(() => {});
 }
+
+/**
+ * 演示身份登录。
+ *
+ * 2026-12-16 起登录页不再展示「演示学生 / 演示教师」按钮（用户要求移除），
+ * 但演示账号与 /api/auth/demo-login 仍然存在。脚本改为直接调用该接口并把
+ * 会话 cookie 写回浏览器上下文（cookie 是 HttpOnly，页面 JS 读不到，必须
+ * 从响应头取），登录后的行为与原先点击按钮一致。
+ */
+export async function loginAsDemo(page, role = "student") {
+  const origin = new URL(page.url() || "http://127.0.0.1:5173").origin;
+  const response = await page.context().request.post(`${origin}/api/auth/demo-login`, {
+    data: { role },
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!response.ok()) {
+    throw new Error(`demo-login 失败 ${response.status()} ${(await response.text()).slice(0, 200)}`);
+  }
+  const setCookie = response.headersArray().filter(h => h.name.toLowerCase() === "set-cookie").map(h => h.value);
+  const session = setCookie.map(value => value.split(";")[0]).find(value => value.startsWith("zcyl_session="));
+  if (!session) throw new Error("demo-login 未下发会话 cookie");
+  const value = session.slice("zcyl_session=".length);
+
+  await page.context().addCookies([{
+    name: "zcyl_session",
+    value,
+    domain: new URL(origin).hostname,
+    path: "/",
+  }]);
+  // 硬导航到根路径并重新加载：前端启动时才从 /api/auth/me 取登录态，
+  // 仅 goto 同一 URL 可能复用旧的应用实例，页面仍停在匿名视图。
+  await page.goto(origin + "/", { waitUntil: "domcontentloaded" });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await waitForAppReady(page);
+  // 刷新后应用回到默认视图（教师是课程首页）；点「教师看板」进工作台，
+  // 与原先点击演示按钮后 completeLogin 的落点保持一致。
+  if (role === "teacher") {
+    const teacherEntry = page.getByRole("button", { name: /教师看板/ }).first();
+    await teacherEntry.waitFor({ state: "visible", timeout: 25_000 });
+    await teacherEntry.click();
+    await page.locator(".teacher-reference-shell").first().waitFor({ state: "visible", timeout: 25_000 });
+  } else {
+    await page.locator(".quest-student-home").first().waitFor({ state: "visible", timeout: 25_000 }).catch(() => {});
+  }
+  return role;
+}

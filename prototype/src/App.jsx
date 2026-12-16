@@ -870,19 +870,6 @@ export function App() {
     }
   }
 
-  // 演示入口按身份创建或复用专用演示账号。
-  async function handleDemoLogin(role = 'student') {
-    setLoginError("");
-    try {
-      const { user } = await api.demoLogin({ role });
-      const destination = pendingDestinationRef.current;
-      pendingDestinationRef.current = null;
-      await completeLogin(user, destination);
-    } catch (error) {
-      setLoginError("演示账号登录失败：" + error.message);
-    }
-  }
-
   async function handleLogout() {
     try { await api.logout(); } catch(error) {if(error.status!==401){setRoleDataError(`退出失败：${error.message}。请重试退出。`);setShowUserPanel(false);return;}}
     setShowUserPanel(false);
@@ -1252,7 +1239,6 @@ export function App() {
         loginError={loginError}
         onSubmit={handleLogin}
         onBack={returnToGuestHome}
-        onDemoLogin={handleDemoLogin}
       /></Suspense>
     );
   }

@@ -33,6 +33,7 @@ const allowedVerifiers = new Set([
   "scripts/verify-parameter-playground.mjs",
   "scripts/verify-account-settings.mjs",
   "scripts/verify-demo-teacher.mjs",
+  "scripts/probe-demo-login.mjs",
   "scripts/verify-learning-atlas.mjs",
   "scripts/verify-assignment-questions.mjs",
   "scripts/verify-shop-service.mjs",

@@ -479,6 +479,14 @@ export function createNativeComputerScene(container, options = {}) {
 
   let disposed = false;
   return {
+    /** 只读相机快照：位置、朝向与注视点，供 QA 断言（生产构建同样可用）。 */
+    getCameraState() {
+      return {
+        position: camera.position.toArray(),
+        rotation: camera.quaternion.toArray(),
+        target: cameraTarget.toArray(),
+      };
+    },
     setViewState(nextState) {
       const previous = viewState;
       viewState = normalizeSceneViewState(nextState);
