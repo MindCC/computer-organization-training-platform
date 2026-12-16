@@ -14,7 +14,9 @@ import { StudyEngagement } from '../learning/StudyEngagement.jsx';
 import { XiaoxinAvatar } from './XiaoxinAvatar.jsx';
 import { avatar as xiaoxinFace } from './xiaoxinPolicy.js';
 // 小芯 V2 开关：关闭时整条渲染路径保持原样（study-mascot.webp + 旧文案）
-const XIAOXIN_V2 = import.meta.env?.VITE_XIAOXIN_V2 === 'true';
+// 小芯 V2 形象默认启用：头顶叶芽的发光机器人 + 9 态表情（public/ai/xiaoxin-v2/）。
+// 需要临时回退旧图时设置 VITE_XIAOXIN_V2=false 重新构建。
+const XIAOXIN_V2 = import.meta.env?.VITE_XIAOXIN_V2 !== 'false';
 const clamp = (p) => {
  const topbarBottom=Math.round(document.querySelector('.topbar')?.getBoundingClientRect().bottom??0);
  const minY=Math.max(8,Math.min(topbarBottom+8,Math.max(8,innerHeight-124)));

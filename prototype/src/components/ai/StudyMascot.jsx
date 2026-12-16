@@ -9,7 +9,8 @@ import { avatar as xiaoxinFace } from './xiaoxinPolicy.js';
 import './studyMascot.css';
 
 // 小芯 V2 开关：关闭时课堂/错题入口保持原 webp 与旧文案
-const XIAOXIN_V2 = import.meta.env?.VITE_XIAOXIN_V2 === 'true';
+// 小芯 V2 形象默认启用；需要回退旧图时用 VITE_XIAOXIN_V2=false 重新构建。
+const XIAOXIN_V2 = import.meta.env?.VITE_XIAOXIN_V2 !== 'false';
 
 export function StudyMascot({ context = {}, classroom, userId, suggestion = '哪里不懂？告诉小芯你的问题，一起理清思路。', compact = false }) {
   const [open,setOpen]=useState(false), [question,setQuestion]=useState(''), [answer,setAnswer]=useState(null), [busy,setBusy]=useState(false), [error,setError]=useState('');

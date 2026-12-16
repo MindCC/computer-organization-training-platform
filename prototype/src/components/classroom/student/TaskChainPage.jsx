@@ -8,6 +8,7 @@ import { hostedDemoOf,taskDemoPath } from '../../../shared/demoNavigation.js';
 import { PracticeQuestion, TeacherAssignments } from '../../StudentAssignments.jsx';
 import { CpuSampleLesson } from './CpuSampleLesson.jsx';
 import { CoursewareView } from '../../CoursewareView.jsx';
+import { XiaoxinAvatar } from "../../ai/XiaoxinAvatar.jsx";
 import { StudyMascot } from '../../ai/StudyMascot.jsx';
 import { useCurrentStudyContext } from '../../ai/currentStudyContext.js';
 import { MissionHud } from './MissionHud.jsx';
@@ -71,7 +72,7 @@ function StageActivity({stage,vm,userId,submit,onFinished,onOpenStage,onOpenMist
     {stage.type==='courseware'&&<><div className="chain-demo-toolbar">{controls}</div><CoursewareView initialChapterId={stage.chapterId}/></>}
     {stage.type==='practice'&&<><div className="practice-question-list">{stage.questionIds.map((id,index)=><PracticeQuestion key={id} question={questionOf(id)} index={index} value={draft.answers?.[id]??''} result={feedback?.results?.[id]??null} onAnswer={(id,value)=>{patch({answers:{...draft.answers,[id]:value}});setFeedback(null);}} onFocusKp={setKnowledge} assistantEnabled/>)}</div>{knowledge&&<KnowledgeGraph initialChapterId={stage.chapterId} focusId={knowledge}/>}<footer className="practice-submit-footer"><span>本环节 {stage.questionIds.length} 题 · 判分与错题同步到账户</span>{controls}</footer></>}
     {stage.type==='assignment'&&<><TeacherAssignments userId={userId} destination={{source:'assignment',assignmentId:stage.assignmentId}} onOpenMistakes={onOpenMistakes} onlyAssignmentId={stage.assignmentId}/>{controls}</>}
-    {requiresText&&<div className="chain-reflection-content">{stage.type==='ai'&&<div className="chain-ai-guide"><img src="/ai/study-mascot.webp" alt="小芯助教" width={100} height={100}/><div><h3>向小芯提问，等待课程讲解</h3><p>点击小芯，主动输入课程问题。收到回答后即可继续，学习说明可以跳过。</p><StudyMascot context={{chapterId:stage.chapterId}} classroom={{sessionId:vm.sessionId,stageId:stage.id}} userId={userId}/><p role="status">{assistantBusy?'小芯正在回答，请等待…':draft.conversationId?'已收到小芯回答，可以继续。':'请先向小芯提问并等待课程回答。'}</p></div></div>}<label>我的学习说明（选填）<textarea aria-label="我的学习说明" rows={4} maxLength={2000} value={draft.text??''} onChange={event=>patch({text:event.target.value})} placeholder="可以记录理解，也可以留空跳过。"/></label><small>选填，最多2000字；留空不影响继续，填写内容供教师查看。</small>{controls}</div>}
+    {requiresText&&<div className="chain-reflection-content">{stage.type==='ai'&&<div className="chain-ai-guide"><XiaoxinAvatar state="idle" hero size={100} alt="小芯助教" /><div><h3>向小芯提问，等待课程讲解</h3><p>点击小芯，主动输入课程问题。收到回答后即可继续，学习说明可以跳过。</p><StudyMascot context={{chapterId:stage.chapterId}} classroom={{sessionId:vm.sessionId,stageId:stage.id}} userId={userId}/><p role="status">{assistantBusy?'小芯正在回答，请等待…':draft.conversationId?'已收到小芯回答，可以继续。':'请先向小芯提问并等待课程回答。'}</p></div></div>}<label>我的学习说明（选填）<textarea aria-label="我的学习说明" rows={4} maxLength={2000} value={draft.text??''} onChange={event=>patch({text:event.target.value})} placeholder="可以记录理解，也可以留空跳过。"/></label><small>选填，最多2000字；留空不影响继续，填写内容供教师查看。</small>{controls}</div>}
     {stage.type==='custom'&&!requiresText&&<div className="chain-reflection-content"><p>按上方任务要求完成课堂活动后，确认本环节完成。</p><small>这是本人确认的参与记录，不计知识成绩。</small>{controls}</div>}
   </div>;
 }
