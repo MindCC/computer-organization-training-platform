@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { chromium, expect } from '@playwright/test';
-import { gotoApp, fillLoginForm, submitLoginForm } from './lib/qaLogin.mjs';
+import { gotoApp, fillLoginForm, submitLoginForm, completeFirstLoginPasswordChange } from './lib/qaLogin.mjs';
 import { selectTeacherClass } from './helpers/select-teacher-class.mjs';
 import { openTeacherWorkspace, TEACHER_WORKSPACE } from './lib/qaTeacherWorkspace.mjs';
 
@@ -61,7 +61,8 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 try {
-  await login(page, studentNo, 'Student123!', `${baseUrl}/?demo=addressing`);
+  const password = await completeFirstLoginPasswordChange(apiUrl, studentNo, 'Student123!');
+  await login(page, studentNo, password, `${baseUrl}/?demo=addressing`);
   const evaluationTab = page.getByRole('tab', { name: '增值评价', exact: true });
   await evaluationTab.click();
   const evaluation = page.getByRole('region', { name: '第5章增值评价' });
@@ -123,6 +124,23 @@ try {
   await teacherReport.locator('.teacher-value-added-attempts summary').click();
   await expect(teacherReport.locator('.teacher-value-added-attempts')).toContainText('第 1 次：80 → 100');
   await expect(teacherReport.locator('.teacher-value-added-bands')).toContainText('前测基础 ≥ 80');
+  // A21/U32：教师汇总必须分别标注前后测来源与迁移来源的“第几次 + 日期”。
+  const sourceTable = teacherReport.locator('.teacher-value-added-sources');
+  await expect(sourceTable).toBeVisible();
+  await expect(sourceTable.locator('tbody tr[data-source="pre-post"]')).toContainText('最近一次有效前后测');
+  await expect(sourceTable.locator('tbody tr[data-source="transfer"]')).toContainText('最近一次迁移');
+  const today = new Date().toISOString().slice(0, 10);
+  for (const key of ['pre-post', 'transfer']) {
+    const cells = sourceTable.locator(`tbody tr[data-source="${key}"] td`);
+    // 行首是 th（指标名），td 依次为 口径 / 覆盖学生 / 来源评价次数 / 来源日期 / 最近一条
+    await expect(cells.nth(0)).toContainText(/最近一次/);
+    await expect(cells.nth(2)).toContainText(/第 \d+ 次/);
+    await expect(cells.nth(3)).toContainText(/\d{4}-\d{2}-\d{2}/);
+    await expect(cells.nth(4)).toContainText(/第 \d+ 次 · \d{4}-\d{2}-\d{2}/);
+  }
+  await expect(sourceTable.locator('.teacher-value-added-split')).toContainText(/分属两次评价|取自同一次评价/);
+  await expect(teacherReport.locator('.teacher-value-added-source-cell')).toContainText('前后测 第');
+  await expect(teacherReport.locator('.teacher-value-added-source-cell')).toContainText('迁移 第');
   await teacherPage.screenshot({ path: path.join(artifactDir, 'value-added-teacher-report.png'), fullPage: true });
   assert.deepEqual(errors, [], '浏览器无未捕获异常');
   console.log('value-added evaluation: full student flow, refresh recovery, report and teacher aggregation passed');

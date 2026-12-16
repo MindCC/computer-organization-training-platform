@@ -7,7 +7,13 @@
 .teacher-gradebook input { width: 84px; padding: 5px 7px; border: 1px solid #cfdbe4; border-radius: 6px; font: inherit; }
 .teacher-gradebook table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .teacher-gradebook th, .teacher-gradebook td { padding: 7px 8px; text-align: left; border-bottom: 1px solid #e2ecec; white-space: nowrap; }
-.teacher-gradebook-actions { display: flex; gap: 6px; }
+.teacher-gradebook-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.teacher-gradebook tbody th small, .teacher-gradebook td small { display: block; margin-top: 2px; color: #6c808d; font-size: 11px; font-weight: 400; }
+.teacher-gradebook table tbody tr[data-published="true"] { background: #f4faf6; }
+.teacher-gradebook .gradebook-status { font-weight: 600; }
+.teacher-gradebook .gradebook-status[data-state="published"] { color: #15724f; }
+.teacher-gradebook .gradebook-status[data-state="confirmed"] { color: #1c5d8c; }
+.teacher-gradebook .gradebook-status[data-state="draft"] { color: #7a5a12; }
 @media (max-width: 900px) {
   .teacher-gradebook { padding: 12px; }
   .teacher-gradebook table { display: block; overflow-x: auto; }

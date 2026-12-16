@@ -71,6 +71,16 @@ test("作业错题仅来自本人已判分提交，客观题可独立订正且�
     assert.equal((await f.request("/api/student/mistakes/review",f.studentJar,{...retry,value:"硬盘"})).status,409);
     assert.equal((await f.request("/api/student/mistakes/review",f.studentJar,{...retry,questionId:ids[1],clientSubmissionId:"assignment-short-002"})).status,400);
     book=(await f.request("/api/student/mistakes",f.studentJar)).body;assert.equal(book.items.find(item=>item.questionId===ids[0]).resolved,true);
+    // A20：订正链必须可从服务端回读（刷新/离开再回来不丢），且他人一律 404。
+    const second=(await f.request("/api/student/mistakes/review",f.studentJar,{questionId:ids[0],value:"中央处理器",clientSubmissionId:"assignment-review-002"})).body;
+    assert.equal(second.correct,true);
+    const chain=(await f.request(`/api/student/mistakes/review?questionId=${ids[0]}`,f.studentJar)).body;
+    assert.equal(chain.firstAnswer,"硬盘","首答保留不被订正覆盖");
+    assert.deepEqual(chain.reviews.map(review=>review.answer),["中央处理器","中央处理器"],"两次订正按时间回读");
+    assert.equal(chain.reviews.every(review=>review.correct&&/^\d{4}-\d{2}-\d{2}T/.test(review.createdAt)),true,"每条订正带判定与时间");
+    assert.equal((await f.request(`/api/student/mistakes/review?questionId=${ids[0]}`,f.otherJar)).status,404,"他人无法读取他人订正链");
+    assert.equal((await f.request("/api/student/mistakes/review?questionId=999999",f.studentJar)).status,404);
+    assert.equal((await f.request("/api/student/mistakes/review?questionId=abc",f.studentJar)).status,400);
     const detail=(await f.request(`/api/student/assignments/${assignmentId}`,f.studentJar)).body;assert.equal(detail.submission.total_score,0);assert.equal(detail.submission.answers.find(answer=>answer.questionId===ids[0]).value,"硬盘");
   }finally{await f.close();}
 });

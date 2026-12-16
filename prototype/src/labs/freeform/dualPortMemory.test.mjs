@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import test from "node:test";
 import {
   DUAL_PORT_VERSION, createDualPortState, dualPortCellsUnchanged, dualPortCycle,
@@ -15,45 +15,74 @@ test("双端口同拍各读各的：A 端与 B 端读同一份旧快照的各自
   assert.deepEqual(result.state.cells, { 0x01: 0x20, 0x02: 0x08 });
 });
 
-test("A 端写入与 B 端同址按约定报冲突；写到另一地址时 B 端读到的是旧快照", () => {
+test("A 端写入、B 端同址只读：正常写入，B 端同拍读到写前旧值", () => {
   const state = createDualPortState({ cells: { 0x04: 0x09, 0x02: 0x08 }, addressA: 0x04, addressB: 0x04, weA: 1 });
   const conflicted = dualPortCycle(state, { valueA: 0x2d });
-  assert.equal(conflicted.conflict, true, "同址读写按约定报告冲突，不写入");
-  assert.equal(conflicted.state.cells[0x04], 0x09);
+  assert.equal(conflicted.conflict, false, "B 端同址只读不构成双写冲突");
+  assert.equal(conflicted.state.cells[0x04], 0x2d, "A 端写入生效");
+  assert.equal(conflicted.readB, 0x09, "B 端同拍读到写前旧值");
   const other = createDualPortState({ cells: { 0x04: 0x09, 0x02: 0x08 }, addressA: 0x04, addressB: 0x02, weA: 1 });
   const result = dualPortCycle(other, { valueA: 0x2d });
   assert.equal(result.conflict, false);
   assert.equal(result.readA, 0x09, "A 端读的是写前的旧值");
   assert.equal(result.readB, 0x08);
   assert.equal(result.state.cells[0x04], 0x2d);
-  assert.deepEqual(result.state.writes, [{ address: 4, value: 0x2d, cycle: 1 }]);
+  assert.deepEqual(result.state.writes, [{ port: "A", address: 4, value: 0x2d, cycle: 1 }], "写入记录标出端口号");
   const next = dualPortCycle(result.state, { weA: 0, addressA: 0x04, addressB: 0x04 });
   assert.equal(next.readA, 0x2d);
   assert.equal(next.readB, 0x2d);
 });
 
-test("同址双写报告冲突且不写入任何一端", () => {
-  const state = createDualPortState({ cells: { 0x04: 0x09 }, addressA: 0x04, addressB: 0x04, weA: 1 });
+test("同址双写且值不同：报告冲突，两端都不写，保留旧值", () => {
+  const state = createDualPortState({ cells: { 0x04: 0x09 }, addressA: 0x04, addressB: 0x04, weA: 1, weB: 1 });
   const before = { ...state.cells };
-  const result = dualPortCycle(state, { addressB: 0x04, valueA: 0x2d });
+  const result = dualPortCycle(state, { addressB: 0x04, valueA: 0x2d, valueB: 0x31 });
   assert.equal(result.conflict, true);
-  assert.match(result.conflictReason, /同一地址同一拍.*冲突/);
+  assert.match(result.conflictReason, /同一地址 04H 被两端同拍写入不同值/);
   assert.ok(dualPortCellsUnchanged(before, result.state.cells), "冲突后存储器必须保持原状");
   assert.equal(result.state.conflicts, 1);
   assert.equal(result.state.writes.length, 0);
   assert.equal(result.wrote, null);
+  assert.equal(result.wroteB, null);
   assert.equal(result.readA, 0x09);
+  assert.equal(result.readB, 0x09, "两端同拍都读到写前旧值");
+  // 冲突之后仍可正常写入，不会被永久锁死
+  const recovered = dualPortCycle(result.state, { weB: 0, valueA: 0x77 });
+  assert.equal(recovered.conflict, false);
+  assert.equal(recovered.state.cells[0x04], 0x77);
 });
 
-test("B 端只读：写使能只来自 A 端，B 端不会写", () => {
-  const state = createDualPortState({ cells: { 0x01: 0x20 }, addressA: 0x01, addressB: 0x01, weA: 1 });
-  const result = dualPortCycle(state, { addressB: 0x01, valueA: 0x11 });
-  assert.equal(result.conflict, true, "同址时 A 写与 B 读按约定报告冲突");
-  const other = createDualPortState({ cells: { 0x01: 0x20 }, addressA: 0x01, addressB: 0x02, weA: 1 });
-  const written = dualPortCycle(other, { addressA: 0x01, addressB: 0x02, valueA: 0x11 });
-  assert.equal(written.conflict, false);
-  assert.equal(written.state.cells[0x01], 0x11);
-  assert.equal(written.state.cells[0x02], undefined);
+test("同址双写且值相同：结果确定，按一次写入处理，不谎报冲突", () => {
+  const state = createDualPortState({ cells: { 0x04: 0x09 }, addressA: 0x04, addressB: 0x04, weA: 1, weB: 1 });
+  const result = dualPortCycle(state, { valueA: 0x2d, valueB: 0x2d });
+  assert.equal(result.conflict, false, "两端写同一个值不构成冲突");
+  assert.equal(result.state.cells[0x04], 0x2d);
+  assert.equal(result.state.writes.length, 1, "只记一次实际写入");
+  assert.equal(result.state.writes[0].port, "A");
+});
+
+test("B 端可写：写使能与写入值独立生效", () => {
+  const state = createDualPortState({ cells: { 0x01: 0x20 }, addressA: 0x01, addressB: 0x02, weA: 0, weB: 1 });
+  const result = dualPortCycle(state, { addressA: 0x01, addressB: 0x02, valueB: 0x55 });
+  assert.equal(result.conflict, false);
+  assert.equal(result.state.cells[0x02], 0x55, "B 端写入生效");
+  assert.equal(result.state.cells[0x01], 0x20, "A 端只读不改存储器");
+  assert.equal(result.wrote, null);
+  assert.deepEqual(result.wroteB, { port: "B", address: 0x02, value: 0x55 });
+  assert.deepEqual(result.state.writes, [{ port: "B", address: 0x02, value: 0x55, cycle: 1 }]);
+  // 两端写不同地址时同拍各写各的
+  const both = dualPortCycle(result.state, { addressA: 0x01, addressB: 0x03, weA: 1, weB: 1, valueA: 0x31, valueB: 0x77 });
+  assert.equal(both.conflict, false);
+  assert.equal(both.state.cells[0x01], 0x31);
+  assert.equal(both.state.cells[0x03], 0x77);
+  assert.equal(both.state.writes.length, 3, "两次写入都记账");
+});
+
+test("端口的读写能力：两端 canWrite 均为 true", async () => {
+  const { DUAL_PORT_PORTS } = await import("./dualPortMemory.js");
+  assert.equal(DUAL_PORT_PORTS.A.canWrite, true);
+  assert.equal(DUAL_PORT_PORTS.B.canWrite, true, "B 端可写才演示得出同址双写");
+  assert.equal(DUAL_PORT_PORTS.B.canRead, true);
 });
 
 test("同址但只读：A、B 都读到同一值，不算冲突", () => {
@@ -95,17 +124,17 @@ test("回放动作序列与出表：逐拍行包含两端读值、写入与冲�
     { type: "dual-read" },
     { type: "dual-set", addressA: 0x01, addressB: 0x02, weA: 1 },
     { type: "dual-read", valueA: 0x11 },
-    { type: "dual-set", addressA: 0x01, addressB: 0x01, weA: 1 },
-    { type: "dual-read", valueA: 0x12 },
+    { type: "dual-set", addressA: 0x01, addressB: 0x01, weA: 1, weB: 1 },
+    { type: "dual-read", valueA: 0x12, valueB: 0x34 },
   ];
   const state = replayDualPort(actions, { 0x01: 0x20, 0x02: 0x08 });
   const rows = dualPortRows(state);
-  assert.equal(state.cells[0x01], 0x11);
+  assert.equal(state.cells[0x01], 0x11, "同址双写冲突不写入，仍是上一拍的 11H");
   assert.equal(rows.length, 3);
   assert.match(rows[0].text, /A 01H→20H · B 02H→08H/);
   assert.match(rows[1].text, /A 写 11H/);
   assert.equal(rows[2].conflict, true);
-  assert.match(rows[2].text, /同址冲突，未写入/);
+  assert.match(rows[2].text, /同址双写冲突，保留旧值/);
   assert.equal(replayDualPort([{ type: "unknown" }]), null, "未知动作拒绝回放");
 });
 
@@ -113,7 +142,7 @@ test("逐拍记录保留两端读值与冲突标记，供出表与回放", () =>
   let state = createDualPortState({ cells: { 0x01: 0x20, 0x02: 0x08 } });
   state = dualPortCycle(state, { addressA: 0x01, addressB: 0x02, weA: 0 }).state;
   state = dualPortCycle(state, { addressA: 0x01, addressB: 0x02, weA: 1, valueA: 0x11 }).state;
-  state = dualPortCycle(state, { addressA: 0x01, addressB: 0x01, weA: 1, valueA: 0x12 }).state;
+  state = dualPortCycle(state, { addressA: 0x01, addressB: 0x01, weA: 1, weB: 1, valueA: 0x12, valueB: 0x34 }).state;
   assert.equal(state.reads.length, 3);
   assert.deepEqual(state.reads.map(row => row.conflict), [false, false, true]);
   assert.deepEqual(state.reads.map(row => row.write), [null, 0x11, null]);

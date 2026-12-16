@@ -48,6 +48,20 @@ export function createAssignmentService({ db, repository }) {
     }
   }
 
+  /** due_at 允许 ISO 字符串或 SQLite CURRENT_TIMESTAMP 两种写法；无法解析时当作没有截止。 */
+  function parseDueAt(value) {
+    if (!value) return null;
+    const text = String(value).trim();
+    if (!text) return null;
+    const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(text) ? `${text.replace(" ", "T")}Z` : text;
+    const date = new Date(normalized);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+  function formatDue(date) {
+    // 学生看到的是本地日期时间，不是 ISO 串
+    return date.toLocaleString("zh-CN", { hour12: false });
+  }
+
   function createAssignment({ teacherId, classId, title, description, dueAt }) {
     if (!teacherOwnsClass(db, teacherId, classId)) throw Object.assign(new Error("班级不存在"), { status: 404 });
     return repository.createAssignment({ classId, teacherId, title, description, dueAt });
@@ -161,6 +175,17 @@ export function createAssignmentService({ db, repository }) {
     assertStudentCanAccess(a, studentId);
     const existing = repository.getSubmission(assignmentId, studentId);
     if (existing && existing.status !== "draft") throw Object.assign(new Error("作业已提交，不能重复提交"), { status: 400 });
+    /**
+     * 截止时间（U09）：过了 due_at 一律拒收，并把截止时间回给学生。
+     * 旧实现存了 due_at 却从不判断，等于“截止时间”只是摆设——学生交完才发现本不该收。
+     * 草稿仍然可以保存，逾期只是不能提交，避免学生连已写内容都保不住。
+     */
+    const due = parseDueAt(a.due_at);
+    if (due && Date.now() > due.getTime()) {
+      throw Object.assign(new Error(`作业已于 ${formatDue(due)} 截止，不能再提交。已写内容会保留为草稿。`), {
+        status: 409, code: "ASSIGNMENT_CLOSED", dueAt: due.toISOString(),
+      });
+    }
     const questions = repository.getQuestions(assignmentId);
     const qMap = new Map(questions.map((q) => [q.id, q]));
 

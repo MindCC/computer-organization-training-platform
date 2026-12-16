@@ -4,7 +4,10 @@ import { chromium } from 'playwright';
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-  await page.goto(process.env.PROTOTYPE_URL ?? 'http://127.0.0.1:5173/', { waitUntil: 'domcontentloaded' });
+  // 本脚本直接挂载真实场景。使用同源空页面，避免 Vite 首次优化 Three 时刷新整个应用。
+  const fixture = new URL('/qa-middle-pan.html', process.env.PROTOTYPE_URL ?? 'http://127.0.0.1:5173/');
+  await page.route(fixture.href, route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' }));
+  await page.goto(fixture.href);
   const result = await page.evaluate(async () => {
     const sceneSource = await (await fetch('/src/components/nativeComputerScene.js')).text();
     const cameraModule = sceneSource.match(/import\s*\{[^}]*\bPerspectiveCamera\b[^}]*\}\s*from\s*["']([^"']+)["']/s)[1];

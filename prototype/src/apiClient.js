@@ -62,6 +62,20 @@ async function fetchWithTimeout(path, options) {
 
 export async function apiRequest(path, options = {}) {
   path = personalLearningPath(path);
+  /**
+   * 调用方可能传对象 body，也可能已序列化。这里统一序列化：
+   * 旧实现只加 content-type 不转字符串，fetch 会把对象变成 "[object Object]"，
+   * 服务端 express.json 解析失败回 400，界面只能显示 is not valid JSON。
+   */
+  if (options.body !== undefined && options.body !== null
+    && typeof options.body === 'object'
+    && !(options.body instanceof FormData)
+    && !(options.body instanceof Blob)
+    && !(options.body instanceof ArrayBuffer)
+    && !(options.body instanceof URLSearchParams)
+    && !ArrayBuffer.isView(options.body)) {
+    options = { ...options, body: JSON.stringify(options.body) };
+  }
   const retryableMethod = ["GET", "HEAD"].includes(String(options.method ?? "GET").toUpperCase());
   const maxAttempts = retryableMethod ? MAX_RETRIES : 0;
   let lastError;

@@ -9,3 +9,12 @@
 .teacher-value-added-attempts {white-space:normal;min-width:220px;}
 .teacher-value-added-attempts summary {cursor:pointer;color:#176b60;}
 .teacher-value-added-attempts ol {margin:8px 0 0;padding-left:18px;line-height:1.7;}
+.teacher-value-added-sources {margin-top:20px;}
+.teacher-value-added-sources h4 {margin:0 0 6px;}
+.teacher-value-added-sources>p {margin:0 0 12px;color:#607787;line-height:1.6;}
+.teacher-value-added-sources table td {white-space:normal;}
+.teacher-value-added-split {margin:10px 0 0;padding:10px 12px;border-left:3px solid #2f8f7d;background:#f2f8f7;color:#1c5a4f;line-height:1.6;}
+.teacher-value-added-split.is-warning {border-left-color:#b4690e;background:#fdf6ea;color:#7a4708;}
+.teacher-value-added-source-cell {white-space:normal;min-width:190px;line-height:1.55;}
+.teacher-value-added-source-cell small {display:block;color:#5b7180;}
+.teacher-value-added-source-cell .is-split small:last-child {color:#8a5205;}

@@ -53,7 +53,14 @@ try{
   await login('demo2026002');await expect(page.locator('.profile-button')).toContainText('演***2');await page.goBack();await expect(page.locator('.profile-button')).toContainText('演***2');await logout();pass('账户切换与历史返回不恢复上一位用户身份');
   await login('teacher');await expect(page.locator('.teacher-studio')).toBeVisible();
   await openTeacherWorkspace(page,TEACHER_WORKSPACE.statistics,TEACHER_WORKSPACE.insight);
-  await page.locator('.teacher-quest-chapter-detail').first().locator('summary').click();await page.locator('.teacher-quest-item').first().click();await expect(page.getByRole('region',{name:'学生学习证据'})).toBeVisible();pass('教师章节明细点击后显示真实学习证据');
+  const chapters = page.getByRole('region', { name: '班级探索进度' });
+  await chapters.getByRole('button', { name: /课程明细/ }).first().click();
+  await page.getByRole('dialog', { name: /课程明细/ }).getByRole('button', { name: '学习证据' }).first().click();
+  const evidence = page.getByRole('dialog', { name: /学习证据/ });
+  await expect(evidence.getByRole('button', { name: '查看学生详情' }).first()).toBeVisible();
+  await evidence.getByRole('button', { name: '关闭明细' }).click();
+  await expect(evidence).toHaveCount(0);
+  pass('教师章节明细点击后显示真实学习证据');
   for(const width of [1366,768,390]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),`teacher at ${width} px overflow`);await page.screenshot({path:path.join(artifacts,`platform-teacher-${width}.png`),fullPage:true});}
   await page.setViewportSize({width:1366,height:900});pass('教师工作台三个窗口尺寸无溢出');
   await page.locator('.teacher-workspace-nav').getByRole('button',{name:'作业管理',exact:true}).click();

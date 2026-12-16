@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --lab-surface: rgba(255, 255, 255, 0.92);
   --lab-surface-strong: #ffffff;
   --lab-border: rgba(29, 78, 216, 0.14);
@@ -1743,11 +1743,11 @@ textarea:focus-visible {
 
 .lab-studio-workspace {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   grid-template-rows: auto auto auto auto;
   align-content: start;
   min-width: 0;
-  padding: 18px;
+  padding: 10px 12px;
 }
 
 .lab-studio-controls,

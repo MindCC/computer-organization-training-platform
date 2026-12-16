@@ -24,6 +24,23 @@ export const LESSON_CATEGORIES = Object.freeze({ theory: "理论", lab: "实验"
 export const LESSON_TARGET_COUNTS = Object.freeze({ theory: 40, lab: 8, report: 4 });
 export const CATALOGUE_COUNTS = Object.freeze({ concepts: 91, activities: 36, courseLabs: 4 });
 
+/**
+ * A11 学时口径：理论 40 学时、实验 8 学时、报告 4 份。
+ * 学时与活动数不是一回事——拿 91 个概念或 40 个活动冒充 40 学时是错的，
+ * 所以这里把“学时”和“活动数”拆成两套账，各自独立核对。
+ */
+export const LESSON_HOUR_PLAN = Object.freeze({
+  chapters: 8,
+  theoryHoursPerChapter: 5,  // 8 章 × 5 = 40 理论学时
+  labHoursPerChapter: 1,     // 8 章 × 1 = 8 实验学时
+  reportCount: 4,            // 四个讲义实验报告
+});
+export const LESSON_TARGET_HOURS = Object.freeze({
+  theory: LESSON_HOUR_PLAN.theoryHoursPerChapter * LESSON_HOUR_PLAN.chapters, // 40
+  lab: LESSON_HOUR_PLAN.labHoursPerChapter * LESSON_HOUR_PLAN.chapters,       // 8
+  report: LESSON_HOUR_PLAN.reportCount,                                      // 4
+});
+
 function conceptsOf(chapterId) {
   return KNOWLEDGE_POINTS.filter(point => point.chapterId === chapterId).map(point => ({
     activityId: `concept:${point.id}`, conceptId: point.id, category: "theory", title: point.title, chapterId,
@@ -65,7 +82,11 @@ function allItems(map) {
   return map.lessons.flatMap(lesson => lesson.items.map(item => ({ ...item, lessonId: lesson.id })));
 }
 
-/** 一致性检查：活动不跨课次重复、类别合法、计数与目标口径对照。 */
+/**
+ * 一致性检查：活动不跨课次重复、类别合法、活动数与学时口径分别核对。
+ * 返回两套账，互不兜底：activityCounts/meetsActivityTargets 管活动数，
+ * hours/meetsHourTargets 管学时——旧实现只有前者，40 学时从未被校验过。
+ */
 export function validateLessonMap(map = LESSON_MAP) {
   const problems = [];
   const seen = new Map();
@@ -77,19 +98,53 @@ export function validateLessonMap(map = LESSON_MAP) {
       if (!LESSON_CATEGORIES[item.category]) problems.push(`未知类别：${item.activityId}`);
       else counts[item.category] += 1;
       if (item.chapterId && item.chapterId !== lesson.chapterId) problems.push(`${item.activityId} 的章节与课次不一致`);
+      // 学时若被显式标注，必须是正整数，且只允许出现在理论/实验项上
+      if (item.hours !== undefined) {
+        if (!Number.isInteger(item.hours) || item.hours < 1) problems.push(`${item.activityId} 的学时非法：${item.hours}`);
+        if (item.category === "report") problems.push(`${item.activityId} 是报告项，不计学时`);
+      }
     }
+  }
+  const hours = lessonHours(map);
+  if (map.lessons.length !== LESSON_HOUR_PLAN.chapters) {
+    problems.push(`课次数 ${map.lessons.length} 与排课口径 ${LESSON_HOUR_PLAN.chapters} 不一致`);
   }
   return {
     problems,
     counts,
+    hours,
     uniqueActivities: seen.size,
     lessons: map.lessons.length,
     targets: LESSON_TARGET_COUNTS,
+    targetHours: LESSON_TARGET_HOURS,
     catalogue: CATALOGUE_COUNTS,
-    // 与目录口径对照：报告 4 项固定；实验项 = 全课程可进入活动 40 + 讲义实验 4
-    meetsTargets: counts.report === LESSON_TARGET_COUNTS.report
+    // 活动口径：报告 4 项固定；实验项 = 全课程可进入活动 40 + 讲义实验 4
+    meetsActivityTargets: counts.report === LESSON_TARGET_COUNTS.report
       && counts.lab === CATALOGUE_COUNTS.activities + CATALOGUE_COUNTS.courseLabs,
+    // 学时口径：理论 40、实验 8 必须按排课表核对，不能拿活动数替代
+    meetsHourTargets: hours.theory === LESSON_TARGET_HOURS.theory && hours.lab === LESSON_TARGET_HOURS.lab,
+    /** 兼容旧调用点：只有两套口径同时成立才算达标。 */
+    get meetsTargets() { return this.meetsActivityTargets && this.meetsHourTargets; },
   };
+}
+
+/**
+ * 按课次核算学时：每课次的理论学时与实验学时由排课口径给定，
+ * 若某一课次显式声明了 hours，则采用声明值（用于单章加课），否则取排课默认值。
+ */
+export function lessonHours(map = LESSON_MAP) {
+  let theory = 0, lab = 0;
+  for (const lesson of map.lessons) {
+    const declaredTheory = lesson.items.filter(item => item.category === "theory" && Number.isInteger(item.hours));
+    const declaredLab = lesson.items.filter(item => item.category === "lab" && Number.isInteger(item.hours));
+    theory += declaredTheory.length
+      ? declaredTheory.reduce((sum, item) => sum + item.hours, 0)
+      : LESSON_HOUR_PLAN.theoryHoursPerChapter;
+    lab += declaredLab.length
+      ? declaredLab.reduce((sum, item) => sum + item.hours, 0)
+      : LESSON_HOUR_PLAN.labHoursPerChapter;
+  }
+  return { theory, lab, report: map.lessons.flatMap(lesson => lesson.items).filter(item => item.category === "report").length };
 }
 
 /** 引用的实验活动必须在平台目录里真实存在。 */

@@ -85,6 +85,23 @@ export function createLearningPracticeRouter({db, requireRole, role = 'student'}
       res.status(201).json({answers:normalized,results,createdAt});
     } catch (error) { next(error); }
   });
+  if (role === 'student') router.get("/student/mistakes/review", requireRole("student"), (req, res, next) => {
+    try {
+      const questionId = Number(req.query.questionId);
+      if (!Number.isInteger(questionId) || questionId < 1) fail("缺少题目编号");
+      // 只回本人记录：他人题号一律视为不存在，不泄露题目归属。
+      const question = db.prepare(assignmentMistakeSql + " AND q.id = ?").get(req.user.id, questionId);
+      if (!question) fail("错题不存在", 404);
+      const rows = db.prepare("SELECT answer_json, is_correct, created_at FROM assignment_reviews WHERE student_id = ? AND question_id = ? ORDER BY id ASC")
+        .all(req.user.id, questionId);
+      res.set('Cache-Control', 'no-store');
+      res.json({
+        questionId,
+        firstAnswer: parse(question.student_answer_json, ""),
+        reviews: rows.map(row => ({ answer: parse(row.answer_json, ""), correct: Boolean(row.is_correct), createdAt: utcTime(row.created_at) })),
+      });
+    } catch (error) { next(error); }
+  });
   if (role === 'student') router.post("/student/mistakes/review", requireRole("student"), (req, res, next) => {
     try {
       const {questionId, value, clientSubmissionId} = req.body ?? {};

@@ -801,9 +801,17 @@ export function memoryComponents(circuit) {
 
 /* ---------------------------------------------------------------- 存档 */
 
+/**
+ * 电路存档溯源字段：没有 kind/labId，教师收到的 .json 看不出是哪个实验，
+ * 载入时也无法拒绝“放进别的实验”的存档。旧存档缺这两项仍可读入（向后兼容）。
+ */
+export const CIRCUIT_FILE_KIND = "zcyl-lab-circuit";
+
 /** 电路 → 可 JSON 化的普通对象（存储器内容转成数组）。 */
 export function serializeCircuit(circuit) {
   return {
+    kind: CIRCUIT_FILE_KIND,
+    labId: circuit.labId ?? null,
     powered: Boolean(circuit.powered),
     seq: circuit.seq ?? 0,
     wires: circuit.wires.map((wire) => ({ ...wire })),
@@ -834,6 +842,9 @@ export function deserializeCircuit(data) {
       clock: {},
     }));
   return {
+    // 旧存档没有 kind/labId，按缺省值读入，不因为少了溯源字段拒收
+    ...(data.kind ? { kind: data.kind } : { kind: CIRCUIT_FILE_KIND }),
+    ...(data.labId ? { labId: data.labId } : {}),
     powered: Boolean(data.powered),
     seq: Number(data.seq) || components.length,
     components,

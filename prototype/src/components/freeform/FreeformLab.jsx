@@ -19,6 +19,7 @@ import "../lab/labChrome.css";
 import { addressLabel } from "../../labs/cpuLab.js";
 import { hex8 } from "../../labs/chips.js";
 import { memoryLane, memorySignal, MEMORY_WIRE_GROUPS } from "../../labs/freeform/memoryWiring.js";
+import { connectionOf, levelLabel } from "../../labs/freeform/engine.js";
 import { planPhysicalRoutes } from "../../labs/freeform/physicalLayout.js";
 import {
   addComponent,
@@ -101,7 +102,7 @@ function levelText(level) {
 }
 
 function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircuitChange, storageKey = "freeform-lab", canvasRun, onCanvasAction, onCanvasReset, guideFocus, timerFeedback,
-  wiringHelp, onWiringHelp, wiringPair, wiringFocus, wrongWires, boardNotice, onSelectDevice, layoutSignal, showTitleBar = true }) {
+  wiringHelp, onWiringHelp, wiringPair, wiringFocus, wrongWires, boardNotice, onSelectDevice, layoutSignal, showTitleBar = true, onOpenDatasheet }) {
   const [practiceCircuit, setCircuit] = useState(() => initialCircuit ?? createCircuit());
   const [practiceResult, setResult] = useState(() => simulate(practiceCircuit));
   const circuit = canvasRun?.circuit ?? practiceCircuit;
@@ -120,6 +121,51 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
   const [memoryOpen, setMemoryOpen] = useState(false);
   const [showFloating, setShowFloating] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
+  const [probeOn, setProbeOn] = useState(true);
+  /**
+   * 引脚探针数据：逐脚给出「哪个器件哪根脚、现在什么电平、连到哪」。
+   * 三档沿用 engine 的 connectionOf 口径：live 有电平 / dead 接了线但没电平 / off 悬空。
+   */
+  const probeData = useMemo(() => {
+    const rows = [];
+    const byDevice = new Map();
+    for (const component of circuit.components) {
+      const blueprint = blueprintOf(component.type);
+      if (!blueprint) continue;
+      const connections = [];
+      const peers = [];
+      blueprint.pins.forEach((pin, index) => {
+        const key = `${component.id}#${index}`;
+        const net = result.netOf?.get(key);
+        const members = net == null ? [] : (result.members?.get(net) ?? []);
+        const wired = members.length > 1;
+        const value = result.pinValue(component.id, index);
+        const connection = connectionOf(value, wired);
+        const pinPeers = members.filter(member => member !== key).map(member => member.replace("#", "."));
+        connections.push(connection);
+        peers.push(pinPeers);
+        rows.push({
+          key,
+          pin: `${component.label ?? component.id}.${pin.name || index}`,
+          level: levelLabel(value),
+          connection,
+          peers: pinPeers,
+        });
+      });
+      byDevice.set(component.id, { connections, peers });
+    }
+    return {
+      rows,
+      byDevice,
+      counts: {
+        live: rows.filter(row => row.connection === "live").length,
+        dead: rows.filter(row => row.connection === "dead").length,
+        off: rows.filter(row => row.connection === "off").length,
+      },
+    };
+  }, [circuit, result]);
+  const probeRows = probeData.rows;
+  const probeCounts = probeData.counts;
   const [armedWire, setArmedWire] = useState(null);
   const flow = useReactFlow();
   const wrapperRef = useRef(null);
@@ -236,6 +282,9 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
         id: component.id,
         blueprint,
         levels,
+        /** 探针数据按器件切好再传下去，节点里不必再算一遍 netOf。 */
+        pinConnections: probeData.byDevice.get(component.id)?.connections ?? [],
+        pinPeers: probeData.byDevice.get(component.id)?.peers ?? [],
         focusedPins: memoryBoard && activeNet !== undefined ? new Set(blueprint.pins.flatMap((pin, index) =>
           result.netOf.get(`${component.id}#${index}`) === activeNet ? [index] : [])) : undefined,
         label: component.label,
@@ -255,8 +304,8 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
         timerFeedback,
       },
     };
-  }), [circuit, result, selectedId, commit, formal, onCanvasAction, memoryBoard, activeNet, guideFocus, timerFeedback,
-    wiringPair, wiringArmed, onWiringPin]);
+  }), [circuit, result, selectedId, commit, formal, onCanvasAction, memoryBoard, activeNet, guideFocus, timerFeedback, probeData,
+    wiringPair, wiringArmed, onWiringPin, probeData]);
   const positionedNodes = useMemo(() => nodes.map(node => positions[node.id]
     ? { ...node, position: positions[node.id] }
     : node), [nodes, positions]);
@@ -506,14 +555,20 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
   /** 导出电路文件：教师可以把它发给学生，学生用「载入电路文件」直接打开。 */
   function exportCircuit() {
     try {
-      const data = JSON.stringify(serializeCircuit(circuit), null, 2);
+      // 讲义实验的电路对象不一定带 labId；存档里必须写上，否则载入时无法核对是哪个实验
+      const labTag = circuit.labId || canvasRun?.labId || tourLabId || storageKey;
+      const data = JSON.stringify(serializeCircuit({ ...circuit, labId: labTag }), null, 2);
       const blob = new Blob([data], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${storageKey}-电路-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = `${labTag}-电路-${new Date().toISOString().slice(0, 10)}.json`;
+      // 必须先挂到文档再点：游离节点在部分浏览器里点不出下载；
+      // revokeObjectURL 也不能紧跟 click 同步释放，否则下载还没取到 blob 就被回收（导出静默失败）。
+      document.body.appendChild(link);
       link.click();
-      URL.revokeObjectURL(url);
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
       pushLog("已导出电路文件");
     } catch (error) {
       pushLog(`导出失败：${error.message}`);
@@ -530,6 +585,9 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
       try {
         const restored = deserializeCircuit(JSON.parse(String(reader.result)));
         if (!restored) { pushLog("文件格式不对，无法载入"); return; }
+        // 讲义实验的电路由父级 run 持有，必须走 onCanvasAction 才能进快照与报告；
+        // 直接 commit 只改本地 state，父级看到的还是旧电路（存档看起来“载入了”其实没生效）。
+        if (formal && onCanvasAction) { onCanvasAction({ type: "import-circuit", circuit: restored }); pushLog(`载入电路文件（${restored.components.length} 个器件）`); return; }
         commit(restored, { note: `载入电路文件（${restored.components.length} 个器件）` });
         setTimeout(() => flow.fitView({ padding: 0.12, duration: 260 }), 80);
       } catch (error) {
@@ -607,18 +665,24 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
             : <><button onClick={saveCircuit} type="button">保存电路</button>
           <button onClick={loadCircuit} type="button">载入电路</button>
           {presetCircuit ? <button className="ff-preset" onClick={loadPreset} type="button">载入讲义参考电路</button> : null}
+          </>}
+          {/* 讲义实验同样要能导出/载入电路存档（A24 归档覆盖），不应只在自由搭建里提供。 */}
           <button onClick={exportCircuit} type="button">导出电路文件</button>
           <label className="ff-import">
             载入电路文件
             <input accept="application/json,.json" onChange={importCircuit} type="file" />
           </label>
-          <button onClick={autoWire} type="button">怎么用？</button></>}
+          {!formal && <button onClick={autoWire} type="button">怎么用？</button>}
           <span className="ff-toolbar-gap" />
           {formal && <button className="ff-wiring-toggle" aria-pressed={wiringHelp} onClick={() => {
             setArmedWire(null);
             onWiringHelp();
           }} type="button">接线向导</button>}
           <DrawerToggle open={showInspector} controls="ff-inspector" onClick={() => setShowInspector(value => !value)}>观测面板</DrawerToggle>
+          {/* A15/A24：引脚探针是真实能力——开时可以逐脚看“接没接、什么电平、连到哪”，关掉只留计数。 */}
+          <button type="button" className="ff-probe-toggle" aria-pressed={probeOn} aria-controls="ff-inspector"
+            onClick={() => setProbeOn(value => !value)}>引脚探针{probeOn ? "" : "（已关）"}</button>
+          {formal && onOpenDatasheet ? <button type="button" onClick={onOpenDatasheet}>器件手册</button> : null}
           {formal && <button type="button" disabled={!circuit.wires.length} onClick={() => {
             setSelectedWires(new Set());
             onCanvasAction({ type: "clear-wires" });
@@ -704,6 +768,22 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
           {showFloating && result.floating.length ? (
             <p className="ff-floating-list">{result.floating.join("、")}</p>
           ) : null}
+          {/* 引脚探针：三档数量常显（接通 / 已接但无电平 / 悬空），逐脚明细随开关显示。 */}
+          <section className="ff-probe" aria-label="引脚探针">
+            <h4>引脚探针</h4>
+            <div className="ff-probe-counts">
+              <span data-probe="live">接通 {probeCounts.live}</span>
+              <span data-probe="dead">已接未通 {probeCounts.dead}</span>
+              <span data-probe="off">悬空 {probeCounts.off}</span>
+            </div>
+            {probeOn ? <ul className="ff-probe-list">
+              {probeRows.length === 0 ? <li>画布上还没有器件引脚。</li> : probeRows.map(row => (
+                <li key={row.key} data-connection={row.connection} title={row.peers.length ? `连到 ${row.peers.join("、")}` : "没接进网络"}>
+                  <strong>{row.pin}</strong><span>{row.level}</span><em>{row.connection === "live" ? "已接通" : row.connection === "dead" ? "已接未通电" : "悬空"}</em>
+                </li>
+              ))}
+            </ul> : <p className="ff-probe-off">探针已关：只统计三档数量，逐脚明细暂不显示。</p>}
+          </section>
           {formal && (lampVisible || registerReadout.length > 0 || microAddress !== null) ? (
             <div className="ff-readout">
               {lampVisible ? <div className="ff-lamp-readout">

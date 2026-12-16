@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>芯游记 · 字体对比</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:clamp(12px,3vw,40px);background:#f4f6f5;color:#193636;font:15px/1.6 system-ui,sans-serif}
+main{max-width:1366px;margin:auto}
+header,nav,footer{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+h1{font-size:22px;margin:0 auto 0 0}
+button{border:1px solid #c9d7d5;border-radius:7px;background:white;color:inherit;font:inherit;padding:7px 14px;cursor:pointer}
+button[aria-pressed=true]{color:#fff;background:#086f68;border-color:#086f68}
+figure{position:relative;margin:14px auto;box-shadow:0 0 0 1px #d4dfdb;max-width:100%}
+img{width:100%;display:block}
+#after{position:absolute;inset:0;clip-path:inset(0 0 0 var(--split))}
+i{position:absolute;inset:0 auto 0 var(--split);border-left:2px solid #08796d;pointer-events:none}
+input{min-width:80px;flex:1;accent-color:#08796d}
+footer{margin-top:18px}
+p{font-size:13px;color:#516963}
+</style>
+<main>
+<header><h1>芯游记 · 字体对比</h1><nav aria-label="选择实测页面">
+<button data-page="home">课程首页</button><button data-page="login">登录</button>
+<button data-page="training">实训平台</button><button data-page="mobile">手机首页</button>
+</nav></header>
+<footer><button id="old">仅看旧版</button><input type="range" min="0" max="100" value="0" aria-label="旧版占比"><button id="fresh">仅看新版</button></footer>
+<p>拖动滑块对照同一位置。左侧为经典版，右侧为本地打包的 975 圆体版。两张图来自独立的演示会话，浮动学伴和提示的出现时间可能不同。</p>
+<figure><img id="before" alt="经典版实测"><img id="after" alt="新版实测"><i></i></figure>
+</main>
+<script>
+const range=document.querySelector('input'), frame=document.querySelector('figure')
+function split(value) {
+  range.value=value
+  frame.style.setProperty('--split', range.value+'%')
+  frame.querySelector('i').hidden=+value===0||+value===100
+}
+range.oninput=()=>split(range.value)
+document.querySelector('#old').onclick=()=>split(100)
+document.querySelector('#fresh').onclick=()=>split(0)
+const views=document.querySelectorAll('nav button')
+for(const b of views)b.onclick=()=>{
+  for(const item of views)item.setAttribute('aria-pressed',String(item===b))
+  const page=b.dataset.page
+  frame.style.width=page==='mobile'?'390px':'100%'
+  document.querySelector('#before').src='legacy-'+page+'.png'
+  document.querySelector('#after').src='coa-v1-'+page+'.png'
+}
+views[0].click()
+split(0)
+</script>
+</html>

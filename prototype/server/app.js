@@ -259,7 +259,7 @@ export function createApp(options = {}) {
   app.use('/api', createTeacherAssemblyPracticeRouter({ db, requireRole }));
   app.use('/api', createLearningMeasurementRouter({ db, requireRole }));
   app.use('/api', createValueAddedEvaluationRouter({ db, requireRole }));
-  app.use('/api', createGradebookRouter({ db, requireRole, teacherOwnsClass: (database, teacherId, classId) => teacherOwnsClass(database, teacherId, classId) }));
+  app.use('/api', createGradebookRouter({ db }));
   app.use('/api', createTeacherLearningReviewRouter({ db, requireRole }));
   app.use('/api', createAssemblyPracticeRouter({ repository: createAssemblyPracticeRepository(db), requireRole, role: 'teacher' }));
   app.use('/api', createShopServiceRouter({ db, requireRole, role: 'teacher' }));

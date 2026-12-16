@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
 import { gotoApp, fillLoginForm, submitLoginForm } from "./lib/qaLogin.mjs";
@@ -41,18 +41,43 @@ try {
 
   // ② A 端写（写到 01H，B 端读 02H）：写入生效并记入逐拍表
   await panel.getByLabel("A 端写使能").check();
-  await panel.getByLabel("写入值（十六进制）").fill("11");
+  await panel.getByLabel("A 写入值").fill("11");
   await run.click();
   await expect(panel.locator(".dual-port-message")).toContainText("A 端把 11H 写入 01H");
   await expect(panel.locator(".dual-port-table tbody tr")).toHaveCount(2);
 
-  // ③ 同址访问：报告冲突且不写入
+  // ③ B 端可写：B 写 03H 生效，A 端同拍只读
+  await panel.getByLabel("A 端写使能").uncheck();
+  await panel.getByLabel("B 端写使能").check();
+  await panel.getByLabel("B 端地址").fill("3");
+  await panel.getByLabel("B 写入值").fill("55");
+  await run.click();
+  await expect(panel.locator(".dual-port-message")).toContainText("B 端把 55H 写入 03H");
+  await expect(panel.locator(".dual-port-table tbody tr").last()).toContainText("55H");
+
+  // ④ 同址双写（A15 核心场景）：值不同 → 冲突、两端都不写、保留旧值
   await panel.getByLabel("A 端地址").fill("1");
   await panel.getByLabel("B 端地址").fill("1");
+  await panel.getByLabel("A 端写使能").check();
+  await panel.getByLabel("B 端写使能").check();
+  await panel.getByLabel("A 写入值").fill("12");
+  await panel.getByLabel("B 写入值").fill("34");
   await run.click();
-  await expect(panel.locator(".dual-port-message")).toContainText("同一地址同一拍被两端访问");
-  await expect(panel.locator(".dual-port-table tbody tr").last()).toContainText("冲突·未写入");
+  await expect(panel.locator(".dual-port-message")).toContainText("被两端同拍写入不同值");
+  await expect(panel.locator(".dual-port-message")).toContainText("保留旧值 11H");
+  await expect(panel.locator(".dual-port-table tbody tr").last()).toContainText("冲突·保留旧值");
   await expect(panel.locator(".dual-port-readout")).toContainText("冲突次数 1");
+  // 冲突后存储器没被改：单读一次仍是 11H
+  await panel.getByLabel("A 端写使能").uncheck();
+  await panel.getByLabel("B 端写使能").uncheck();
+  await run.click();
+  await expect(panel.locator(".dual-port-message")).toContainText("A 端读 01H = 11H");
+
+  // ⑤ 同址双写且值相同：不谎报冲突
+  await panel.getByRole("button", { name: "同址双写", exact: true }).click();
+  await panel.getByLabel("B 写入值").fill("12");
+  await run.click();
+  await expect(panel.locator(".dual-port-message")).not.toContainText("冲突");
 
   await page.screenshot({ path: `${artifacts}/lab-dual-port.png`, fullPage: false });
 
@@ -77,7 +102,7 @@ try {
   }));
   assert.ok(overflow.doc <= overflow.win + 1, "双端口面板在 390 宽不横向溢出 " + JSON.stringify(overflow));
   assert.deepEqual(errors, []);
-  console.log("PASS: A15 双端口教学模式——同拍两端读、A 端写入生效、同址冲突不写入、返回单端口实验、390 宽可读");
+  console.log("PASS: A15 双端口教学模式——同拍两端读、A/B 两端各自写入生效、同址双写值不同报冲突保留旧值、值相同不谎报、返回单端口实验、390 宽可读");
 } finally {
   await browser.close();
 }

@@ -1,6 +1,6 @@
 /* 自由接线实验台：左器件栏 / 中画布 / 右观测面板 */
 
-.cl-freeform-workspace { display: flex; flex-direction: column; gap: 12px; }
+.cl-freeform-workspace { display: flex; flex-direction: column; gap: 8px; }
 .ff-lab {
   display: grid;
   grid-template-columns: clamp(112px, 13vw, 178px) minmax(0, 1fr);
@@ -79,11 +79,23 @@
 .cl-guide-tables .cl-cycle-bits code { font: 11px ui-monospace, Consolas, monospace; letter-spacing: .5px; white-space: nowrap; }
 
 /* ---------------------------------------------------------------- 画布区 */
-.ff-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ff-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ff-lab { align-items: stretch; }
-.ff-toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/*
+ * 讲义实验的工具栏按钮有十几颗：一旦换行会吃掉 4~6 行高度，把画布顶边顶出 200px（A09）。
+ * 所以强约束单行 + 横向滚动——按钮仍在，只是不折行占高；窄屏同样横向滚动而不是堆高。
+ */
+.ff-toolbar {
+  display: flex; flex-wrap: nowrap; gap: 1px 4px; align-items: center;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; min-height: 0;
+}
+.ff-toolbar > * { flex: none; }
+.ff-toolbar::-webkit-scrollbar { height: 4px; }
+.ff-toolbar::-webkit-scrollbar-thumb { background: #cdd9e2; border-radius: 2px; }
 .ff-toolbar button {
-  padding: 5px 10px;
+  padding: 0 8px;
+  line-height: 20px;
+  min-height: 20px;
   border: 1px solid var(--line, #dce5eb);
   border-radius: 6px;
   background: #fff;
@@ -476,6 +488,22 @@
 .ff-status.bad { background: #fff4e6; color: #9a5a10; }
 .ff-link { border: none; background: none; padding: 0; color: #b26a12; font-size: 11px; text-align: left; cursor: pointer; }
 .ff-floating-list { margin: 4px 0 0; font-size: 10px; color: #7a8899; line-height: 1.5; word-break: break-all; }
+/* 引脚探针：三档计数常显，逐脚明细随开关；data-connection 与画布引脚同一口径。 */
+.ff-probe { margin-top: 8px; padding-top: 7px; border-top: 1px solid #e3ebf1; }
+.ff-probe h4 { margin: 0 0 5px; font-size: 11px; color: #465b68; }
+.ff-probe-counts { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 10.5px; color: #5a6d80; }
+.ff-probe-counts span[data-probe="live"] { color: #14705a; }
+.ff-probe-counts span[data-probe="dead"] { color: #9a5a10; }
+.ff-probe-counts span[data-probe="off"] { color: #7a8899; }
+.ff-probe-list { list-style: none; margin: 5px 0 0; padding: 0; max-height: 168px; overflow: auto; font-size: 10px; }
+.ff-probe-list li { display: flex; gap: 6px; align-items: baseline; padding: 2px 0; border-bottom: 1px dashed #eef2f6; }
+.ff-probe-list li strong { color: #27444e; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ff-probe-list li span { color: #5a6d80; flex: none; }
+.ff-probe-list li em { margin-left: auto; font-style: normal; flex: none; color: #7a8899; }
+.ff-probe-list li[data-connection="live"] em { color: #14705a; }
+.ff-probe-list li[data-connection="dead"] em { color: #9a5a10; }
+.ff-probe-off { margin: 5px 0 0; font-size: 10px; color: #7a8899; line-height: 1.5; }
+.ff-toolbar .ff-probe-toggle[aria-pressed="true"] { color: #14705a; border-color: #9ed7c2; background: #eefaf5; }
 .ff-readout { margin-top: 7px; display: grid; gap: 3px; }
 .ff-lamp-readout { display: flex; align-items: baseline; gap: 6px; padding: 4px 6px; border-radius: 5px; background: #f3f7fb; font-size: 11px; }
 .ff-lamp-readout span { color: #5a6d80; }

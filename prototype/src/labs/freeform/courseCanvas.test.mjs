@@ -603,3 +603,24 @@ test("把示例线一根根删光再自己接满，恢复 10 分接线分", () =
   assert.equal(courseCanvasProgress(rebuilt).connected, courseCanvasProgress(rebuilt).total);
   assert.equal(courseWiringPoints(rebuilt, courseCanvasProgress(rebuilt)), 10);
 });
+
+test("载入电路存档：保留接线与器件状态但电源回到关闭，跨实验存档被拒绝", async () => {
+  const { serializeCircuit, deserializeCircuit } = await import("./engine.js");
+  const base = createCourseCanvas("dsvlab-alu", { reference: true });
+  const powered = { ...base, circuit: { ...base.circuit, powered: true } };
+  const archive = deserializeCircuit(JSON.parse(JSON.stringify(serializeCircuit({ ...powered.circuit, labId: "dsvlab-alu" }))));
+  const restored = applyCourseCanvasAction(powered, { type: "import-circuit", circuit: archive });
+  assert.equal(restored.circuit.powered, false, "存档不携带通电状态");
+  assert.equal(restored.circuit.wires.length, powered.circuit.wires.length, "接线根数不变");
+  assert.equal(restored.wiringSource, "manual", "载入的接线算学生自己的接线");
+  assert.match(restored.history[0], /载入电路存档/);
+  // 动作进入序列，报告与回放能还原这次载入
+  assert.equal(restored.actions.at(-1).type, "import-circuit");
+  assert.equal(replayCourseCanvas("dsvlab-alu", restored.actions).circuit.wires.length, powered.circuit.wires.length);
+
+  const foreign = deserializeCircuit(JSON.parse(JSON.stringify(serializeCircuit({ ...createCourseCanvas("dsvlab-memory").circuit, labId: "dsvlab-memory" }))));
+  assert.throws(() => applyCourseCanvasAction(powered, { type: "import-circuit", circuit: foreign }), /元件操作记录无效/, "跨实验存档必须拒绝");
+  const missing = deserializeCircuit(JSON.parse(JSON.stringify(serializeCircuit({ ...powered.circuit, labId: "dsvlab-alu" }))));
+  missing.components = missing.components.slice(1);
+  assert.throws(() => applyCourseCanvasAction(powered, { type: "import-circuit", circuit: missing }), /元件操作记录无效/, "器件集合不同必须拒绝");
+});

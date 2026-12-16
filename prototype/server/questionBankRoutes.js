@@ -33,6 +33,18 @@ export function createQuestionBankRouter({ db, service, requireRole }) {
     } catch (error) { next(error); }
   });
 
+  /**
+   * 共享/取消共享：service.setShared 一直存在，但没有路由暴露，
+   * 结果「教师私题先审后共享」这一步在接口上无处可走（U25 / A18 都卡在这里）。
+   */
+  router.post("/teacher/question-bank/shared", teacher, (req, res, next) => {
+    try {
+      const ids = req.body?.ids ?? req.body?.id;
+      const shared = req.body?.shared !== false;
+      res.json({ result: service.setShared({ teacherId: req.user.id, ids, shared }) });
+    } catch (error) { next(error); }
+  });
+
   router.delete("/teacher/question-bank/:id", teacher, (req, res, next) => {
     try {
       service.remove({ teacherId: req.user.id, id: Number(req.params.id) });

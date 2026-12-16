@@ -1,10 +1,10 @@
-import { hex8, ls181Pair } from "../chips.js";
+﻿import { hex8, ls181Pair } from "../chips.js";
 import { courseLabOf } from "../labCatalog.js";
 import { addressLabel, cpuLabProgress, MICRO_OP_TEXT } from "../cpuLab.js";
 import { DATAPATH_ANSWER_KEY, encodeMicro, matchesDatapathControls, MICRO_FIELDS } from "../datapathLab.js";
 import {
-  addWire, blueprintOf, buildNets, clockStep, firePulse, moveComponent, normalizeWireColor, readCell, removeWire, setWireColor,
-  runTimerCycle, simulate, toggleSwitch,
+  addWire, blueprintOf, buildNets, clockStep, deserializeCircuit, firePulse, moveComponent, normalizeWireColor, readCell,
+  removeWire, serializeCircuit, setWireColor, runTimerCycle, simulate, toggleSwitch,
 } from "./engine.js";
 import { courseCanvasPreset, DATAPATH_CONTROL_SWITCHES } from "./presets.js";
 import { planWiringOrder } from "./wiringOrder.js";
@@ -100,9 +100,23 @@ export function courseCanvasWiringGuide(run) {
 
 const invalid = () => Object.assign(new Error("元件操作记录无效。"), { status: 400 });
 
-function normalizeAction(circuit, input) {
+function normalizeAction(circuit, input, labIdOf = null) {
   const { type, id, x, y } = input ?? {};
   if (["reference", "power", "start-memory-practice", "start-independent-practice", "clear-wires"].includes(type)) return { type };
+  /**
+   * 载入电路存档：只接受“同一实验、同一批器件”的电路，只换接线与器件状态。
+   * 器件集合不同会改掉实验结构，直接拒绝——存档是接线备份，不是换实验的入口。
+   */
+  if (type === "import-circuit") {
+    const incoming = input.circuit;
+    // 实验归属以 run.labId 为准：circuit 对象本身不带 labId（存档里有，电路里没有）
+    if (!incoming || (incoming.labId && incoming.labId !== labIdOf)) throw invalid();
+    const known = new Set(circuit.components.map(item => `${item.id}:${item.type}`));
+    const incomingKeys = new Set((incoming.components ?? []).map(item => `${item.id}:${item.type}`));
+    if (known.size !== incomingKeys.size || incomingKeys.size === 0) throw invalid();
+    for (const key of incomingKeys) if (!known.has(key)) throw invalid();
+    return { type, circuit: incoming };
+  }
   if (type === 'wire-color') {
     if (!circuit.wires.some(wire => wire.id === id) || (input.color !== '' && !normalizeWireColor(input.color))) throw invalid();
     return { type, id, color: input.color };
@@ -223,7 +237,7 @@ function measureCpu(run, next, edges) {
 
 export function applyCourseCanvasAction(run, input) {
   if (run.actions.length >= CANVAS_ACTION_LIMIT) throw invalid();
-  const action = normalizeAction(run.circuit, input);
+  const action = normalizeAction(run.circuit, input, run.labId ?? null);
   const { type, id, a, b, x, y, color } = action;
   const before = run.circuit;
   let circuit = before;
@@ -233,6 +247,31 @@ export function applyCourseCanvasAction(run, input) {
   if (type === "reference") {
     const reference = createCourseCanvas(run.labId, { reference: true });
     return { ...reference, actions: [action], history: ["载入讲义参考接线，电源关闭。"] };
+  }
+  /**
+   * 载入电路存档：保留学生自己的元件位置，换成存档里的接线与器件状态，电源一律回到关闭。
+   * 存档带 actions 时一并恢复，报告与回放才能看到真实操作序列。
+   */
+  if (type === "import-circuit") {
+    const positions = new Map(before.components.map(({ id: deviceId, x: px, y: py }) => [deviceId, { x: px, y: py }]));
+    const imported = {
+      ...action.circuit,
+      powered: false,
+      components: action.circuit.components.map(device => ({
+        ...device,
+        state: { ...device.state },
+        ...positions.get(device.id),
+      })),
+    };
+    const restored = deserializeCircuit(serializeCircuit(imported)) ?? imported;
+    return {
+      ...run,
+      circuit: restored,
+      result: simulate(restored),
+      actions: [...run.actions, action],
+      history: [`载入电路存档：${restored.components.length} 个器件、${restored.wires.length} 根导线。`, ...run.history].slice(0, 40),
+      wiringSource: "manual",
+    };
   }
   function resetWiring(history) {
     const reset = createCourseCanvas(run.labId);

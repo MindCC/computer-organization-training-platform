@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../apiClient.js";
 import { hex8 } from "../labs/chips.js";
 import { addressLabel } from "../labs/cpuLab.js";
@@ -27,6 +27,7 @@ import "./freeform/freeform.css";
 import "./lab/labChrome.css";
 import { DrawerToggle, LabCompactBar, LabDrawer } from "./lab/LabChrome.jsx";
 import { DualPortPanel } from "./DualPortPanel.jsx";
+import { DatasheetDrawer } from "./freeform/DatasheetDrawer.jsx";
 
 const emptyAnswers = () => ({ microWords: {}, tableEntries: {} });
 const boardConfirmations = {
@@ -84,6 +85,7 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const [boardChange, setBoardChange] = useState(null);
   const [boardNotice, setBoardNotice] = useState("");
   const [dualPortOpen, setDualPortOpen] = useState(false);
+  const [datasheetOpen, setDatasheetOpen] = useState(false);
   const [faultRun, setFaultRun] = useState(null);
   const guideDetails = useRef(null);
   const canvasWorkspace = useRef(null);
@@ -96,6 +98,8 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   const inFlight = useRef(false);
   const progressRequest = useRef(Promise.resolve());
   const { run, answers, requestId, timerFeedback, predictions } = draft;
+  /** 手册抽屉按画布上真实存在的器件排序，所以从当前电路取类型集合。 */
+  const boardTypes = useMemo(() => [...new Set((run.circuit?.components ?? []).map(item => item.type))], [run]);
   const submissionClass = studentContext?.submissionClass;
   const actions = run.actions;
   const alu = lab.id === "dsvlab-alu";
@@ -388,7 +392,8 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
   return (
     <div className="course-lab course-lab-freeform" ref={observationRef}>
       <LabCompactBar className="cl-hero" label="实验标题与进度">
-          <div><h2>{lab.title}</h2><p>{lab.goal}</p></div>
+          {/* A09：标题栏只留一行标题 + 目标摘要，目标全文放进 title，避免两行高度把画布顶到 200px 以下之外 */}
+          <div><h2 title={lab.title}>{lab.title}</h2><p title={lab.goal}>{lab.goal}</p></div>
           <div className="cl-hero-stats">
             <div><span>引脚连通</span><strong>{progress.connected}/{progress.total}</strong></div>
             <div><span>{alu ? "F7～F0 灯态" : cpu ? "当前微地址" : "数据指示灯"}</span>
@@ -405,9 +410,11 @@ export function CourseLabWorkbench({ lab, student = {}, submitBlocked = false, o
         <div id="cl-lab-canvas" className="cl-freeform-workspace" ref={canvasWorkspace}>
         {/* 画布选中器件时同步给讲义对照图 */}
         {dualPortOpen && memory ? <DualPortPanel studentId={student.id ?? "practice"} onClose={() => setDualPortOpen(false)} /> : null}
+        <DatasheetDrawer open={datasheetOpen} presentTypes={boardTypes} onClose={() => setDatasheetOpen(false)} />
 
         <FreeformLab height="max(560px, calc(100dvh - 175px))" layoutSignal={reportVisible} canvasRun={run} onCanvasAction={act}
           onCanvasReset={() => { if (!inFlight.current) setBoardChange("reset"); }}
+          onOpenDatasheet={() => setDatasheetOpen(true)}
           guideFocus={guideFocus} timerFeedback={timerFeedback} boardNotice={boardNotice}
           wiringHelp={wiringHelp} onWiringHelp={toggleWiringHelp} wiringPair={wiringPair} wiringFocus={wiringFocus} wrongWires={wiringGuide?.wrong}
           onSelectDevice={id => setFocusDeviceIds(id ? [id] : [])} />

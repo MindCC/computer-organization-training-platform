@@ -58,6 +58,8 @@ const allowedVerifiers = new Set([
   "scripts/verify-production-modules.mjs",
   "scripts/verify-teacher-dashboard.mjs",
   "scripts/verify-value-added-evaluation.mjs",
+  // A22 / A31 / U31 成绩册：教师读本班不再 403，放分→确认→发布→撤回全链路
+  "scripts/verify-gradebook.mjs",
   // 深度场景脚本：各自通过 API 造数，可用同一运行器执行
   "scripts/verify-audit.mjs",
   "scripts/verify-sessions.mjs",
@@ -79,10 +81,17 @@ const allowedVerifiers = new Set([
   "scripts/verify-xiaoxin-v2.mjs",
   // A07 界面版本开关、投影/重连与键盘触控导航
   "scripts/verify-ui-versions.mjs",
+  "scripts/verify-typography.mjs",
   // A08 学生首页当前任务优先级与地图位置恢复
   "scripts/verify-student-home.mjs",
   // A09 实验台共享紧凑标题栏与抽屉
   "scripts/verify-lab-chrome.mjs",
+  // 只读测量：画布顶边由哪些元素堆出来（诊断 A09，不做断言）
+  "scripts/measure-lab-topedge.mjs",
+  "scripts/measure-circuit-topedge.mjs",
+  // A25 教师试讲闭环：四份报告取次均 + 加权复算 + 发布 + 导出
+  "scripts/verify-lecture-loop.mjs",
+  "scripts/verify-tour-layout.mjs",
   // 全态玻璃：逐浮层实测
   "scripts/verify-glass-all-states.mjs",
   // 全站玻璃态（顶栏/浮层）与小芯 V2 形象
@@ -91,8 +100,10 @@ const allowedVerifiers = new Set([
   "scripts/verify-first-login.mjs",
   // A13 资源与装机逐项核验（16 演示 / 26 讲演 / 6 装机）
   "scripts/verify-resource-audit.mjs",
-  // A15 实验二双端口教学模式：同拍两端访问、同址冲突不写入
+  // A15 实验二双端口教学模式：同拍两端访问、同址双写冲突
   "scripts/verify-dual-port.mjs",
+  // 只读诊断：导航落点排查（不做断言）
+  "_tmp-nav.mjs",
 ]);
 const verifier = String(process.argv[2] ?? "").replaceAll("\\", "/");
 const production = process.argv.includes('--production');

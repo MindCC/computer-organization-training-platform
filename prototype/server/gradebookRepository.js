@@ -113,14 +113,14 @@ export function upsertGradebook(db, { classId, studentId, n1, n3, n4, finalScore
 }
 
 /** N2 报告：同 attemptId 重交不覆盖已有分数，也不增加次数。 */
-export function addReport(db, { classId, studentId, attemptId, score }) {
+export function addReport(db, { classId, studentId, attemptId, score, actorId = null }) {
   if (!attemptId) throw fail("缺少尝试编号");
   if (!Number.isFinite(Number(score))) throw fail("分数无效");
   const existing = db.prepare("SELECT * FROM gradebook_reports WHERE student_id=? AND attempt_id=?").get(studentId, attemptId);
   if (existing) return { repeated: true, score: existing.score };
   db.prepare(`INSERT INTO gradebook_reports (id,class_id,student_id,attempt_id,score,created_at) VALUES (?,?,?,?,?,?)`)
     .run(`gr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, classId, studentId, attemptId, Number(score), new Date().toISOString());
-  audit(db, { classId, studentId, action: "report", reason: attemptId });
+  audit(db, { classId, studentId, action: "report", reason: attemptId, actorId });
   return { repeated: false, score: Number(score) };
 }
 
@@ -151,12 +151,54 @@ export function listForStudent(db, studentId) {
   return rows.map(row => buildRecord(db, row));
 }
 
-/** 班级汇总：不再重算比重，缺项照实列出。 */
+/** 同步学生是否属于本班：防止跨班写入或读取他班学生的成绩。 */
+function listClassRosterSync(db, classId) {
+  return db.prepare(`SELECT u.id AS studentId, u.username, u.display_name AS displayName
+    FROM class_members cm JOIN users u ON u.id = cm.student_id
+    WHERE cm.class_id = ? ORDER BY u.username`).all(classId);
+}
+
+export function listClassRoster(db, classId) {
+  return listClassRosterSync(db, classId);
+}
+
+/**
+ * 空班级的成绩册行按名单建出来（缺分留空，不造分）。
+ * 教师第一次打开成绩册即可看到全班行，未批项照实显示“缺”。
+ */
+export function ensureClassGradebookRows(db, classId) {
+  const roster = listClassRosterSync(db, classId);
+  if (!roster.length) return 0;
+  const insert = db.prepare(`INSERT INTO gradebook_records (id,class_id,student_id,teacher_confirmed,updated_at)
+    VALUES (?,?,?,0,?) ON CONFLICT(class_id,student_id) DO NOTHING`);
+  const now = new Date().toISOString();
+  let created = 0;
+  db.transaction(() => {
+    for (const student of roster) {
+      created += insert.run(`gb-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, classId, student.studentId, now).changes;
+    }
+  })();
+  return created;
+}
+
+/** 班级汇总：不再重算比重，缺项照实列出；名单内未建行的一并列出。 */
 export function classSummary(db, classId) {
+  ensureClassGradebookRows(db, classId);
+  const roster = listClassRosterSync(db, classId);
   const rows = db.prepare("SELECT * FROM gradebook_records WHERE class_id=?").all(classId);
-  const records = rows.map(row => buildRecord(db, row));
+  const byStudent = new Map(rows.map(row => [row.student_id, row]));
+  const records = roster.map(student => {
+    const record = buildRecord(db, byStudent.get(student.studentId));
+    return {
+      ...(record ?? { classId, studentId: student.studentId, n1: null, n2: null, n2Count: 0, n3: null, n4: null, final: null,
+        total: computeTotal({ n1: null, n2: null, n3: null, n4: null, final: null }),
+        teacherConfirmed: false, published: false, publishedAt: null, changeReason: null, reports: [] }),
+      username: student.username, displayName: student.displayName,
+    };
+  });
   const complete = records.filter(item => item.total.status === "complete");
   return {
+    classId,
     students: records.length,
     complete: complete.length,
     incomplete: records.length - complete.length,

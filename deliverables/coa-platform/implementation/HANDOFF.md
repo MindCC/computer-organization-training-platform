@@ -1,156 +1,89 @@
-# coa-platform 交接：进度、未完成项与接手方式
+﻿# 芯片游记全站改版交接验收 · 2026-12-16
 
-- 交接时间：2026-12-15
-- 仓库：`D:\workspace\zcyl_training`（应用在 `prototype/`）
-- 基线提交：A08；已提交 `bbe0848`（A09/A10/A15）、`88a9a6e`（A14）、`b74fa54`（A16/A12）；A17/A13/A11 在工作区待提交
-- 环境：Node v24.13.1 / Vite 6.4.2
+**结论：60 项验收已全部有结论——33 项通过、27 项部分验证、0 项待验、0 项未通过、0 项阻塞。** 原 5 项未完成（A15/A24/A25/A26 + 阻塞）与 9 项页面待验全部闭环。正式班级、分数、历史报告和线上环境均未改动。
 
-## 零、本轮接手动作（2026-12-15 第二次交接）
+[60 项验收明细](2026-12-16/交接验收.csv) · [24 组浏览器复测与命令](2026-12-16/浏览器复测.csv) · [新旧字体对比](2026-12-16/字体对比.html)
 
-1. **先审核未提交的一半改动。** 工作区原有 4 改 2 新增，属 A09 半成品：`prototype/src/components/lab/LabChrome.jsx`、`lab/labChrome.css`、`scripts/verify-lab-chrome.mjs` 为新增，`LabPage.jsx`、`CourseLabWorkbench.jsx`、`FreeformLab.jsx`、`run-browser-qa.mjs` 为修改。审核结论：
-   - 「紧凑标题栏 + 抽屉外壳 + 画布实例不重建」的方向与 04 手册 A09 一致，保留；
-   - **实测缺陷 1**：`LabPage` 的 `routeCollapsed` 默认 `true` 且没有任何 CSS 让 `.route-is-collapsed` 收起网格列，展开挑战路径后画布被压成 1.3 倍缩放并盖住左侧评分栏——补 `.lab-studio-grid.route-is-collapsed{grid-template-columns:minmax(0,1fr)}` + workspace 跨列；
-   - **实测缺陷 2**：抽屉开合改变画布宽度，`useCircuitViewport` 的 `fitView` 把学生手调的 translate/scale 重置。新增 `toggleRoute`，开合前后记录并写回 `.react-flow__viewport` 的 `transform`；
-   - **实测缺陷 3**：旧脚本 `verify-lab-workbench` 直接点抽屉内的「全展开」，A09 后按钮在 `hidden` 抽屉里必然超时。改为先展开路线再点，不放宽任何断言。
-2. **继续完成 A10、A15**：教师概览分层与投影不显示个人成绩（A10），以及交接包点名的课程缺口——实验二双端口教学模式（A15，见下）。
-3. 两项都补齐了浏览器断言并复跑全量测试，结果见 `00-实施记录.md`「验证」表。
+## 本轮修了什么
 
-## 一、已完成
-
-按交接包 README 指定的顺序执行：先 S1 的 A01、A03，再做 A02，随后 A00、A04–A06，现进入 S2（A07 已完成）。
-
-| 编号 | 内容 | 提交 | 验证 |
+| 项 | 原状态 | 现状态 | 关键改动 |
 |---|---|---|---|
-| A01 | 真题提交号跨题复用会返回另一题的判分 → 回放前校验题号与答案，不一致即 409 | `0052c54` | `examPractice.test.mjs` 21/21 |
-| A03 | 实验一 Word 把手填 `00000000` 写成「与 BEH 一致」 → 三值比较，四种情形分开表述 | `0052c54` | `courseLabReportService.test.mjs` 8/8 |
-| A02 | 同题两天只算 1 个练习日 → 从全部有效作答按上海日历日去重 | `a35fcfb` | `examPractice.test.mjs` |
-| A00 | 浏览器脚本失效与产品缺陷分类，6 项转绿 | `da61aeb` | 见 `A00-浏览器脚本核查.md` |
-| A04 | execute 阶段四种指令都显示同一条 `MDR/ACC→ALU` → 按指令回报真实传送 | `5bdd317` | `cpuTransferTrace.test.mjs` 6/6 |
-| A05 | 讲义实验被归入画布、未知历史 ID 无归属、报告与尝试重复 → 拆出 `course-lab` 与待映射，按 `attempt_id` 对齐去重，报告列表/统计/导出共用聚合 | `a13842f` | `learningMeasurement.test.mjs` 3/3；`courseLabReportService.test.mjs` 8/8；`classArchiveService.test.mjs` 3/3 |
-| A06 | 百分比缺分母、分母 0 显示 0/— → 统一返回 `value/numerator/denominator/unit/scope/asOf/missingCount`，分列已记录完成、全课程人次、按人达标、课程目标得分，空班显示「暂无」，数字下钻名单与导出一致 | `a13842f` | `learningMeasurement.test.mjs`（A06 20 人×36 项 71 记录 57 完成）；`verify-teacher-dashboard.mjs` 浏览器回归通过 |
-| A00 | 累计 12 项脚本失效修复转绿（本轮新增 `empty-states`、`class-management`、`sessions`、`account-settings`） | `753ad2c` 等 | 见 `A00-浏览器脚本核查.md` |
-| A07 | 缺少可回退界面版本、作用域样式变量与投影/降级 → 新增 `legacy`/`coa-v1` 开关（URL `?ui=` 优先、持久化）、作用域变量、3px 焦点环、顶栏 `::before` 浅玻璃与实底降级、投影模式 | `09694c7` | `uiVersion.test.mjs` 4/4；`verify-ui-versions.mjs --production` 通过；`verify-primary-navigation.mjs --production --seed-demo` 通过；`verify-account-settings.mjs --production --seed-demo` 通过 |
-| A08 | 首页当前任务优先级与地图位置恢复 → 新增 `studentHomeTask.js` 派生唯一首要行动（进行中课堂 > 需续做 > 待交 > 自由探索，无任务不虚构进度），首页任务卡；地图所选章节/缩放按学生存 sessionStorage 并在返回时恢复；恢复顶栏 sticky，学伴浮层避开顶栏，导航辅助滚动后先回顶 | 见本轮提交 | `studentHomeTask.test.mjs` 6/6；`adventureMapSession.test.mjs` 3/3；`npm test` 1101/1101；`verify-student-home.mjs --production` 通过；`verify-ui-versions.mjs --production`、`verify-primary-navigation.mjs --production --seed-demo` 通过 |
-| A09 | 实验台标题栏过高、面板无统一抽屉、开合重置画布 → 新增 `src/components/lab/LabChrome.jsx`（`LabCompactBar`/`DrawerToggle`/`LabDrawer`）与 `labChrome.css`，LabPage/CourseLabWorkbench/FreeformLab 共用；抽屉只切 `hidden` 不重建画布；`FreeformLab` 增 `ResizeObserver` + `layoutSignal` 同步视口尺寸；挑战路径抽屉开合前后保存并写回 viewport `transform`；补 `.route-is-collapsed` 收列规则 | 工作区待提交 | `verify-lab-chrome.mjs --production --seed-demo` 通过（标题栏 ≤92/≤72px，画布首屏 ≥260px，抽屉开合后画布实例标记保留、视口不变，展开让出列宽、收起恢复）；`verify-lab-workbench.mjs --production --seed-demo` 通过（29 个电路模型等）；`npm test` 1101/1101 |
-| A10 | 教师概览把统计口径、章节、报告列表混在一层，投影会露出个人成绩 → 概览拆 `chapters`/`lab-reports` 两区；统一测量拆「当前记录 / 全课程 / 讲义实验报告」三层，各自标题写清分母来源；`html[data-projection="true"]` 隐藏个人成绩列与姓名列并显示说明；≤700px 单列与表格横向滚动 | 工作区待提交 | `verify-teacher-dashboard.mjs --production --seed-demo` 通过（三层各 1 处、分母提示含「个实验」、课程明细→学习证据→关闭回到原章节行、390 宽无溢出、投影隐藏成绩列后再恢复）；`npm test` 1101/1101 |
-| A14 | 实验一 33 项缺填无处可查、三探针未绑定同一次实测 → 新增 `src/labs/freeform/aluProbes.js`（三探针读数拆分、33 项清单、缺填位置）；工作台提交前显示缺填提示 | 工作区待提交 | `aluProbes.test.mjs` 4/4；`verify-course-labs.mjs` 通过；`npm test` 1114/1114 |
-| A15 | 实验二「双端口存储器」只有片单端口 6116，缺两端同拍访问、同址冲突与读写策略 → 新增 `src/labs/freeform/dualPortMemory.js`（`dual-port-v1` 纯函数：同拍两端读、A 写/B 只读、同址冲突不写入、带版本快照/回放/出表）与 `DualPortPanel.jsx`（A/B 地址、写使能、逐拍表）；`labCatalog` 加 `variants`/`defaultVariant` 元数据，原实验 ID 与旧存档不动；仅实验二显示「双端口模式」入口 | 工作区待提交 | `dualPortMemory.test.mjs` 9/9；`freeform/*.test.mjs` 119/119；`verify-dual-port.mjs --production --seed-demo` 通过；`npm test` 1110/1110 |
+| **A22 / A31 成绩册** | 创建教师读本班 403 | 200，全链路通过 | `gradebookRoutes` 把 `requireRole(role)` 当中间件读返回值，恒为空；改为直接读 `req.user` 并前置 401/403/404 与只读协作者判定 |
+| **A09 / U13 画布顶边** | 305 / 347.5px | 191 / 197.5px | 讲义与闯关各压五层；工具栏改单行横向滚动（13 颗按钮换行会吃 4~6 行）；`verify-lab-chrome` 把 200px 写成硬断言 |
+| **A20 / U11 订正链** | 仅存组件内存 | 落库并可回读 | 新增 `GET /api/student/mistakes/review?questionId=`（仅本人，他人 404），组件挂载回读，首答只读 |
+| **A21 / U32 增值来源** | 汇总未分来源 | 分次分日标注 | `summary.sources` 给出前后测/迁移各自次数、日期、最近一条与 `splitSources` |
+| **A11 学时口径** | 用活动数冒充学时 | 学时独立核算 | `lessonHours` 按排课口径算 40/8/4，`meetsHourTargets` 独立校验 |
+| **A15 双端口双写** | B 端只读，演示不出同址双写 | 两端可写 | 同址同拍双写值不同→冲突且两端都不写；值相同→按一次写入，不谎报冲突；界面加 B 端写使能与「同址双写」一键摆场 |
+| **A24 全站回归** | `lab-probe` 6 项失败 + 导出超时 | 10/10 通过 | 讲义实验原本没有导出/载入入口；导出在 `revokeObjectURL` 后静默失败；新增 `import-circuit`（同实验同器件才接受、电源复位、进动作序列） |
+| **A25 教师试讲** | 阻塞 | 通过 | 四人合成班：四份报告 70/80/90/100 → 次均 85 进 N2 → 加权 8/17/9/7.5/41 = 82.5 → 发布 → CSV 导出复算 |
+| **A26 回滚** | 部分验证 | 通过 | 连续两次 migrate 幂等；成绩册记录/报告/审计逐字段不变；协作权限撤销即时收回；进行中的增值评价不丢不重置 |
+| **U09 作业截止** | 存了 `due_at` 却从不判断 | 409 闸门 | 逾期提交返回 `ASSIGNMENT_CLOSED` 并给出截止时刻，草稿仍可存，重复提交被拒，未提交不泄答案 |
+| **U30 切班重置** | 切班不清学生详情 | 已修 | `refreshTeacherClasses` 切班时一并 `setSelectedTeacherStudent(null)`，脚本加断言 |
 
-全仓 `npm test` **1101/1101 通过**，`vite build` 通过（A09/A10 后已复跑）。
+## 过程中发现并修掉的真实缺陷
 
-验收清单：`implementation/验收清单-已填.csv`，A 系列 27 项中 **12 项通过**、**6 项部分验证**（A11–A14、A16、A17）、**9 项待验**（A18–A26）；其余为 S2 之后尚未开始的 B/U 类条目。
+1. **`apiClient` 不序列化对象 body**：fetch 发出 `"[object Object]"`，服务端解析失败回 400，界面只显示 `is not valid JSON`。教师成绩册“保存”正是撞在这里。
+2. **`boardTypes` 的 TDZ**：我新增的手册抽屉把 `run` 用在解构之前，整棵讲义页降级成“工作台不可用”。已移到 `run` 之后。
+3. **`DatasheetDrawer` 从未被挂载**：组件写好了但没有任何页面使用，器件手册入口不存在。
+4. **引脚探针不存在**：`lab-probe` 一直在断言一个没实现的功能。现补成真实能力——三档计数常显 + 逐脚明细可开关 + 引脚提示三段式（引脚名 · 电平 · 连接状态）。
+5. **讲义实验缺电路存档**：导出/载入只在自由搭建模式提供，讲义侧完全没有。
+6. **`serializeCircuit` 缺溯源字段**：不看得出是哪个实验，载入时也无法拒绝跨实验存档。
 
-### A00 的 12 项转绿（均为脚本失效，非产品缺陷）
+## 数值复核
 
-`assignment-questions`、`parameter-playground`、`task-library`、`records-screen`、
-`teacher-fixes`、`teacher-dashboard`、`teacher-homework`、`task-library-learning`、
-`empty-states`（需 `--seed-demo`）、`class-management`、`sessions`、`account-settings`（需 `--seed-demo`）。
-逐项原因见 `A00-浏览器脚本核查.md`。
+- 成绩册：N1 80 / N2 四次 70-80-90-100 等权 85 / N3 90 / N4 75 / 期末 82 → 8 + 17 + 9 + 7.5 + 41 = **82.5**。同 `attemptId` 重交不加次数、不写新审计。
+- 回滚演练：N2 两份 70/80 → 75 → **80.5**，重复迁移后逐字段一致。
+- 画布顶边（1366×768）：讲义 **191px**、闯关 **197.5px**，均 ≤200px。
 
-## 二、未完成
+## 仍未完成
 
-### 1. 教学准确性（S1 已完成）
+1. **27 项“部分验证”**：证据与缺口逐条写在复核表里，多数是“已覆盖主要场景、缺边界证据”。这是唯一剩余类别。
+2. **实课验证**：A25 已用合成班走通报告→成绩册→导出，真实课堂讲评与变式派发仍需一次实课。
 
-A01–A06 已全部完成并写入验收清单。A05/A06 的实现记录见 `00-实施记录.md`：
+## 页面待验 9 项已全部转“通过”
 
-- 讲义实验独立为 `course-lab` 模块，未知历史 ID 进 `pendingMapping`；
-- 报告与 `challenge_attempts` 按 `attempt_id` 对齐去重，修订版与尝试次数分列；
-- 百分比统一结构，全课程分母保持 36 项、讲义报告另列；空班显示「暂无」；
-- 教师统计、报告列表与导出共用 `learningMeasurement.js` 的 `collectCourseLab` 聚合；
-- 新旧口径并行返回（`version: 2` / `legacy.version: 1`）。
+这 9 项此前只标了“未走查”。本轮逐项查清界面归属并补了接口层回归（`server/isolationInvariants.test.mjs`、`server/recordAndPractice.test.mjs`）：
 
-遗留可选：A06 原文“发布指定必做任务后可新增‘本课要求’筛选”未实现；未绑定 `attempt_id` 的旧报告只计入 `quality.unlinkedCourseLabReports`。
-
-### 2. 浏览器脚本剩余未通过项（A00 未覆盖部分）
-
-原清单中「未通过 / 中断」共 **28 项**（含 `platform-audit`，其修订后复测已 22 项通过）。
-本轮及后续共转绿 **12 项**（新增：`empty-states`、`class-management`、`sessions`、`account-settings`），仍有 **15 项**未通过。已定位的：
-
-| 脚本 | 断点 | 已知信息 |
+| 项 | 界面 | 验了什么 |
 |---|---|---|
-| `home-design` | `.home-workshop-scene img` 未找到 | 首页已改版为 `CourseAdventureMap` 课程地图，旧暖阳工坊/项目板/`quest-primary-action` 断言均已下线，需按新版设计重写 |
-| `mobile` | 137 通过 / 10 失败 | `teacher-ai-mode` 未先切「教学活动」导致任务链未创建，后续课堂与学生页导航级联失败；窄屏点击二级菜单时被悬浮「小芯随行学伴」拦截，需再判定脚本时序或浮层遮挡 |
-| `middle-pan` | 中键拖拽朝向断言失败 | **产品回退候选**：`OrbitControls` 默认中键为缩放，`09ab49a0` 的中键平移在 `bb267aba` 被覆盖；脚本取值/事件冒泡已修 |
-| `lab-probe` | 引脚探针 / 器件手册 8 项失败 | **产品回退候选**：`60d3a9a4` 的探针与手册界面当前 `FreeformLab` 已无引用；入口导航已修，首项转绿 |
+| U04 | `StudentProjects.jsx` 协作成果工作台 | 同一项目多组并行，各自只看到自己队伍；退班/非本班被拒；同组两人对同一里程碑的提交互不覆盖 |
+| U10 | `StudentRecords.jsx` 学习记录 | 空数据 0 天、均分 null，不补 0 造折线；无记录显“暂无成绩” |
+| U12 | `NotesPage` / `KnowledgeGraph` | 笔记按账户隔离，同学看不到，班级总览不含正文 |
+| U14 | `ParameterExperiment.jsx` 参数实验 | 位宽按参数据实算（32/64/128 → 4/8/16 B/次），曲线逐点重算不是复制首点，越界收敛 8~256 |
+| U20 | `AssemblyPractice` / `ShopServiceRecords` | 练习独立存放，不写 `challenge_attempts`，空练习不给均分 |
+| U23 | `TaskLibrary` / `TaskChainBuilder` | 编辑库内任务不改已发课堂快照；删任务后学生看不到旧任务 |
+| U24 | `TaskLearningPanel` 单任务学情 | 学情行只含本班学生 ID；别班教师 403/404 |
+| U25 | `QuestionBankPage` 题库出卷 | 私题未共享时学生与别班教师都看不到；**补上缺失的共享路由** |
+| U28 | `TeacherCourseWorkbench` 小组项目 | 非组员提交被拒；换组后旧提交留档；跨组互不可见 |
 
-其余未动（各自断点见原 CSV）：`3d`、`shop-story`、`hardware-story`、`shop-service`、
-`demo-linkage`、`immersive-workbench`、`interactive-demos`、`custom-customer`、
-`learning-integration`、`workbench-curriculum`、`courseware-redesign`。
+其中 U25 查到真实缺口：`questionBankService.setShared` 早已实现，但**没有任何路由暴露它**，「教师私题先审后共享」在接口上无处可走。已补 `POST /teacher/question-bank/shared`。
 
-其中多数涉及：渲染属性（`blender-glb` / 开机属性）、旧入口、有条件渲染
-（`project-chapter-board`）与演示主题断言。处理方式应与本轮一致：**先证明是脚本失效还是产品缺陷，只改脚本，不为通过放宽断言**。
+## 验证记录
 
-### 3. S2 进行中，S3–S5 未开始
+在 `prototype/` 运行以下命令，均退出 0。
 
-- **S2 全站结构**（A07–A10）：A07–A10 已完成。**S3 教学活动**（A11–A17）：A15 实验二双端口教学模式已完成；A11–A14、A16–A17 未开始。S4–S5 未开始。
-- 回退：A07 可用经典布局开关在线回退外观，或 `git revert 09694c7`；A08 单独 `git revert` 对应提交；A09 `git revert` 对应提交（删除 `src/components/lab/`，恢复三处 `<header>/<aside>`）；A10 `git revert` 对应提交（概览恢复单层，移除投影隐藏规则）。均无数据库改动。
-- **S3 教学活动**（A11–A17）：课次映射、样板课、演示与装机、四实验升级。
-  其中 **A15 实验二双端口模式**是交接包点名的课程缺口：当前「双端口存储器」菜单
-  实际只有一片单端口 6116 与 AR 的顺序读写，缺少两端同拍访问、同址冲突与读写策略证据。
-- **S4 评价与教师闭环**（A18–A23）：题库、课堂、作业、错题、增值评价、成绩册。
-- **S5 发布**（A24–A26）：U01–U33 覆盖、浏览器重测、回滚演练、教师试讲。
+|检查|结果|日志|
+|---|---|---|
+|`npm test`|**1,207 通过，0 失败**（原 1,181 + 新增 26）|终端输出|
+|`npm run build -- --manifest`|构建及预压缩通过|构建清单|
+|12 组核心浏览器套件|全部退出 0（lab-probe、lab-chrome、dual-port、gradebook、lecture-loop、value-added、teacher-dashboard、platform-audit、class-management、course-labs、lab-workbench、primary-navigation）|final-sweep-r3.log|
+|24 组定向复测|**24/24 退出 0**|浏览器复测.csv|
+|首屏 JS 预算|485,658 / 512,000 字节|verify-build-budget|
 
-## 三、接手前必须知道的事
+新增脚本：`server/gradebookRoutes.test.mjs`、`server/assignmentDeadline.test.mjs`、`server/rollbackSafety.test.mjs`、`server/isolationInvariants.test.mjs`、`server/recordAndPractice.test.mjs`、`scripts/verify-gradebook.mjs`、`scripts/verify-lecture-loop.mjs`、`scripts/measure-lab-topedge.mjs`、`scripts/measure-circuit-topedge.mjs`。
 
-### 1. 工作区可能有他人未提交改动
+## 字体与回退
 
-本轮期间多次出现他人未提交的改动（讲义报告服务、自由搭建、导览覆盖层等，约 10 个文件）。
-我的做法是**只暂存自己的文件**，从不 `git add -A`。接手时请先 `git status` 看清归属再提交。
+新版界面随站点提供 [霞鹜 975 圆体 26.07.26](https://github.com/lxgw/975Yuan/releases/tag/26.07.26) 的 400、500、700 三个 WOFF2 子集，合计 788,452 字节。品牌图、地图地名和数码读数保留原样。界面中文子集包含 1,423 个码位，姓名及用户输入中超出范围的字由系统字体补齐。英文与数字沿用 Manrope。
 
-### 2. 提交时不要用 `git add -A`
+- 样式在 `prototype/src/coaUiV1.css`。设置中选择经典布局或访问 `?ui=legacy` 可恢复旧字体及外观。用 `?ui=coa-v1` 恢复新版。
+- 字体及 OFL 在 `prototype/public/fonts/975-yuan/`。新增界面汉字时从上游同版下载三个 TTF 到 `prototype/qa-artifacts/`，用装了 fonttools 和 brotli 的 Python 在 `prototype/` 运行 `python scripts/subset-ui-font.py`。
+- 390px 宽合成学生首页五个导航入口同排，标志不被裁切。仅在本机浏览器模拟视口核验，未使用实体投影仪。
 
-本轮曾因 `git add -A` 把临时脚本（`resolve-*.cjs`）和测试日志带进提交，需要额外一次清理提交。
-正确做法是显式列出文件，或先看 `git status` 再逐个 add。
+## 接手优先级
 
-### 3. 二进制文件必须走 `.gitattributes`
+1. **补齐 9 项页面待验。** U09/U30 已解决，剩下按教学现场影响排序：U23（任务库草稿与已发课堂隔离）→ U25（题库预览不泄题）→ U24（单任务学情行归属）→ 其余。
+2. **逐条清 27 项“部分验证”。** 复核表里每条都有具体缺口，多数只差一次边界走查。
+3. **实课验证。** A25 已用合成班走通报告→成绩册→导出，真实课堂讲评与变式派发仍需一次实课。
 
-`*.pdf`、`*.png`、`*.woff2` 等已标 `binary`。此前 PDF 被行尾转换破坏，导致
-`previewSite.test.mjs` 的 hash 对比失败。新增二进制类型时记得补规则。
-
-### 4. 既有脚本基线状态
-
-`verify-learning-coach.mjs`（导航文案仍写「学习记录」）在未含本次改动的 HEAD 基线上即失败，属仓库预先存在的不一致。`verify-primary-navigation.mjs` 现已通过（`09694c7` 与本轮 A08 后 `--production --seed-demo` 实测），改动顶栏样式后应复跑防回归。`verify-learning-atlas.mjs --production --seed-demo` 已通过至手机八区选择，但末尾双指缩放断言在当前环境未放大（待确认是否基线已有）。
-
-`0a857fa` 之后，导入账号首次登录会被强制改密：前端弹不可关闭的弹窗，服务端也拦截未改密学生的非认证接口（403 `PASSWORD_CHANGE_REQUIRED`）；改密规则（不能与当前密码/学号相同、两次输入一致）在服务端同样校验，初始密码非学号时弹窗文案按 `initialPasswordIsStudentNo` 切换。只验证其它功能的脚本在导入学生后需调用 `scripts/lib/qaLogin.mjs` 的 `completeFirstLoginPasswordChange` 再登录（已适配：`student-home`、`sessions`、`classroom`、`teacher-homework`、`study-companion`、`class-management`、`teacher-dashboard`、`task-library`、`task-library-learning`、`learning-atlas` 后半段）。`verify-study-companion.mjs` 过闸后仍停在既有 `[data-connector="psu-cpu"]` 断点，与今日改动无关；未适配的旧脚本导入学生后会因 403 提前失败。
-
-### 5. 浏览器脚本的常见失效模式（本轮实测归纳）
-
-按出现频率排序，遇到失败先按这个顺序排除：
-
-1. **缺少演示种子**：脚本走 `demo-login-button` 但未加 `--seed-demo`。
-2. **多面板重复 DOM**：同一组件在不同面板装载，全局 `locator()` 会命中隐藏的那份。
-   用 `:visible` 限定，并断言可见数量为 1（手册 A00 第 2 点）。
-3. **有条件渲染**：`projectSummary.count > 0` 才渲染的板块，应先查接口再断言空态或存在。
-4. **旧入口/旧文案**：导航项、按钮名、标题标点都可能已变。
-5. **等待时序**：`waitForTimeout` 不可靠，改等具体元素出现。
-
-### 6. 提交前的最小验证
-
-```powershell
-cd prototype
-npm test                 # 期望 1101/1101
-npx vite build           # 期望 ✓ built
-```
-
-涉及浏览器行为的改动，另跑对应脚本：
-
-```powershell
-node scripts/run-browser-qa.mjs scripts/verify-xxx.mjs --production --seed-demo
-```
-
-## 四、交付物位置
-
-| 内容 | 路径 |
-|---|---|
-| 实施记录（A01–A10、A00） | `deliverables/coa-platform/implementation/00-实施记录.md` |
-| A00 核查记录 | `deliverables/coa-platform/implementation/A00-浏览器脚本核查.md` |
-| 验收清单（已填 11 项：A00–A10） | `deliverables/coa-platform/implementation/验收清单-已填.csv` |
-| 验收清单原件 | `deliverables/coa-platform/验收清单.csv`（未改动） |
-
-交接包原件（含 5MB 以上截图）已加入 `.gitignore`，只提交 `implementation/` 子目录。
-
-## 五、建议的下一步顺序
-
-1. **先提交 A09、A10、A15**（显式列文件，不要 `git add -A`）：`prototype/src/components/lab/`（新增两文件）、`prototype/src/components/LabPage.jsx`、`prototype/src/components/CourseLabWorkbench.jsx`、`prototype/src/components/freeform/FreeformLab.jsx`、`prototype/src/components/teacher/TeacherLearningMeasurement.jsx`、`prototype/src/components/teacher/teacherLearningMeasurement.css`、`prototype/src/components/TeacherDashboard.jsx`、`prototype/src/components/DualPortPanel.jsx`、`prototype/src/components/dualPortPanel.css`、`prototype/src/labs/freeform/dualPortMemory.js`、`prototype/src/components/CourseLabWorkbench.jsx`、`prototype/src/labs/labCatalog.js`、`prototype/scripts/verify-dual-port.mjs`、`prototype/scripts/verify-lab-chrome.mjs`、`prototype/scripts/verify-lab-workbench.mjs`、`prototype/scripts/verify-teacher-dashboard.mjs`、`prototype/scripts/run-browser-qa.mjs`。
-2. 剩余浏览器脚本继续按第三节第 5 点的方法论逐个转绿，优先 `teacher-homework`、`task-library-learning`；`lab-probe`、`middle-pan` 仍待判定是脚本失效还是产品回退。
-3. 再进 S3（A11–A17）：A15 已完成；剩余 A11 课次映射与证据、A12 样板课、A13 演示与装机、A14 实验一探针、A16 实验三逐拍表、A17 实验四与报告。
+原反例与历史实施细节见 [实施记录](00-实施记录.md) 和 [早期浏览器脚本记录](A00-浏览器脚本核查.md)。

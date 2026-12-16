@@ -1,4 +1,4 @@
-/* The simulation owns its height; supporting material follows in document flow. */
+﻿/* The simulation owns its height; supporting material follows in document flow. */
 .lab-mode-shell { display:flex; flex-direction:column; min-height:100dvh; }
 .lab-overview-shell { height:100dvh; }
 .lab-overview-shell > .lab-classroom-wrap { flex:1; display:flex; flex-direction:column; min-height:0; }
@@ -17,7 +17,15 @@
   .lab-overview-stage .von-neumann-overview { left:12px; right:12px; text-align:center; }
   .lab-overview-stage .von-neumann-diagram { width:min(320px, 100%); margin-inline:auto; }
 }
-.lab-experiment-context { display:flex; align-items:center; flex-wrap:wrap; gap:10px 18px; padding:10px 18px; background:#fff; border-bottom:1px solid #dce5eb; }
+.lab-experiment-context { display:flex; align-items:center; flex-wrap:wrap; gap:2px 10px; padding:0 12px; background:#fff; border-bottom:1px solid #dce5eb; }
+html .lab-experiment-context .lab-context-back { padding:1px 7px; font-size:11px; min-height:18px; }
+html .lab-experiment-context .lab-studio-current em { padding:1px 6px; font-size:10.5px; }
+html .lab-experiment-context .lab-studio-score span,
+html .lab-experiment-context .lab-studio-score small { font-size:11px; }
+html .lab-experiment-context .lab-studio-current { gap:6px; align-items:center; }
+/* 课程路线入口在闯关控件区里是摘要+按钮两行结构，单行化后画布才进 200px。 */
+.lab-studio .lab-studio-actionbar .lab-course-lab-menu > summary { display:inline-flex; align-items:center; height:22px; padding:0 7px; font-size:11px; line-height:1; }
+.lab-studio .lab-studio-actionbar .lab-route-toggle { height:22px; min-height:22px; }
 .lab-context-back { display:inline-flex; align-items:center; gap:5px; padding:6px 9px; border:1px solid #d9e4eb; border-radius:5px; color:#506c7a; background:#fff; font-size:12px; cursor:pointer; }
 .lab-experiment-context .lab-studio-current { justify-content:flex-start; flex-wrap:wrap; gap:8px; }
 .lab-experiment-context .lab-studio-current strong { font-size:14px; }
@@ -28,17 +36,34 @@
 .lab-experiment-context .lab-studio-score strong { color:#16776d; font-size:15px; }
 .lab-mode-shell .lab-studio-route { top:var(--platform-nav-height,70px); max-height:calc(100dvh - var(--platform-nav-height,70px)); }
 .lab-studio .lab-studio-grid { align-items:start; }
-.lab-studio .lab-studio-workspace { height:auto; min-height:calc(100dvh - 70px); display:flex; flex-direction:column; overflow:visible; padding:14px; gap:12px; }
-.lab-studio .lab-studio-canvas-shell { height:auto; min-height:0; overflow:visible; padding:12px; box-shadow:none; }
-.lab-studio .lab-studio-canvas-shell .circuit-flow-workbench { flex:none; min-height:0; gap:10px; }
-.lab-studio .lab-studio-canvas-shell .circuit-flow-canvas-grid { flex:none; min-height:0; grid-template-columns:minmax(0,1fr) 260px; align-items:start; }
+.lab-studio .lab-studio-workspace { height:auto; min-height:calc(100dvh - 70px); display:flex; flex-direction:column; overflow:visible; padding:0 10px 6px; gap:0; }
+.lab-studio .lab-studio-canvas-shell { height:auto; min-height:0; overflow:visible; padding:0 8px 4px; box-shadow:none; }
+.lab-studio .lab-studio-canvas-shell .circuit-flow-workbench { flex:none; min-height:0; gap:0; margin-top:0; }
+.lab-studio .lab-studio-canvas-shell .circuit-flow-canvas-grid { flex:none; min-height:0; grid-template-columns:minmax(0,1fr) 260px; align-items:start; margin-top:0; }
+.lab-studio .circuit-flow-canvas-grid { gap:2px; }
+.lab-studio .circuit-flow-toolbar { padding:0; min-height:0; gap:2px; margin:0; height:14px; overflow:hidden; align-items:center; }
+.lab-studio .circuit-flow-toolbar .circuit-workbench-title { font-size:11.5px; display:none; }
+.lab-studio .circuit-flow-actions button { min-height:14px; height:14px; padding:0 5px; font-size:10.5px; line-height:1; }
+.lab-studio .circuit-flow-toolbar { line-height:1; }
+.lab-studio .circuit-stage { padding-top:0; margin-top:0; }
+.lab-studio .circuit-flow-canvas { margin-top:0; }
 .lab-studio .lab-studio-canvas-shell .circuit-flow-canvas { height:clamp(400px,calc(100dvh - 330px),680px); min-height:400px; background:#f8fafc; }
-.lab-studio .lab-studio-controls { box-shadow:none; padding:12px 14px; gap:12px; }
-.lab-studio .lab-studio-controls h1 { font-size:20px; }
-.lab-studio .lab-studio-controls p { font-size:13px; line-height:1.5; }
+.lab-studio .lab-studio-controls { box-shadow:none; padding:0 10px; gap:8px; align-items:center; min-height:0; }
+.lab-studio .lab-studio-controls h1 { font-size:15px !important; margin:0 !important; line-height:1.15 !important; }
+.lab-studio .lab-studio-controls p { font-size:11.5px !important; line-height:1.25 !important; margin:0 !important; }
+.lab-studio .lab-studio-controls .lab-studio-locked-notice { display:none; }
+.lab-studio .lab-studio-controls h1 { font-size:15px; margin:0; line-height:1.15; display:inline; }
+.lab-studio .lab-studio-controls .eyebrow { display:none; }
+.lab-studio .lab-studio-controls > div:first-child { display:flex; align-items:baseline; gap:8px; min-width:0; flex-wrap:wrap; }
+.lab-studio .lab-studio-controls p { font-size:11.5px; line-height:1.25; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:56ch; }
 .lab-studio .lab-studio-controls .eyebrow { display:none; }
 .lab-studio .lab-studio-actionbar { gap:6px; flex-shrink:0; }
-.lab-studio .lab-studio-actionbar button { font-size:12px; font-weight:600; min-height:34px; padding:0 10px; gap:5px; }
+.lab-studio .lab-studio-actionbar button { font-size:11px; font-weight:600; min-height:22px; height:22px; padding:0 7px; gap:3px; line-height:1; }
+.lab-studio .lab-studio-actionbar { gap:4px; flex-wrap:nowrap; justify-content:flex-end; flex:0 1 auto; overflow:hidden; }
+.lab-studio .lab-studio-actionbar button { white-space:nowrap; }
+.lab-studio .lab-studio-controls { flex-wrap:nowrap; }
+.lab-studio .lab-studio-controls > div:first-child { flex:0 1 auto; min-width:0; overflow:hidden; }
+.lab-studio .lab-studio-actionbar svg { width:13px; height:13px; }
 .lab-studio .lab-studio-route { position:sticky; top:0; max-height:100dvh; }
 .lab-studio .lab-studio-route-title { gap:6px; padding:0; }
 .lab-studio-route-title > strong { white-space:nowrap; font-size:14px; }
@@ -124,8 +149,9 @@
 .lab-studio .circuit-flow-workbench.expanded .circuit-flow-live-panel { max-height:100%; }
 
 @media (max-width:1200px) {
-  .lab-studio .lab-studio-controls { flex-direction:column; align-items:flex-start; }
-  .lab-studio .lab-studio-actionbar { justify-content:flex-start; flex-wrap:wrap; }
+  /* 1366×768 属于这一档：控件区仍保持单行，否则画布被顶到 200px 以下（A09）。 */
+  .lab-studio .lab-studio-controls { flex-direction:row; align-items:center; flex-wrap:nowrap; }
+  .lab-studio .lab-studio-actionbar { justify-content:flex-end; flex-wrap:nowrap; overflow:hidden; }
   .lab-studio .lab-studio-canvas-shell .circuit-flow-canvas-grid { grid-template-columns:minmax(0,1fr) 225px; }
   .circuit-flow-value-row { grid-template-columns:1fr; }
 }
@@ -173,9 +199,9 @@
 .lab-studio .circuit-flow-workbench.expanded .circuit-flow-report{max-height:100px;overflow:auto;flex-shrink:0;}
 
 /* The circuit is the main surface. Mission and live measurements sit at its edges. */
-.lab-studio .lab-studio-canvas-shell .circuit-flow-workbench { gap:8px; }
-.lab-studio .lab-studio-canvas-shell .circuit-flow-toolbar { padding:0 2px 2px; }
-.lab-studio .circuit-stage { position:relative; display:flex; flex-direction:column; gap:8px; min-width:0; }
+.lab-studio .lab-studio-canvas-shell .circuit-flow-workbench { gap:0; }
+.lab-studio .lab-studio-canvas-shell .circuit-flow-toolbar { padding:0 2px 1px; }
+.lab-studio .circuit-stage { position:relative; display:flex; flex-direction:column; gap:2px; min-width:0; }
 .lab-studio .circuit-stage .circuit-flow-canvas-grid { position:relative; display:block; min-width:0; }
 .lab-studio .lab-studio-canvas-shell .circuit-stage .circuit-flow-canvas {
   width:100%;
@@ -238,7 +264,7 @@
   .lab-studio .circuit-stage .workbench-mission,
   .lab-studio .circuit-stage .circuit-flow-live-panel { position:static; width:auto; max-height:none; box-shadow:none; backdrop-filter:none; }
   .lab-studio .circuit-stage .workbench-mission { order:0; }
-  .lab-studio .circuit-stage .circuit-flow-canvas-grid { display:flex; flex-direction:column; gap:8px; order:1; }
+  .lab-studio .circuit-stage .circuit-flow-canvas-grid { display:flex; flex-direction:column; gap:2px; order:1; }
   .lab-studio .lab-studio-canvas-shell .circuit-stage .circuit-flow-canvas { height:480px; min-height:480px; }
   .lab-studio .circuit-stage .circuit-flow-live-panel { margin-top:0; }
   .lab-studio .circuit-stage-footer { order:2; }

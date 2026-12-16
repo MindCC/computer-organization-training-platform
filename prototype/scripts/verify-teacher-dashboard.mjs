@@ -243,6 +243,13 @@ assert.equal(await page.locator(".teacher-quest-overview:visible").count(), 1, `
   await studentRow.waitFor({ state: "visible", timeout: 20_000 });
   await studentRow.getByRole("button", { name: "查看详情" }).click();
   await page.locator(".teacher-detail-panel").waitFor({ state: "visible", timeout: 20_000 });
+  // U30：切到另一个班必须关掉“上一班的学生详情”，不能让别的班的学生留在面板里
+  await selectTeacherClass(page, emptyClassName);
+  await expect(page.locator(".teacher-detail-panel")).toHaveCount(0, { message: "切班后旧班的学生详情必须关闭" });
+  await selectTeacherClass(page, className);
+  await openTeacherWorkspace(page, TEACHER_WORKSPACE.statistics, TEACHER_WORKSPACE.students);
+  await page.locator(".teacher-student-table .record-row").first().getByRole("button", { name: "查看详情" }).click();
+  await page.locator(".teacher-detail-panel").waitFor({ state: "visible", timeout: 20_000 });
   await page.locator(".teacher-detail-panel").getByRole("button", { name: "关闭" }).click();
 
   // 刷新后必须重新挂上进行中的课堂，而不是退回"创建课堂任务"面板

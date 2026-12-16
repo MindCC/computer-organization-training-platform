@@ -416,7 +416,8 @@ async function memory() {
       await wires.getByRole("button", { name: "地址线" }).click();
       await expect(dataWires.first()).toHaveAttribute("data-wire-muted", "true");
       await expect(addresses.first()).toHaveAttribute("data-wire-muted", "false");
-      const port = lab.locator('[data-device-id="RAM1"] .ff-handle[title^="A0（"]');
+      // 引脚提示改为三段式（引脚名 · 电平 · 连接状态），按引脚名做前缀匹配
+      const port = lab.locator('[data-device-id="RAM1"] .ff-handle[title^="A0 · "]');
       await port.hover();
       await expect(lab.locator(".ff-wire-help")).toContainText("A0 · 1 高");
       await expect(lab.locator('[data-wire-highlighted="true"]')).toHaveCount(2);
@@ -715,6 +716,11 @@ try {
       const wiring = lab.getByRole("complementary", { name: "接线向导" });
       await expect(wiring).toContainText("数据开关 → 数据三态门（A0～A7）");
       await expect(wiring).toContainText("SW0 · 唯一引脚");
+      // 任务式向导：先说明这一步做什么、为什么，再给当前这一根的两个引脚
+      await expect(wiring).toContainText("第 1 / 11 步");
+      await expect(wiring).toContainText("把 8 位数据开关接到数据三态门输入端");
+      await expect(wiring).toContainText("为什么这样接");
+      await expect(wiring).toContainText("还差 8 根");
       await expect(wiring).toContainText("数据开关三态门 · A0");
       await expect(lab.locator(".ff-wiring-preview")).toHaveCount(1);
       await expect(lab.locator(".react-flow__edge:not(.ff-wiring-preview)")).toHaveCount(0);

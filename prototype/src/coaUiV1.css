@@ -1,5 +1,29 @@
+/* 霞鹜 975 圆体 26.07.26。子集生成见 scripts/subset-ui-font.py。 */
+@font-face {
+  font-family: "ChipQuest Rounded";
+  src: url("/fonts/975-yuan/ui-400.woff2") format("woff2");
+  font-weight: 100 449;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ChipQuest Rounded";
+  src: url("/fonts/975-yuan/ui-500.woff2") format("woff2");
+  font-weight: 450 599;
+  font-display: swap;
+}
+@font-face {
+  font-family: "ChipQuest Rounded";
+  src: url("/fonts/975-yuan/ui-700.woff2") format("woff2");
+  font-weight: 600 900;
+  font-display: swap;
+}
+
 /* A07 全站结构开关：作用域限定在 html[data-ui-version="coa-v1"]，关闭后立即回到原布局。 */
 html[data-ui-version="coa-v1"] {
+  /* 拉丁字母与数字用 Manrope，姓名等子集外字符由系统补齐。 */
+  --coa-font: "Manrope", "ChipQuest Rounded", "PingFang SC",
+    "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font-family: var(--coa-font);
   --coa-bg: #f3f6fa;
   --coa-surface: #ffffff;
   --coa-text: #132b43;
@@ -18,6 +42,85 @@ html[data-ui-version="coa-v1"] {
   --coa-focus-ring: 3px solid var(--coa-primary);
   --coa-focus-offset: 2px;
   --coa-transition: 140ms ease;
+}
+
+/* 收拢旧页面单独指定的标题字体，品牌、地图地名和实验读数沿用各自的字形。 */
+html[data-ui-version="coa-v1"] :is(
+  .login-portal, .shop-game, .hero-module strong, .lab-screen-title strong,
+  .quest-stat-card.metric-card strong, .quest-settlement-score, .kg-node text,
+  .adventure-map-inspector h4
+) {
+  font-family: var(--coa-font);
+}
+
+html[data-ui-version="coa-v1"] :is(h1, h2, h3) {
+  font-family: var(--coa-font);
+  letter-spacing: normal;
+}
+
+html[data-ui-version="coa-v1"] :is(.login-form-intro h2, .home-current-task-copy h2, .teacher-studio h2) {
+  font-weight: 600;
+}
+
+html[data-ui-version="coa-v1"] :is(.home-intro p, .home-current-task-copy p, .adventure-map-heading p) {
+  text-wrap: balance;
+}
+
+@media (min-width: 781px) and (min-height: 701px) and (max-height: 800px) {
+  html[data-ui-version="coa-v1"] .login-form-console { gap: 14px; }
+  html[data-ui-version="coa-v1"] .login-form-panel { padding-block: 12px; }
+}
+
+@media (max-width: 480px) {
+  html[data-ui-version="coa-v1"] .home-shell .home-intro p { font-size: 14px; }
+  html[data-ui-version="coa-v1"] .course-adventure-map .adventure-map-heading p { font-size: 13px; }
+  html[data-ui-version="coa-v1"] .grouped-topbar .brand-logo {
+    width: 110px;
+    height: 110px;
+    top: -26px;
+    left: -24px;
+  }
+  html[data-ui-version="coa-v1"] .topbar-nav-primary > .topbar-nav-item {
+    padding-inline: 4px;
+    gap: 3px;
+  }
+}
+
+html[data-ui-version="coa-v1"] :is(.home-intro p, .home-current-task-copy p, .login-portal .login-submit) {
+  font-size: 15px;
+}
+
+html[data-ui-version="coa-v1"] :is(.login-role-tabs button, .login-portal .form-row > span,
+  .login-portal .form-row > label, .login-demo-entry strong, .adventure-map-heading p) {
+  font-size: 14px;
+}
+
+html[data-ui-version="coa-v1"] .login-portal .form-row input {
+  font-weight: 400;
+}
+
+html[data-ui-version="coa-v1"] :is(.login-demo-entry small, .login-form-console > small, .login-divider) {
+  font-size: 12px;
+  color: #526975;
+}
+
+html[data-ui-version="coa-v1"] .adventure-map-region-description {
+  font-size: 13px;
+  color: #56644f;
+}
+
+html[data-ui-version="coa-v1"] .topbar-nav-primary > .topbar-nav-item {
+  font-weight: 500;
+}
+
+html[data-ui-version="coa-v1"] .topbar-nav-primary > :is(.active, .expanded) {
+  font-weight: 600;
+}
+
+@media (min-width: 1281px) {
+  html[data-ui-version="coa-v1"] .topbar-nav-primary > .topbar-nav-item {
+    font-size: 15px;
+  }
 }
 
 /* 焦点环：3px + 2px 偏移，键盘与悬停等价；输入框保持原有边框并叠加外环。 */

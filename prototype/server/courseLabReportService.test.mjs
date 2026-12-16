@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import Database from "better-sqlite3";
 import test from "node:test";
 import JSZip from "jszip";
 import { DOMParser } from "@xmldom/xmldom";
@@ -85,6 +87,27 @@ test("讲义报告按原模板填入实测，原子保存成绩与 Word，重试
     assert.ok(zip.file("word/media/reference-circuit.png"));
     assert.ok(zip.file("word/media/circuit.png"));
     assert.ok(zip.file("word/media/memory-evidence.png"));
+
+    // A26 使用合成班级副本保留旧 PDF、已交 Word 和下一次未完成接线。
+    sync(actions.slice(0, 1));
+    const snapshot = database => ({
+      reports: database.prepare("SELECT id, filename, score, content FROM course_lab_reports ORDER BY id")
+        .all().map(({ content, ...row }) => ({ ...row, sha256: createHash("sha256").update(content).digest("hex") })),
+      attempts: database.prepare("SELECT count(*) AS count FROM challenge_attempts").get().count,
+      progress: database.prepare("SELECT * FROM course_lab_progress").all(),
+    });
+    const before = snapshot(db);
+    assert.equal(before.reports.length, 2);
+    assert.equal(before.progress[0].wired, 1);
+    const copy = new Database(db.serialize());
+    try {
+      for (let pass = 1; pass <= 2; pass++) {
+        migrate(copy);
+        assert.deepEqual(snapshot(copy), before, `第 ${pass} 次迁移后保留报告、成绩与未完成进度`);
+      }
+    } finally {
+      copy.close();
+    }
   } finally {
     db.close();
   }

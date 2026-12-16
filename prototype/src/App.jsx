@@ -786,6 +786,8 @@ export function App() {
       : classes[0]?.id ?? null;
     if (selectedTeacherClassIdRef.current !== nextClassId) {
       resetAssistantState();
+      // U30：切班必须把“上一班的学生详情”一并清掉，否则面板会继续显示别的班的学生
+      setSelectedTeacherStudent(null);
     }
     selectedTeacherClassIdRef.current = nextClassId;
     setSelectedTeacherClassId(nextClassId);

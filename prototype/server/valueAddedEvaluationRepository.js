@@ -296,9 +296,20 @@ export function buildClassValueAddedReport(db, classId, moduleId = VALUE_ADDED_M
   const latestPair = attempts => attempts.find(attempt =>
     finite(attempt.pre_score) !== null && finite(attempt.post_score) !== null);
   const latestTransfer = attempts => attempts.find(attempt => finite(attempt.transfer_score) !== null);
-  const pairs = [...byStudent.values()].map(latestPair).filter(Boolean)
+  /** 汇总口径的唯一来源标注：第几次、哪一天，前后测与迁移可能来自不同次，必须分别标出。 */
+  const sourceOf = attempt => attempt ? {
+    attemptNumber: attempt.attempt_number,
+    date: (attempt.completed_at ?? attempt.created_at ?? '').slice(0, 10) || null,
+    sameAttempt: true,
+  } : null;
+  const pairSources = [...byStudent.values()].map(latestPair).filter(Boolean);
+  const transferSources = [...byStudent.values()].map(latestTransfer).filter(Boolean);
+  const distinctSources = [...new Set([
+    ...pairSources.map(attempt => attempt.id), ...transferSources.map(attempt => attempt.id),
+  ])];
+  const pairs = pairSources
     .map(attempt => ({ pre: Number(attempt.pre_score), post: Number(attempt.post_score) }));
-  const transferScores = [...byStudent.values()].map(latestTransfer).filter(Boolean)
+  const transferScores = transferSources
     .map(attempt => Number(attempt.transfer_score));
   const bands = [
     { key: 'low', label: '前测基础 < 60', test: pre => pre < 60 },
@@ -319,6 +330,35 @@ export function buildClassValueAddedReport(db, classId, moduleId = VALUE_ADDED_M
       transferStudents: transferScores.length,
       averageTransferScore: average(transferScores),
       transferAchievementRate: percent(transferScores.filter(score => score >= 80).length, transferScores.length),
+      /**
+       * 汇总来源：前后测与迁移各自取自哪一次、哪一天。
+       * 两者取自不同次评价时 splitSources 为 true，界面必须分开标注，不能暗示来自同一次。
+       */
+      sources: {
+        prePost: {
+          label: '最近一次有效前后测',
+          students: pairSources.length,
+          attemptNumbers: [...new Set(pairSources.map(attempt => attempt.attempt_number))].sort((a, b) => a - b),
+          dates: [...new Set(pairSources.map(attempt => sourceOf(attempt).date).filter(Boolean))].sort(),
+          latest: pairSources.length
+            ? sourceOf(pairSources.reduce((best, attempt) =>
+              (attempt.completed_at ?? attempt.created_at) > (best.completed_at ?? best.created_at) ? attempt : best))
+            : null,
+        },
+        transfer: {
+          label: '最近一次迁移任务',
+          students: transferSources.length,
+          attemptNumbers: [...new Set(transferSources.map(attempt => attempt.attempt_number))].sort((a, b) => a - b),
+          dates: [...new Set(transferSources.map(attempt => sourceOf(attempt).date).filter(Boolean))].sort(),
+          latest: transferSources.length
+            ? sourceOf(transferSources.reduce((best, attempt) =>
+              (attempt.completed_at ?? attempt.created_at) > (best.completed_at ?? best.created_at) ? attempt : best))
+            : null,
+        },
+        splitSources: pairSources.some(attempt => transferSources.some(other => other.id !== attempt.id)),
+        distinctAttempts: distinctSources.length,
+        note: '班级汇总按学生去重：增值取最近一次有效前后测，迁移取最近一次迁移成绩；两者可能来自不同次评价，界面上分别注明来源次数与日期。',
+      },
     },
     baselineGroups: bands,
     students: students.map(student => {
@@ -326,12 +366,16 @@ export function buildClassValueAddedReport(db, classId, moduleId = VALUE_ADDED_M
       const current = attempts.find(attempt => attempt.status !== 'completed') ?? attempts[0];
       const paired = latestPair(attempts), transferred = latestTransfer(attempts);
       const pre = finite(paired?.pre_score), post = finite(paired?.post_score), transfer = finite(transferred?.transfer_score);
+      const pairSource = sourceOf(paired), transferSource = sourceOf(transferred);
       return {
         studentId: student.studentId, username: student.username, displayName: student.displayName,
         status: current?.status ?? 'not-started', attemptCount: attempts.length,
         attempts: attempts.map(attemptDto), preScore: pre, postScore: post,
         gain: pre === null || post === null ? null : post - pre,
         baselineBand: pre === null ? null : baselineBand(pre), transferScore: transfer,
+        pairSource, transferSource,
+        /** 同一学生前后测与迁移是否取自同一次评价；false 时界面要把两个来源分开写。 */
+        sameSource: Boolean(paired && transferred && paired.id === transferred.id),
         learningSeconds: current?.learning_seconds ?? 0,
       };
     }),
@@ -339,6 +383,7 @@ export function buildClassValueAddedReport(db, classId, moduleId = VALUE_ADDED_M
       design: '每名学生最多进行10次评价，每次独立完成A/B等值前后测；班级汇总按学生去重，采用最近一次有效前后测与迁移成绩，学习和普通练习记录不计入。',
       gain: '每次评价的阶段增值=后测首次成绩−前测首次成绩；班级汇总使用每名学生最近一次有效前后测，并报告中位数、正向增值学生比例与前测基础分组。',
       transfer: '迁移任务达到80分记为达成；高前测学生重点查看迁移而非强行追求分数提升。',
+      sources: '汇总来源分开标注：增值标注所取前后测来自第几次评价及日期，迁移标注所取迁移成绩来自第几次评价及日期；两者不是同一次时写明“分属两次”，不作合并暗示。',
     },
   };
 }

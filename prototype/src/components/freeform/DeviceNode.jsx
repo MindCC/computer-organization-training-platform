@@ -150,7 +150,18 @@ function GateBody({ blueprint, selected }) {
 
 export function FreeformDeviceNode({ data, selected }) {
   const { id, blueprint, levels = [], label, readout, onToggle, onPulse, onFire, onStart, focusedPins, guided, powered, switchOn, timerFeedback,
-    wiringStart, wiringEnd, wiringArmed, onWiringPin } = data;
+    wiringStart, wiringEnd, wiringArmed, onWiringPin, pinConnections = [], pinPeers = [] } = data;
+  /** 引脚探针提示：接没接、什么电平、连到哪——三段缺一不可，学生靠它判断接对了没。 */
+  const pinProbeTitle = index => {
+    const pin = blueprint.pins[index];
+    const name = pinLabel(pin.name) || "引脚";
+    const raw = levels[index];
+    const level = raw === "Z" ? "悬空（Z）" : raw === "X" ? "冲突（X）" : raw === 1 || raw === "1" ? "高（1）" : "低（0）";
+    const wired = (pinConnections[index] ?? "off") !== "off";
+    const peers = pinPeers[index];
+    const net = wired ? `接了线：${peers?.length ? peers.join("、") : "同一根网"}` : "没接进网络";
+    return `${name} · ${level} · ${net}`;
+  };
   const isSmall = blueprint.w <= 40;
   const isSwitch = blueprint.behavior === "switch";
 
@@ -170,7 +181,8 @@ export function FreeformDeviceNode({ data, selected }) {
             key={`${pin.name}-${index}`}
             position={pin.side === "bottom" ? Position.Bottom : Position.Top}
             style={{ left, background: levelColor(levels[index]) }}
-            title={`${pinLabel(pin.name) || "引脚"}（${levels[index] === "Z" ? "悬空" : levels[index]}）`}
+            title={pinProbeTitle(index)}
+            data-connection={pinConnections?.[index] ?? "off"}
             type="source"
             {...(wiringRole && {
               "data-wiring-pin": wiringRole, "data-wiring-tag": wiringTag,

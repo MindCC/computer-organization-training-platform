@@ -187,6 +187,24 @@ test('教师班级报告按前测基础分组统计增值、迁移与权限', as
     assert.match(result.body.definitions.design, /最多进行10次/);
     assert.match(result.body.definitions.design, /最近一次有效前后测/);
     assert.equal(JSON.stringify(result.body).includes('answers_json'), false);
+
+    // A21/U32：汇总来源必须分开标注——前后测与迁移各自来自第几次、哪一天。
+    const sources = summary.sources;
+    assert.equal(sources.prePost.students, 3);
+    assert.equal(sources.transfer.students, 2, '第 3 名学生尚未迁移，不计入迁移来源');
+    assert.deepEqual(sources.prePost.attemptNumbers, [1, 2], '第 1 名学生取第 2 次、第 2/3 名学生取第 1 次');
+    assert.deepEqual(sources.transfer.attemptNumbers, [1, 2]);
+    assert.ok(sources.prePost.dates.length >= 1, '来源日期必须给出');
+    assert.ok(sources.prePost.dates.every(date => /^\d{4}-\d{2}-\d{2}$/.test(date)), '日期格式为 YYYY-MM-DD');
+    assert.equal(sources.splitSources, true, '第 1 名学生迁移取第 1 次、前后测取第 2 次，分属两次');
+    assert.deepEqual(repeated.pairSource, { attemptNumber: 2, date: repeated.pairSource.date, sameAttempt: true });
+    assert.equal(repeated.transferSource.attemptNumber, 2, '迁移同样取最近一次含迁移的记录');
+    assert.equal(repeated.sameSource, true, '该生第 2 次同时含前后测与迁移，来源相同');
+    assert.match(result.body.definitions.sources, /分属两次/);
+    const sameSourceStudent = result.body.students.find(student => student.username === 'value-student-2');
+    assert.equal(sameSourceStudent.pairSource.attemptNumber, 1, '该生只有第 1 次评价');
+    assert.equal(sameSourceStudent.transferSource.attemptNumber, 1, '该生迁移也取自第 1 次');
+    assert.equal(sameSourceStudent.sameSource, true, '同一次评价取得前后测与迁移时为 true');
   } finally {
     await new Promise(resolve => server.close(resolve));
     db.close();

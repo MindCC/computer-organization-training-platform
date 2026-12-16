@@ -305,7 +305,7 @@ export function CourseWiringGuide({ pair, sections = [], missing, connected, tot
         {currentSection.why && <p className="cl-wiring-why"><b>为什么这样接：</b>{currentSection.why}</p>}
         <p className="cl-wiring-stage">
           要接的是 <b>{currentSection.title}</b>；本步共 {currentSection.total} 根，还差 <b>{currentSection.count}</b> 根。
-          全部剩余 {missing} 根。
+          全部还剩 {missing} 根。
         </p>
       </div>}
 
