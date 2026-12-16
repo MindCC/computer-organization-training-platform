@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { chromium, expect } from '@playwright/test';
 import { gotoApp, fillLoginForm, submitLoginForm, completeFirstLoginPasswordChange } from './lib/qaLogin.mjs';
 import { clickTopNavItem } from './nav-helpers.mjs';
+import { maskStudentName } from '../server/studentNamePrivacy.js';
 import { acceptCustomerOrder, enterAssemblyPractice } from './lib/qaShop.mjs';
 import { openChallengeFromHome } from './lib/qaHome.mjs';
 import { CABLES } from '../src/completeAssembly.js';
@@ -51,7 +52,8 @@ try{
  await dialog.getByLabel('本次提问附带当前装配与接线快照').check();sent=page.waitForRequest(r=>r.url().endsWith('/api/student/study-assistant')&&r.method()==='POST');await dialog.getByRole('button',{name:'询问助教'}).click();payload=(await sent).postDataJSON();assert.equal(payload.context.assembly.lastAction.code,'interface-mismatch');assert.equal(payload.context.assembly.lastAction.source,'psu-cpu');assert.equal(payload.context.assembly.lastAction.target,'board-atx');await expect(dialog.locator('.study-mascot-source')).toBeVisible();const firstSequence=payload.context.assembly.lastAction.sequence;await close();
  await page.getByRole('button',{name:'连接接口',exact:true}).click();await trigger.click();await expect(operation).toContainText('未完成');await expect(dialog.locator('.companion-stale')).toBeVisible();await expect(dialog.locator('.companion-payload')).toContainText(`"sequence": ${firstSequence+1}`);await close();
  await trigger.focus();await page.keyboard.press('Home');
- await page.getByRole('button',{name:'连接线缆',exact:true}).click();await page.locator('[data-connector="psu-cpu"]').click();await page.locator('[data-connector="cpu-power"]').click();await page.getByRole('button',{name:'结束接线',exact:true}).click();await trigger.click();await expect(operation).toContainText('已完成');await expect(operation).not.toContainText('两个接口承担不同功能');await page.screenshot({path:path.join(dir,'assembly-operation-explanation.png')});await close();
+ await page.getByRole('button',{name:'连接线缆',exact:true}).click();
+ await page.locator('[data-connector="psu-cpu"]').click();await page.locator('[data-connector="cpu-power"]').click();await page.getByRole('button',{name:'结束接线',exact:true}).click();await trigger.click();await expect(operation).toContainText('已完成');await expect(operation).not.toContainText('两个接口承担不同功能');await page.screenshot({path:path.join(dir,'assembly-operation-explanation.png')});await close();
  const corner=await pet.boundingBox();await page.mouse.move(corner.x+45,corner.y+35);await page.mouse.down();await page.mouse.move(55,180,{steps:8});await page.mouse.up();
  const canvas=await work.locator('canvas').boundingBox(),workBounds=await work.boundingBox();assert.ok(canvas.height>workBounds.height*.5,'focused scene remains primary');
  for(const cable of CABLES){await page.getByLabel('线缆端').selectOption(cable.from);await page.getByLabel('目标接口',{exact:true}).selectOption(cable.to);await page.getByRole('button',{name:'连接接口',exact:true}).click();}
@@ -85,7 +87,12 @@ try{
  await page.locator('.profile-button').click();await page.getByRole('button',{name:'退出登录',exact:true}).click();await expect(pet).toHaveCount(0);
  await fillLoginForm(page,{username:'teacher',password:'ChangeMe123!'});await page.locator('[data-login-role="teacher"]').click();await submitLoginForm(page);await page.locator('.profile-button').waitFor();await clickTopNavItem(page,'学习记录');await expect(pet).toHaveCount(0);
  await expect(page.getByRole('region',{name:'学情分析'})).toContainText('AI 对话分析');
- await page.getByLabel('学情查看对象').selectOption({label:`随行验收学生 · ${username}`});
+ // 教师端默认查看第一个班，需要先切到本次测试班级，学生才在可查看名单里
+ await page.getByLabel('学情班级').selectOption(String(cls.id));
+ // 教师端展示脱敏后的学生姓名（隐私规则），用服务端同一函数计算期望值
+ const maskedName = maskStudentName('随行验收学生');
+ await expect(page.getByLabel('学情查看对象')).toContainText(maskedName);
+ await page.getByLabel('学情查看对象').selectOption({label:`${maskedName} · ${username}`});
  await expect(page.getByRole('region',{name:'学生 AI 对话记录'})).toContainText('为什么刚才这条线连接失败？');
  await page.getByLabel('学情查看对象').selectOption('mine');await expect(pet).toBeVisible();
  assert.deepEqual(errors,[]);console.log('PASS companion: blocked POST → live troubleshooting → five cables → successful boot; failed endpoint evidence, repeated attempts, 3D correction, independent hint gate; fixed/freeform circuit errors and opt-in state; drag/keyboard/persistence; all student pages; 390/320 mobile; teacher review isolation');

@@ -430,7 +430,9 @@ export function createApp(options = {}) {
       if (!pw) return res.status(400).json({ error: "新密码不能为空" });
       if (pw.length < 8) return res.status(400).json({ error: "新密码至少 8 位" });
       if (!/[A-Z]/.test(pw) && !/[a-z]/.test(pw)) return res.status(400).json({ error: "密码需包含字母" });
-      if (!/[0-9!@#$%^&*]/.test(pw)) return res.status(400).json({ error: "密码需包含数字或特殊字符" });
+      // 连字符是随机初始口令（Zcyl-xxxx）的一部分，必须算作特殊字符，
+      // 否则「把初始口令原样再设一遍」会先被字符规则拦下，而不是提示与当前密码相同。
+      if (!/[0-9!@#$%^&*_.-]/.test(pw)) return res.status(400).json({ error: "密码需包含数字或特殊字符" });
       const user = getUserById(db, req.user.id);
       if (!(await verifyPassword(currentPassword ?? "", user.password_hash))) return res.status(400).json({ error: "当前密码不正确" });
       if (pw === String(currentPassword ?? "")) return res.status(400).json({ error: "新密码不能与当前密码相同" });
