@@ -51,7 +51,10 @@ html[data-ui-version="coa-v1"] .topbar::before {
   backdrop-filter: blur(12px);
 }
 
-html[data-ui-version="coa-v1"] :is(.profile-menu, .topbar-nav-secondary) {
+html[data-ui-version="coa-v1"] :is(
+  .profile-menu,
+  .topbar-nav-secondary
+) {
   background: rgba(255, 255, 255, 0.88);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -65,9 +68,8 @@ html[data-ui-version="coa-v1"] :is(
   .study-mascot-dialog,
   .settings-panel,
   .feedback-panel,
-  .support-panel,
-  .help-panel,
-  .notification-panel,
+  .platform-support,
+  .platform-support-help,
   .profile-menu,
   .topbar-nav-secondary
 ) {
@@ -79,8 +81,19 @@ html[data-ui-version="coa-v1"] :is(
 }
 
 /* 浮层内部的表格/输入/代码块回到实底，保证可读与可测量 */
-html[data-ui-version="coa-v1"] :is(.settings-panel, .feedback-panel, .study-companion-dialog)
-  :is(table, pre, code, input, textarea, select) {
+html[data-ui-version="coa-v1"] :is(
+  .settings-panel,
+  .feedback-panel,
+  .study-companion-dialog
+)
+  :is(
+  table,
+  pre,
+  code,
+  input,
+  textarea,
+  select
+) {
   background: #ffffff;
 }
 
@@ -88,8 +101,8 @@ html[data-ui-version="coa-v1"] :is(.settings-panel, .feedback-panel, .study-comp
 html[data-ui-version="coa-v1"] :is(
   .circuit-stage .workbench-mission,
   .circuit-stage .circuit-flow-live-panel,
-  .focus-timer-float,
-  .lab-studio-toolbar
+  .focus-timer,
+  .lab-studio-actionbar
 ) {
   background: rgba(255, 255, 255, 0.88);
   -webkit-backdrop-filter: blur(12px);
@@ -98,12 +111,20 @@ html[data-ui-version="coa-v1"] :is(
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html[data-ui-version="coa-v1"] :is(
-    .profile-menu, .topbar-nav-secondary, .study-mascot-tip, .study-companion-dialog,
-    .study-mascot-dialog, .settings-panel, .feedback-panel, .support-panel,
-    .help-panel, .notification-panel,
-    .circuit-stage .workbench-mission, .circuit-stage .circuit-flow-live-panel,
-    .focus-timer-float, .lab-studio-toolbar
-  ),
+  .profile-menu,
+  .topbar-nav-secondary,
+  .study-mascot-tip,
+  .study-companion-dialog,
+  .study-mascot-dialog,
+  .settings-panel,
+  .feedback-panel,
+  .platform-support,
+  .platform-support-help,
+  .circuit-stage .workbench-mission,
+  .circuit-stage .circuit-flow-live-panel,
+  .focus-timer,
+  .lab-studio-actionbar
+),
   html[data-ui-version="coa-v1"] .topbar::before {
     background: #ffffff;
     -webkit-backdrop-filter: none;
@@ -113,12 +134,20 @@ html[data-ui-version="coa-v1"] :is(
 
 @media (prefers-reduced-transparency: reduce), print {
   html[data-ui-version="coa-v1"] :is(
-    .profile-menu, .topbar-nav-secondary, .study-mascot-tip, .study-companion-dialog,
-    .study-mascot-dialog, .settings-panel, .feedback-panel, .support-panel,
-    .help-panel, .notification-panel,
-    .circuit-stage .workbench-mission, .circuit-stage .circuit-flow-live-panel,
-    .focus-timer-float, .lab-studio-toolbar
-  ),
+  .profile-menu,
+  .topbar-nav-secondary,
+  .study-mascot-tip,
+  .study-companion-dialog,
+  .study-mascot-dialog,
+  .settings-panel,
+  .feedback-panel,
+  .platform-support,
+  .platform-support-help,
+  .circuit-stage .workbench-mission,
+  .circuit-stage .circuit-flow-live-panel,
+  .focus-timer,
+  .lab-studio-actionbar
+),
   html[data-ui-version="coa-v1"] .topbar::before {
     background: #ffffff;
     -webkit-backdrop-filter: none;
@@ -128,11 +157,21 @@ html[data-ui-version="coa-v1"] :is(
 
 /* 投影模式：全部退回实色、去掉模糊，并保留匿名统计所需的清晰边界。 */
 html[data-projection="true"] :is(
-  .profile-menu, .topbar-nav-secondary, .study-companion, .settings-panel, .detail-overlay,
-  .study-mascot-tip, .study-companion-dialog, .study-mascot-dialog, .feedback-panel,
-  .support-panel, .help-panel, .notification-panel,
-  .circuit-stage .workbench-mission, .circuit-stage .circuit-flow-live-panel,
-  .focus-timer-float, .lab-studio-toolbar
+  .profile-menu,
+  .topbar-nav-secondary,
+  .study-companion,
+  .settings-panel,
+  .detail-overlay,
+  .study-mascot-tip,
+  .study-companion-dialog,
+  .study-mascot-dialog,
+  .feedback-panel,
+  .platform-support,
+  .platform-support-help,
+  .circuit-stage .workbench-mission,
+  .circuit-stage .circuit-flow-live-panel,
+  .focus-timer,
+  .lab-studio-actionbar
 ) {
   background: #ffffff !important;
   -webkit-backdrop-filter: none !important;
@@ -160,7 +199,13 @@ html[data-projection="true"] {
 
 /* 粗指针设备（触控）保证顶栏与短菜单至少 44px 触控高度。 */
 @media (pointer: coarse) {
-  html[data-ui-version="coa-v1"] :is(.topbar button, .topbar a, .profile-menu button, .settings-overlay button, .settings-overlay [role="tab"]) {
+  html[data-ui-version="coa-v1"] :is(
+  .topbar button,
+  .topbar a,
+  .profile-menu button,
+  .settings-overlay button,
+  .settings-overlay [role="tab"]
+) {
     min-height: var(--coa-touch-target);
   }
 }

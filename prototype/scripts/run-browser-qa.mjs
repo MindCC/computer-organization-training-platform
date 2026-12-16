@@ -83,6 +83,8 @@ const allowedVerifiers = new Set([
   "scripts/verify-student-home.mjs",
   // A09 实验台共享紧凑标题栏与抽屉
   "scripts/verify-lab-chrome.mjs",
+  // 全态玻璃：逐浮层实测
+  "scripts/verify-glass-all-states.mjs",
   // 全站玻璃态（顶栏/浮层）与小芯 V2 形象
   "scripts/verify-glass-and-mascot.mjs",
   // 新用户首次登录强制改密与卡通默认头像
