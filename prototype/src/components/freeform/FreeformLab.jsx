@@ -552,51 +552,6 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
     setTimeout(() => flow.fitView({ padding: 0.12, duration: 260 }), 80);
   }
 
-  /** 导出电路文件：教师可以把它发给学生，学生用「载入电路文件」直接打开。 */
-  function exportCircuit() {
-    try {
-      // 讲义实验的电路对象不一定带 labId；存档里必须写上，否则载入时无法核对是哪个实验
-      const labTag = circuit.labId || canvasRun?.labId || tourLabId || storageKey;
-      const data = JSON.stringify(serializeCircuit({ ...circuit, labId: labTag }), null, 2);
-      const blob = new Blob([data], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${labTag}-电路-${new Date().toISOString().slice(0, 10)}.json`;
-      // 必须先挂到文档再点：游离节点在部分浏览器里点不出下载；
-      // revokeObjectURL 也不能紧跟 click 同步释放，否则下载还没取到 blob 就被回收（导出静默失败）。
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      pushLog("已导出电路文件");
-    } catch (error) {
-      pushLog(`导出失败：${error.message}`);
-    }
-  }
-
-  /** 从文件载入电路（教师发的 .json）。 */
-  function importCircuit(event) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const restored = deserializeCircuit(JSON.parse(String(reader.result)));
-        if (!restored) { pushLog("文件格式不对，无法载入"); return; }
-        // 讲义实验的电路由父级 run 持有，必须走 onCanvasAction 才能进快照与报告；
-        // 直接 commit 只改本地 state，父级看到的还是旧电路（存档看起来“载入了”其实没生效）。
-        if (formal && onCanvasAction) { onCanvasAction({ type: "import-circuit", circuit: restored }); pushLog(`载入电路文件（${restored.components.length} 个器件）`); return; }
-        commit(restored, { note: `载入电路文件（${restored.components.length} 个器件）` });
-        setTimeout(() => flow.fitView({ padding: 0.12, duration: 260 }), 80);
-      } catch (error) {
-        pushLog(`载入失败：${error.message}`);
-      }
-    };
-    reader.readAsText(file);
-  }
-
   function autoWire() {
     pushLog("提示：从器件栏拖入器件，按住引脚拖到另一个引脚即可连线；Delete 删除选中项。");
   }
@@ -666,12 +621,6 @@ function FreeformLabInner({ initialCircuit, presetCircuit, height = 620, onCircu
           <button onClick={loadCircuit} type="button">载入电路</button>
           {presetCircuit ? <button className="ff-preset" onClick={loadPreset} type="button">载入讲义参考电路</button> : null}
           </>}
-          {/* 讲义实验同样要能导出/载入电路存档（A24 归档覆盖），不应只在自由搭建里提供。 */}
-          <button onClick={exportCircuit} type="button">导出电路文件</button>
-          <label className="ff-import">
-            载入电路文件
-            <input accept="application/json,.json" onChange={importCircuit} type="file" />
-          </label>
           {!formal && <button onClick={autoWire} type="button">怎么用？</button>}
           <span className="ff-toolbar-gap" />
           {formal && <button className="ff-wiring-toggle" aria-pressed={wiringHelp} onClick={() => {

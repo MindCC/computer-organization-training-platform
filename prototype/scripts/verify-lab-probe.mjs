@@ -111,24 +111,6 @@ check("器件手册抽屉按画布器件置顶，并指向真实 PDF", async () 
   await expect(dialog).toHaveCount(0);
 });
 
-check("导出按钮产出可再载入的 JSON 档", async () => {
-  const download = page.waitForEvent("download");
-  await lab.getByRole("button", { name: "导出电路文件" }).click();
-  const file = await download;
-  assert.match(file.suggestedFilename(), /^dsvlab-alu-电路-\d{4}-\d{2}-\d{2}\.json$/, `导出文件名应带实验 ID 与日期，实际 ${file.suggestedFilename()}`);
-  const stream = await file.createReadStream();
-  const chunks = [];
-  for await (const chunk of stream) chunks.push(chunk);
-  const text = Buffer.concat(chunks).toString("utf8");
-  const payload = JSON.parse(text);
-  // 存档是平铺结构（kind/labId/components/wires 同级），不是包在 circuit 下的嵌套结构
-  assert.equal(payload.kind, "zcyl-lab-circuit", "存档必须带 kind 便于溯源");
-  assert.equal(payload.labId, "dsvlab-alu", "存档必须带 labId，载入时才能核对实验");
-  assert.ok(Array.isArray(payload.components) && payload.components.length > 0, "存档应包含器件");
-  assert.ok(Array.isArray(payload.wires), "存档应包含导线数组");
-  assert.equal(typeof payload.powered, "boolean");
-});
-
 check("接线指引头部显示“· 接通 N”并说明无电平的线", async () => {
   // 接线指引是工具栏开关，面板在报告栏（CourseWiringGuide），默认关闭；验收要覆盖“开了之后能用”
   const toggle = lab.getByRole("button", { name: "接线向导" });
@@ -158,14 +140,6 @@ check("载入接线不继承通电状态，刷新保留本人的实验和草稿"
   await expect(lab.getByRole("button", { name: /电源已合/ })).toBeVisible({ timeout: 10000 });
   const wires = await lab.locator(".react-flow__edge").count();
   assert.ok(wires > 30, `示例接线应有 30 根以上导线，实际 ${wires}`);
-  const download = page.waitForEvent("download");
-  await lab.getByRole("button", { name: "导出电路文件" }).click();
-  const file = await download;
-  await lab.locator('input[type=file]').setInputFiles(await file.path());
-  // 载入后电源回到关闭：存档是接线备份，不携带通电状态
-  await expect(lab.getByRole("button", { name: /合上电源/ })).toBeVisible({ timeout: 15000 });
-  await expect(lab.locator(".react-flow__edge")).toHaveCount(wires);
-  // 草稿字段：讲义报告的真实可填单元格（没有「实验总结」这个输入框，那是 Word 报告里的章节名）
   const draftCell = page.locator(".cl-report-worksheet input").first();
   await expect(draftCell).toBeVisible({ timeout: 10000 });
   await draftCell.fill("1");

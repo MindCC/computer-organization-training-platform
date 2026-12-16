@@ -108,12 +108,6 @@
 .ff-toolbar button.danger:hover { border-color: #f0c0bb; background: #fdf3f2; color: #b23b32; }
 .ff-toolbar-gap { flex: 1; }
 .ff-toolbar button.ff-preset { border-color: #bfe0d5; background: #f1fbf7; color: #12695a; font-weight: 600; }
-.ff-toolbar .ff-import {
-  position: relative; padding: 5px 10px; border: 1px solid var(--line, #dce5eb); border-radius: 6px;
-  background: #fff; font-size: 11px; color: var(--ink, #15263d); cursor: pointer;
-}
-.ff-toolbar .ff-import:hover { border-color: var(--teal, #2ba98e); background: #f4fbf9; }
-.ff-toolbar .ff-import input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 
 .ff-canvas {
   flex: none;
