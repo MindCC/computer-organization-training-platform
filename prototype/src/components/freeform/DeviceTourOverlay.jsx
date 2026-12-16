@@ -26,7 +26,9 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   const [rect, setRect] = useState(null);
   const [rects, setRects] = useState([]);
   const cardRef = useRef(null);
-  const [cardSize, setCardSize] = useState({ width: 340, height: 210 });
+  // 卡片实际高度随文案变化（且受 max-height 限制），必须实测，
+  // 否则定位用固定 210px 估算，底部按钮会被视口裁掉。
+  const [cardSize, setCardSize] = useState({ width: 340, height: 305 });
   const total = tour?.order.length ?? 0;
   const goal = LAB_GOALS[labId];
   const realLife = LAB_REAL_LIFE[labId];
@@ -79,6 +81,30 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
     };
   }, [open, measure, containerRef]);
 
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const node = cardRef.current;
+    if (!node) return undefined;
+    const measureCard = () => {
+      const rect = node.getBoundingClientRect();
+      if (rect.width && rect.height) {
+        setCardSize(previous => (
+          Math.abs(previous.width - rect.width) > 1 || Math.abs(previous.height - rect.height) > 1
+            ? { width: rect.width, height: rect.height }
+            : previous
+        ));
+      }
+    };
+    measureCard();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measureCard) : null;
+    observer?.observe(node);
+    window.addEventListener("resize", measureCard);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measureCard);
+    };
+  }, [open, phase, step]);
+
   const finish = useCallback(() => {
     setOpen(false);
     dismissedThisSession.add(labId);
@@ -125,9 +151,13 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
   const container = containerRef.current?.getBoundingClientRect();
   const stageWidth = container?.width ?? 900;
   const stageHeight = container?.height ?? 640;
+  // 画布容器可能比可视窗口更高：卡片必须落在「容器 ∩ 视口」内，
+  // 否则贴底放置时底部按钮会掉到屏幕外被裁掉（1123×706 实测复现）。
+  const visibleBottom = Math.min(stageHeight, (window.innerHeight || stageHeight) - (container?.top ?? 0));
+  const visibleRight = Math.min(stageWidth, (window.innerWidth || stageWidth) - (container?.left ?? 0));
   const { width: cardW, height: cardH } = cardSize;
-  const clampX = value => Math.max(gap, Math.min(value, stageWidth - cardW - gap));
-  const clampY = value => Math.max(gap, Math.min(value, stageHeight - cardH - gap));
+  const clampX = value => Math.max(gap, Math.min(value, visibleRight - cardW - gap));
+  const clampY = value => Math.max(gap, Math.min(value, visibleBottom - cardH - gap));
   // 与高亮框是否相交（留 12px 安全边）
   const hits = (left, top) => Boolean(rect) && !(
     left + cardW + 12 < rect.left ||
@@ -147,12 +177,34 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
       { left: rect.left - cardW - gap * 2, top: clampY(centerY) },
       { left: clampX(rect.left), top: rect.top + rect.height + gap * 2 },
       { left: clampX(rect.left), top: rect.top - cardH - gap * 2 },
-      { left: clampX(stageWidth - cardW - gap), top: clampY(stageHeight - cardH - gap) },
-      { left: gap, top: clampY(stageHeight - cardH - gap) },
+      { left: clampX(visibleRight - cardW - gap), top: clampY(visibleBottom - cardH - gap) },
+      { left: gap, top: clampY(visibleBottom - cardH - gap) },
     ];
-    const chosen = candidates.find(({ left, top }) =>
-      !hits(left, top) && left >= gap && top >= gap && left + cardW <= stageWidth - gap && top + cardH <= stageHeight - gap,
-    ) ?? candidates.find(({ left, top }) => !hits(left, top)) ?? candidates[0];
+    const inBounds = ({ left, top }) =>
+      left >= gap && top >= gap && left + cardW <= visibleRight - gap && top + cardH <= visibleBottom - gap;
+    let chosen = candidates.find(item => !hits(item.left, item.top) && inBounds(item));
+    if (!chosen) chosen = candidates.find(item => !hits(item.left, item.top));
+    if (!chosen) {
+      // 全部候选都压住高亮元件：从可行位置里挑「重叠面积最小」的一个，
+      // 而不是固定退回第一个（那样在小屏幕上必然盖住元件）。
+      const xs = [gap, clampX(rect.left + rect.width + gap), clampX(rect.left - cardW - gap), visibleRight - cardW - gap];
+      const ys = [gap, clampY(rect.top + rect.height + gap), clampY(rect.top - cardH - gap), visibleBottom - cardH - gap];
+      const overlapArea = (left, top) => {
+        const w = Math.min(left + cardW, rect.left + rect.width) - Math.max(left, rect.left);
+        const h = Math.min(top + cardH, rect.top + rect.height) - Math.max(top, rect.top);
+        return Math.max(0, w) * Math.max(0, h);
+      };
+      let best = null;
+      for (const left of xs) {
+        for (const top of ys) {
+          const l = clampX(left);
+          const t = clampY(top);
+          const area = overlapArea(l, t);
+          if (!best || area < best.area) best = { left: l, top: t, area };
+        }
+      }
+      chosen = best ?? candidates[0];
+    }
     cardStyle = { left: clampX(chosen.left), top: clampY(chosen.top) };
   }
 
@@ -171,7 +223,7 @@ export function DeviceTourOverlay({ labId, containerRef, onFinish }) {
       {rect ? <div className="ff-tour-ring" style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} /> : null}
 
       {phase === "devices" ? (
-        <div className="ff-tour-card" ref={cardRef} style={cardStyle}>
+        <div className="ff-tour-card" ref={cardRef} style={{ ...cardStyle, maxHeight: Math.max(180, visibleBottom - gap) }}>
           <header>
             <span className="ff-tour-step">元件 {step + 1} / {total}</span>
             <button type="button" className="ff-tour-skip" onClick={finish}>跳过导览</button>
